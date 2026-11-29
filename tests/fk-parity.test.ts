@@ -64,6 +64,7 @@ import {
   eventSubscription,
   fulfillment,
   identity,
+  publicHandle,
   LATER,
   notification,
   NOW,
@@ -89,7 +90,7 @@ import {
 const url = process.env.DATABASE_URL;
 
 const TABLES = `reputation_signal, notification, notification_recipient, membership,
-  session, principal, identity_link, identity, fulfillment, ledger_entry,
+  session, principal, identity_link, identity_public_handle, identity, fulfillment, ledger_entry,
   ledger_transaction, payment_authorization, wallet, usage_record,
   subscription_period, subscription, plan_grant, plan, event_delivery,
   event_subscription, inbound_event, organization, outbox, inbox,
@@ -212,6 +213,13 @@ const CASES: readonly KeyCase[] = [
           NO_SCOPE,
         ),
       );
+    },
+  },
+  {
+    constraint: "identity_public_handle_identity_id_fkey",
+    what: "a Wasla ID that resolves to no identity: a card anyone can show and nobody stands behind",
+    async probe(store) {
+      return refuse(() => store.identity.insertPublicHandle(publicHandle(absent()), NO_SCOPE));
     },
   },
   {

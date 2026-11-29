@@ -58,6 +58,7 @@ import {
   eventSubscription,
   fulfillment,
   identity,
+  publicHandle,
   LATER,
   notification,
   NOW,
@@ -82,7 +83,7 @@ import {
 const url = process.env.DATABASE_URL;
 
 const TABLES = `reputation_signal, notification, notification_recipient, membership,
-  session, principal, identity_link, identity, fulfillment, ledger_entry,
+  session, principal, identity_link, identity_public_handle, identity, fulfillment, ledger_entry,
   ledger_transaction, payment_authorization, wallet, usage_record,
   subscription_period, subscription, plan_grant, plan, event_delivery,
   event_subscription, inbound_event, organization, outbox, inbox,
@@ -410,6 +411,36 @@ const CASES: readonly CheckCase[] = [
       return refuse(() =>
         store.identity.insertIdentity(
           broken(identity(randomUUID()), { status: "merged", canonical_identity_id: null }),
+          NO_SCOPE,
+        ),
+      );
+    },
+  },
+  {
+    constraint: "identity_public_handle_wasla_code_check",
+    what: "a Wasla ID no reader can print or parse, stored as though it were one",
+    async probe(store) {
+      const identityId = randomUUID();
+      await store.identity.insertIdentity(identity(identityId), NO_SCOPE);
+      return refuse(() =>
+        store.identity.insertPublicHandle(
+          // Lower case and a letter Crockford Base32 excludes: both shapes the
+          // input normaliser accepts and the stored form must never contain.
+          broken(publicHandle(identityId), { wasla_code: "WSL-04hm-ASW9-U" }),
+          NO_SCOPE,
+        ),
+      );
+    },
+  },
+  {
+    constraint: "identity_public_handle_qr_token_version_check",
+    what: "a QR token version below the first, so rotation could reissue a revoked token",
+    async probe(store) {
+      const identityId = randomUUID();
+      await store.identity.insertIdentity(identity(identityId), NO_SCOPE);
+      return refuse(() =>
+        store.identity.insertPublicHandle(
+          broken(publicHandle(identityId), { qr_token_version: 0 }),
           NO_SCOPE,
         ),
       );

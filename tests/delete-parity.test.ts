@@ -368,7 +368,8 @@ describe.skipIf(!url)("delete-path parity against the live schema", () => {
 
   it("declares each key's referential action exactly as the catalog does", async () => {
     const { keys } = await catalog();
-    expect(keys.length, "no keys read: the gate would pass vacuously").toBe(30);
+    // 31 since 0022: identity_public_handle.identity_id references identity (ADR 0021).
+    expect(keys.length, "no keys read: the gate would pass vacuously").toBe(31);
     const mismatches: string[] = [];
     for (const key of keys) {
       const declared = REFERENTIAL_ACTIONS[key.conname];

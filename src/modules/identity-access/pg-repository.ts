@@ -11,6 +11,7 @@ import type {
   Session,
 } from "./domain.js";
 import type { IdentityRepository } from "./ports.js";
+import type { IdentityPublicHandle } from "./public-handle.js";
 
 interface IdentityRow {
   identity_id: string;
@@ -56,6 +57,22 @@ interface MembershipRow {
   roles: Role[];
   created_at: Date;
 }
+
+interface PublicHandleRow {
+  identity_id: string;
+  wasla_code: string;
+  qr_token_version: number;
+  qr_rotated_at: Date | null;
+  created_at: Date;
+}
+
+const toPublicHandle = (row: PublicHandleRow): IdentityPublicHandle => ({
+  identity_id: row.identity_id,
+  wasla_code: row.wasla_code,
+  qr_token_version: row.qr_token_version,
+  qr_rotated_at: iso(row.qr_rotated_at),
+  created_at: isoRequired(row.created_at),
+});
 
 const toIdentity = (row: IdentityRow): Identity => ({
   identity_id: row.identity_id,
@@ -106,6 +123,7 @@ const IDENTITY_COLUMNS = `identity_id, status, canonical_identity_id, display_na
   created_at, updated_at, source_system, legacy_id`;
 const LINK_COLUMNS = `identity_link_id, identity_id, channel_type, external_id, verified_at, created_at`;
 const SESSION_COLUMNS = `session_id, principal_id, token_hash, channel_type, issued_at, expires_at, revoked_at`;
+const PUBLIC_HANDLE_COLUMNS = `identity_id, wasla_code, qr_token_version, qr_rotated_at, created_at`;
 const MEMBERSHIP_COLUMNS = `membership_id, principal_id, organization_id, roles, created_at`;
 
 /**
@@ -310,5 +328,39 @@ export class PgIdentityRepository implements IdentityRepository {
     );
     const row = result.rows[0];
     return row ? toMembership(row) : undefined;
+  }
+
+  async insertPublicHandle(
+    handle: IdentityPublicHandle,
+    scope: TransactionScope = NO_SCOPE,
+  ): Promise<void> {
+    await runner(this.pool, scope).query(
+      `insert into identity_public_handle (${PUBLIC_HANDLE_COLUMNS}) values ($1,$2,$3,$4,$5)`,
+      [
+        handle.identity_id,
+        handle.wasla_code,
+        handle.qr_token_version,
+        handle.qr_rotated_at,
+        handle.created_at,
+      ],
+    );
+  }
+
+  async getPublicHandle(identityId: string): Promise<IdentityPublicHandle | undefined> {
+    const result = await this.pool.query<PublicHandleRow>(
+      `select ${PUBLIC_HANDLE_COLUMNS} from identity_public_handle where identity_id = $1`,
+      [identityId],
+    );
+    const row = result.rows[0];
+    return row ? toPublicHandle(row) : undefined;
+  }
+
+  async findPublicHandleByCode(waslaCode: string): Promise<IdentityPublicHandle | undefined> {
+    const result = await this.pool.query<PublicHandleRow>(
+      `select ${PUBLIC_HANDLE_COLUMNS} from identity_public_handle where wasla_code = $1`,
+      [waslaCode],
+    );
+    const row = result.rows[0];
+    return row ? toPublicHandle(row) : undefined;
   }
 }

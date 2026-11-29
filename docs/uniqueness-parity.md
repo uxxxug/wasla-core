@@ -70,7 +70,7 @@ collision, matching the adapter.
 
 | Rule | Restated in |
 | --- | --- |
-| `identity_legacy_idx`, `identity_link_channel_type_external_id_key`, `principal_identity_id_key`, `principal_service_name_key`, `session_token_hash_key`, `membership_principal_id_organization_id_key` | `src/modules/identity-access/memory-repository.ts` |
+| `identity_legacy_idx`, `identity_link_channel_type_external_id_key`, `principal_identity_id_key`, `principal_service_name_key`, `session_token_hash_key`, `membership_principal_id_organization_id_key`, `identity_public_handle_wasla_code_key` | `src/modules/identity-access/memory-repository.ts` |
 | `organization_legacy_idx` | `src/modules/organization/service.ts` |
 | `region_country_code_code_key` | `src/modules/geography/repository.ts` |
 | `wallet_owner_type_owner_id_currency_key`, `payment_authorization_business_reference_key`, `ledger_transaction_business_reference_key` | `src/modules/money/repository.ts` |

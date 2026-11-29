@@ -125,7 +125,7 @@ export function memoryPersistence(clock: Clock): Persistence {
   // memory backend could not express that check, and a backend that enforces
   // less than production is a backend that certifies bugs (B-12).
   // One registry per bundle, for the same reason the bundle exists at all: the
-  // schema's 30 foreign keys cross store boundaries, so each store hands its
+  // schema's 31 foreign keys cross store boundaries, so each store hands its
   // maps to this registry and `putRow` refuses a child row whose parent is not
   // in it. Per bundle and not per process, so two `memoryPersistence()` bundles
   // in one test file stay two independent databases — a shared registry would

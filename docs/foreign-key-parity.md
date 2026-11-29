@@ -1,6 +1,6 @@
 # Foreign keys, and where they are enforced
 
-The schema declares **30 foreign keys**. Before the cycle that added
+The schema declares **31 foreign keys**. Before the cycle that added
 `tests/fk-parity.test.ts`, exactly **one** of them was restated anywhere in
 `src/`: `usage_record_period_id_fkey`, and only as a side effect of the
 period-window trigger needing to read the parent row.
@@ -78,7 +78,7 @@ that test fails — it does not merely stop refusing orphans.
 
 ## The inventory
 
-29 keys are probed by a behavioural case on both backends. One is exempt, with
+30 keys are probed by a behavioural case on both backends. One is exempt, with
 its reason recorded in code.
 
 | # | Child | Constraint | Parent | Null? |
@@ -112,6 +112,7 @@ its reason recorded in code.
 | 27 | `subscription_period` | `subscription_period_authorization_id_fkey` | `payment_authorization` | yes |
 | 28 | `usage_record` | `usage_record_period_id_fkey` | `subscription_period` | no |
 | 29 | `reputation_signal` | `reputation_signal_organization_id_fkey` | `organization` | no |
+| 30 | `identity_public_handle` | `identity_public_handle_identity_id_fkey` | `identity` (migration 0022, ADR 0021) | no |
 | — | `ledger_entry` | `ledger_entry_transaction_id_fkey` | `ledger_transaction` | **exempt** |
 
 ### The exemption

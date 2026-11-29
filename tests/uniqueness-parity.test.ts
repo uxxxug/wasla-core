@@ -46,6 +46,7 @@ import {
   eventSubscription,
   fulfillment,
   identity,
+  publicHandle,
   LATER,
   notification,
   NOW,
@@ -68,7 +69,7 @@ import {
 const url = process.env.DATABASE_URL;
 
 const TABLES = `reputation_signal, notification, notification_recipient, membership,
-  session, principal, identity_link, identity, fulfillment, ledger_entry,
+  session, principal, identity_link, identity_public_handle, identity, fulfillment, ledger_entry,
   ledger_transaction, payment_authorization, wallet, usage_record,
   subscription_period, subscription, plan_grant, plan, event_delivery,
   event_subscription, inbound_event, organization, outbox, inbox,
@@ -141,6 +142,25 @@ const CASES: readonly ParityCase[] = [
             verified_at: NOW,
             created_at: NOW,
           },
+          NO_SCOPE,
+        ),
+      );
+    },
+  },
+  {
+    rule: "identity_public_handle_wasla_code_key",
+    what: "one printed Wasla ID resolving to two people, so a trust check vouches for the wrong one",
+    refusal: "error",
+    async probe(store) {
+      const first = randomUUID();
+      const second = randomUUID();
+      await store.identity.insertIdentity(identity(first), NO_SCOPE);
+      await store.identity.insertIdentity(identity(second), NO_SCOPE);
+      const taken = publicHandle(first);
+      await store.identity.insertPublicHandle(taken, NO_SCOPE);
+      return refuse(() =>
+        store.identity.insertPublicHandle(
+          { ...publicHandle(second), wasla_code: taken.wasla_code },
           NO_SCOPE,
         ),
       );

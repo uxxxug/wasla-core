@@ -5,6 +5,7 @@ import {
 } from "../../platform/persistence/transaction.js";
 import type { ChannelType, Identity, IdentityLink, Membership, Principal, Session } from "./domain.js";
 import type { IdentityRepository } from "./ports.js";
+import type { IdentityPublicHandle } from "./public-handle.js";
 import { putRow } from "../../platform/persistence/row-rules.js";
 import { orderedBy } from "../../platform/persistence/list-order.js";
 
@@ -19,6 +20,7 @@ export class InMemoryIdentityRepository implements IdentityRepository {
   private principals = new Map<string, Principal>();
   private sessions = new Map<string, Session>();
   private memberships = new Map<string, Membership>();
+  private publicHandles = new Map<string, IdentityPublicHandle>();
 
   /**
    * `identity` and `principal` are parents of five keys between them, and the
@@ -31,6 +33,7 @@ export class InMemoryIdentityRepository implements IdentityRepository {
     keys?.attach("principal", this.principals);
     keys?.attach("session", this.sessions);
     keys?.attach("membership", this.memberships);
+    keys?.attach("identity_public_handle", this.publicHandles);
   }
 
   private linkKey(channelType: ChannelType, externalId: string) {
@@ -179,5 +182,28 @@ export class InMemoryIdentityRepository implements IdentityRepository {
     return [...this.memberships.values()].find(
       (m) => m.principal_id === principalId && m.organization_id === organizationId,
     );
+  }
+
+  async insertPublicHandle(handle: IdentityPublicHandle, _scope?: TransactionScope): Promise<void> {
+    // Both directions are unique, and the primary key is checked first because
+    // Postgres reports the primary key before a secondary unique index.
+    if (this.publicHandles.has(handle.identity_id)) {
+      throw this.duplicate("identity_public_handle_pkey");
+    }
+    for (const existing of this.publicHandles.values()) {
+      // One code naming two people is the defect a trust network exists to
+      // prevent, so the code is unique across every handle ever issued.
+      if (existing.wasla_code === handle.wasla_code) {
+        throw this.duplicate("identity_public_handle_wasla_code_key");
+      }
+    }
+    journalMapWrite(_scope, this.publicHandles, handle.identity_id);
+    putRow("identity_public_handle", this.publicHandles, handle.identity_id, handle);
+  }
+  async getPublicHandle(identityId: string): Promise<IdentityPublicHandle | undefined> {
+    return this.publicHandles.get(identityId);
+  }
+  async findPublicHandleByCode(waslaCode: string): Promise<IdentityPublicHandle | undefined> {
+    return [...this.publicHandles.values()].find((h) => h.wasla_code === waslaCode);
   }
 }

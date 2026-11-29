@@ -7625,3 +7625,26 @@ and histogram `_sum` / `_count` pairs for both duration metrics.
 
 No backend change. No new metric. No schema change. Test counts
 unchanged.
+
+### Cycle 49 — identity public handle (Wasla ID), Phase 0
+
+The trust network needs a printable reference to a person; `identity_id` is the
+right join key and the wrong thing to print. ADR 0021 records the decision.
+
+- Migration `0022` adds `identity_public_handle` (`identity_id` PK and FK to
+  `identity`, `wasla_code` unique with a shape `CHECK`, `qr_token_version >= 1`,
+  `qr_rotated_at`, `created_at`), RLS enabled. Its rollback refuses while any
+  handle exists.
+- `src/modules/identity-access/public-handle.ts`: Crockford Base32 encoding of
+  five random bytes, Luhn mod 32 check character, input normalisation and a
+  parser with three named refusals. `IdentityService.assignPublicHandle`:
+  idempotent, `crypto.randomBytes`, at most 8 attempts on a code collision.
+- Both backends enforce the same rules: column shapes, the two `CHECK`s, the
+  foreign key and its `NO ACTION` delete, and the unique code, each with a
+  parity case. `tests/identity-public-handle.test.ts` holds the shared vectors
+  (the ceezr fixture, only `$comment` differs) and the retry bound.
+- Counts that moved, additively: 22 migrations, 31 foreign keys, 280 columns,
+  219 not null, 52 defaulted.
+
+No route, no event, no contract change, no producer. ceezr issues the code in
+Phase 0 (its ADR 0322); this is the shape CORE owns once identities are linked.

@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import type { TransactionBoundary } from "../../platform/persistence/transaction.js";
 import type { Clock } from "../../platform/clock.js";
 import { conflict, forbidden, invalid, notFound, unauthenticated } from "../../platform/errors.js";
@@ -19,8 +20,23 @@ import {
   permissionsForRoles,
 } from "./domain.js";
 import type { IdentityRepository } from "./ports.js";
+import {
+  type IdentityPublicHandle,
+  PUBLIC_HANDLE_MAX_ATTEMPTS,
+  PUBLIC_HANDLE_RANDOM_BYTES,
+  publicHandleFromBytes,
+} from "./public-handle.js";
 
 const PRODUCER = "wasla-core";
+
+/** Whether `error` is a refusal by the named unique constraint, on either backend. */
+function violates(error: unknown, constraint: string): boolean {
+  if (typeof error !== "object" || error === null) return false;
+  const named = (error as { constraint?: unknown }).constraint;
+  if (named === constraint) return true;
+  const message = (error as { message?: unknown }).message;
+  return typeof message === "string" && message.includes(`"${constraint}"`);
+}
 const SESSION_TTL_MS = 12 * 60 * 60 * 1000;
 
 export interface AuthenticatedPrincipal {
@@ -142,6 +158,63 @@ export class IdentityService {
     });
 
     return { identity, principal, created: true };
+  }
+
+  /**
+   * Gives an identity its public handle (Wasla ID), or returns the one it has.
+   *
+   * Phase 0 (ADR 0021): no route calls this and no event announces it; it is
+   * the domain half of a schema a later phase links to the product's own code.
+   * The code comes from a cryptographic source, and a collision with a code
+   * already issued is retried a bounded number of times rather than forever:
+   * a run of collisions that long means the source is broken, and the answer
+   * to a broken source is a refusal, not a loop.
+   */
+  async assignPublicHandle(
+    identityId: string,
+    correlationId: string,
+    random: (size: number) => Uint8Array = randomBytes,
+  ): Promise<IdentityPublicHandle> {
+    assertId("identity_id", identityId);
+    const existing = await this.repo.getPublicHandle(identityId);
+    if (existing) return existing;
+    if (!(await this.repo.getIdentity(identityId))) throw notFound("identity not found");
+
+    for (let attempt = 1; attempt <= PUBLIC_HANDLE_MAX_ATTEMPTS; attempt += 1) {
+      const handle: IdentityPublicHandle = {
+        identity_id: identityId,
+        wasla_code: publicHandleFromBytes(random(PUBLIC_HANDLE_RANDOM_BYTES)),
+        qr_token_version: 1,
+        qr_rotated_at: null,
+        created_at: this.clock.now().toISOString(),
+      };
+      try {
+        await withTransaction(this.tx, (uow) => {
+          uow.stage((scope) => this.repo.insertPublicHandle(handle, scope));
+          uow.audit({
+            actor_type: "system",
+            actor_id: null,
+            action: "identity.public_handle_assigned",
+            entity_type: "identity",
+            entity_id: identityId,
+            correlation_id: correlationId,
+            // The attempt count, not the code: the audit trail records that a
+            // handle was issued, and the handle itself is read from its table.
+            metadata: { attempt },
+          });
+        });
+        return handle;
+      } catch (error) {
+        if (violates(error, "identity_public_handle_pkey")) {
+          // A concurrent call won the race for this identity: its handle is the answer.
+          const winner = await this.repo.getPublicHandle(identityId);
+          if (winner) return winner;
+          throw error;
+        }
+        if (!violates(error, "identity_public_handle_wasla_code_key")) throw error;
+      }
+    }
+    throw conflict("public handle exhausted: every attempt collided with an issued code");
   }
 
   /** Boundary, outbox and audit log — the three things a commit needs. */
