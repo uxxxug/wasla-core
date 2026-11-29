@@ -86,6 +86,7 @@ export const REFERENTIAL_ACTIONS: Readonly<Record<string, ReferentialActionRule>
   // ---- identity ----------------------------------------------------------
   identity_canonical_identity_id_fkey: NO_ACTION,
   identity_link_identity_id_fkey: NO_ACTION,
+  identity_public_handle_identity_id_fkey: NO_ACTION,
   principal_identity_id_fkey: NO_ACTION,
   session_principal_id_fkey: NO_ACTION,
   membership_principal_id_fkey: NO_ACTION,

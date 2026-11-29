@@ -182,6 +182,16 @@ export const COLUMN_SHAPES: Readonly<Record<string, readonly ColumnShape[]>> = {
     { column: "verified_at", type: "timestamptz", notNull: false },
     { column: "created_at", type: "timestamptz", notNull: true, databaseDefault: "now()" },
   ],
+  // The public handle of an identity (migration 0022, ADR 0021). Phase 0: the
+  // shape exists so a later link moves a value into a column that already has
+  // its rules; no producer writes it yet.
+  identity_public_handle: [
+    { column: "identity_id", type: "uuid", notNull: true },
+    { column: "wasla_code", type: "text", notNull: true },
+    { column: "qr_token_version", type: "integer", notNull: true, databaseDefault: "1" },
+    { column: "qr_rotated_at", type: "timestamptz", notNull: false },
+    { column: "created_at", type: "timestamptz", notNull: true, databaseDefault: "now()" },
+  ],
   // Claims and the answers they became, as migration 0021 reshaped what 0020
   // reshaped from the table 0001 created and nothing ever wrote to. Everything
   // that identifies the request is NOT NULL, because a record missing any part

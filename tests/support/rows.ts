@@ -11,7 +11,8 @@
  * one and breaks one field, so anything that has to be true for the row to be
  * stored at all belongs here rather than in a case.
  */
-import { randomUUID } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
+import { publicHandleFromBytes } from "../../src/modules/identity-access/public-handle.js";
 import { makeEvent } from "../../src/platform/eventing/envelope.js";
 import type { Persistence } from "../../src/platform/persistence/backends.js";
 import { NO_SCOPE } from "../../src/platform/persistence/transaction.js";
@@ -37,6 +38,21 @@ export async function refuse(write: () => Promise<unknown>): Promise<Verdict> {
 
 export const NOW = "2026-01-01T00:00:00.000Z";
 export const LATER = "2026-02-01T00:00:00.000Z";
+
+/**
+ * A valid public handle for `identityId`. The code is drawn fresh each call so
+ * two fixtures never collide by accident; a case that wants a collision copies
+ * one fixture's code into the other on purpose.
+ */
+export function publicHandle(identityId: string) {
+  return {
+    identity_id: identityId,
+    wasla_code: publicHandleFromBytes(randomBytes(5)),
+    qr_token_version: 1,
+    qr_rotated_at: null,
+    created_at: NOW,
+  };
+}
 
 export function identity(id: string, legacy: string | null = null) {
   return {

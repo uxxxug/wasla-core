@@ -160,7 +160,9 @@ describe("column parity: the declaration", () => {
     // claim by default, and the moment it was taken is the moment it was
     // written — both defaults the store overrides explicitly on every write, as
     // it does for all 50.)
-    expect(defaultedColumns().length).toBe(50);
+    // 52 since 0022: `identity_public_handle.qr_token_version` defaults to 1 and
+    // its `created_at` to `now()` (ADR 0021).
+    expect(defaultedColumns().length).toBe(52);
     expect(defaultedColumns()).toContain("outbox.created_at");
   });
 });
@@ -285,7 +287,8 @@ describe.skipIf(!url)("column parity against the live schema", () => {
     // and writes rather than one nothing touched. (263 before that milestone,
     // 271 after it: milestone 33 added `state`, `claim_token`, `claimed_at` and
     // `completed_at` so the row can exist before the answer does.)
-    expect(columns.length, "no columns read: the gate would pass vacuously").toBe(275);
+    // 280 since 0022 added the five columns of `identity_public_handle`.
+    expect(columns.length, "no columns read: the gate would pass vacuously").toBe(280);
     const problems: string[] = [];
     for (const column of columns) {
       const shapes = COLUMN_SHAPES[column.table] ?? [];
@@ -362,7 +365,9 @@ describe.skipIf(!url)("column parity against the live schema", () => {
     // history and it is not one: `idempotency_key_state_record_ck` ties all
     // three nullable answer columns to `state`, so the absence of a status
     // means "claimed" and can mean nothing else.
-    expect(live).toBe(215);
+    // 219 since 0022: four of the five handle columns are not null; only
+    // `qr_rotated_at` is, because a handle starts unrotated.
+    expect(live).toBe(219);
   });
 
   it("raises the same message the database raises for the same bad value", async () => {

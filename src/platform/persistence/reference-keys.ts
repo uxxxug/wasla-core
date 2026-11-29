@@ -4,7 +4,7 @@
  *
  * This is the third and last large family of B-12. The uniqueness cycle closed
  * 24 rules of one kind, the check-constraint cycle 100 of another, and both
- * left this one open: the live schema declares **30 foreign keys**, and exactly
+ * left this one open: the live schema declares **31 foreign keys**, and exactly
  * one of them — `usage_record_period_id_fkey` — was restated anywhere in
  * `src/`. The other 29 were enforced by Postgres alone, so a dual-backend test
  * could store a fulfillment in no tenant, a membership for no principal, a
@@ -102,6 +102,10 @@ export const FOREIGN_KEYS = {
     fk("identity_canonical_identity_id_fkey", "canonical_identity_id", "identity", true),
   ],
   identity_link: [fk("identity_link_identity_id_fkey", "identity_id", "identity")],
+  // A handle naming no identity would be a printed card that resolves to nobody.
+  identity_public_handle: [
+    fk("identity_public_handle_identity_id_fkey", "identity_id", "identity"),
+  ],
   principal: [fk("principal_identity_id_fkey", "identity_id", "identity")],
   session: [fk("session_principal_id_fkey", "principal_id", "principal")],
   membership: [

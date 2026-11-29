@@ -1,5 +1,6 @@
 import type { TransactionScope } from "../../platform/persistence/transaction.js";
 import type { ChannelType, Identity, IdentityLink, Membership, Principal, Session } from "./domain.js";
+import type { IdentityPublicHandle } from "./public-handle.js";
 
 export interface IdentityRepository {
   insertIdentity(identity: Identity, scope: TransactionScope): Promise<void>;
@@ -23,4 +24,10 @@ export interface IdentityRepository {
   insertMembership(membership: Membership, scope: TransactionScope): Promise<void>;
   listMemberships(principalId: string): Promise<Membership[]>;
   findMembership(principalId: string, organizationId: string): Promise<Membership | undefined>;
+
+  // The public handle (Wasla ID, migration 0022, ADR 0021). No route reads or
+  // writes these in Phase 0; they exist so the shape is proved on both backends.
+  insertPublicHandle(handle: IdentityPublicHandle, scope: TransactionScope): Promise<void>;
+  getPublicHandle(identityId: string): Promise<IdentityPublicHandle | undefined>;
+  findPublicHandleByCode(waslaCode: string): Promise<IdentityPublicHandle | undefined>;
 }

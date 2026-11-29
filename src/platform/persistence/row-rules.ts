@@ -201,6 +201,8 @@ export const RATE_LIMIT_VOCABULARIES = {
 
 const CURRENCY = /^[A-Z]{3}$/;
 const COUNTRY = /^[A-Z]{2}$/;
+/** `identity_public_handle_wasla_code_check`, character for character. */
+const PUBLIC_HANDLE_SHAPE = /^WSL-[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]$/;
 
 /**
  * Every rule, by table, named exactly as the schema names it.
@@ -242,6 +244,13 @@ export const ROW_RULES = {
   ],
   identity_link: [
     vocabulary("channel_type", VOCABULARIES.channel_type, "identity_link_channel_type_check"),
+  ],
+  identity_public_handle: [
+    // The stored shape of a Wasla ID. The check character is the domain's to
+    // verify (`public-handle.ts`); the schema constrains the shape only, and
+    // so does this rule, so the two backends refuse the same rows.
+    format("wasla_code", PUBLIC_HANDLE_SHAPE, "identity_public_handle_wasla_code_check"),
+    numeric("qr_token_version", "identity_public_handle_qr_token_version_check", (v) => v >= 1),
   ],
   principal: [notEmpty("service_name", "principal_service_name_check")],
   membership: [

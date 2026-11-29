@@ -1,0 +1,208 @@
+{
+  "$comment": "The same vectors ceezr publishes in packages/domain/identity/wasla-code.vectors.json (WR-60, ceezr ADR 0322), copied as a file rather than imported, with only this $comment differing (ADR 0001: no shared runtime package). Read by tests/identity-public-handle.test.ts. A change here is a contract change and must be made in both repositories.",
+  "alphabet": "0123456789ABCDEFGHJKMNPQRSTVWXYZ",
+  "check_char": [
+    {
+      "payload": "00000000",
+      "check": "0"
+    },
+    {
+      "payload": "ZZZZZZZZ",
+      "check": "8"
+    },
+    {
+      "payload": "00000001",
+      "check": "Y"
+    }
+  ],
+  "encode": [
+    {
+      "bytes_hex": "0000000000",
+      "code": "WSL-0000-0000-0"
+    },
+    {
+      "bytes_hex": "ffffffffff",
+      "code": "WSL-ZZZZ-ZZZZ-8"
+    },
+    {
+      "bytes_hex": "0000000001",
+      "code": "WSL-0000-0001-Y"
+    },
+    {
+      "bytes_hex": "8000000000",
+      "code": "WSL-G000-0000-G"
+    },
+    {
+      "bytes_hex": "0123456789",
+      "code": "WSL-04HM-ASW9-K"
+    },
+    {
+      "bytes_hex": "fedcba9876",
+      "code": "WSL-ZVEB-N63P-N"
+    },
+    {
+      "bytes_hex": "5555555555",
+      "code": "WSL-ANAN-ANAN-C"
+    },
+    {
+      "bytes_hex": "aaaaaaaaaa",
+      "code": "WSL-NANA-NANA-W"
+    },
+    {
+      "bytes_hex": "84b433b081",
+      "code": "WSL-GJT3-7C41-6"
+    },
+    {
+      "bytes_hex": "1b0e17819f",
+      "code": "WSL-3C71-F0CZ-2"
+    },
+    {
+      "bytes_hex": "d231621205",
+      "code": "WSL-T8RP-44G5-B"
+    },
+    {
+      "bytes_hex": "91f000b750",
+      "code": "WSL-J7R0-1DTG-J"
+    },
+    {
+      "bytes_hex": "3c248aa7a1",
+      "code": "WSL-7GJ8-N9X1-G"
+    },
+    {
+      "bytes_hex": "a8698244f5",
+      "code": "WSL-N1MR-4H7N-B"
+    },
+    {
+      "bytes_hex": "08a06f9d59",
+      "code": "WSL-12G6-Z7AS-N"
+    },
+    {
+      "bytes_hex": "482b793c15",
+      "code": "WSL-90NQ-JF0N-R"
+    },
+    {
+      "bytes_hex": "009a4aa844",
+      "code": "WSL-02D4-NA24-M"
+    },
+    {
+      "bytes_hex": "478fd5a229",
+      "code": "WSL-8Y7X-B8H9-V"
+    },
+    {
+      "bytes_hex": "0e531e4262",
+      "code": "WSL-1S9H-WGK2-C"
+    },
+    {
+      "bytes_hex": "4670115898",
+      "code": "WSL-8SR1-2P4R-7"
+    },
+    {
+      "bytes_hex": "542ca735a4",
+      "code": "WSL-AGPA-EDD4-E"
+    },
+    {
+      "bytes_hex": "6cde1de813",
+      "code": "WSL-DKF1-VT0K-4"
+    },
+    {
+      "bytes_hex": "56ad8c2071",
+      "code": "WSL-ATPR-R83H-C"
+    },
+    {
+      "bytes_hex": "3b384b3fc1",
+      "code": "WSL-7CW4-PFY1-9"
+    },
+    {
+      "bytes_hex": "94e1e27213",
+      "code": "WSL-JKGY-4WGK-6"
+    },
+    {
+      "bytes_hex": "0146fe8208",
+      "code": "WSL-053F-X0G8-R"
+    },
+    {
+      "bytes_hex": "82386991f4",
+      "code": "WSL-G8W6-K4FM-5"
+    },
+    {
+      "bytes_hex": "1032b6c9f2",
+      "code": "WSL-20SB-DJFJ-9"
+    },
+    {
+      "bytes_hex": "aae5cb32e5",
+      "code": "WSL-NBJW-PCQ5-V"
+    },
+    {
+      "bytes_hex": "0b82696b4e",
+      "code": "WSL-1E16-JTTE-S"
+    },
+    {
+      "bytes_hex": "95398a8178",
+      "code": "WSL-JMWR-N0BR-7"
+    },
+    {
+      "bytes_hex": "8774af1981",
+      "code": "WSL-GXTA-Y6C1-F"
+    }
+  ],
+  "parse_ok": [
+    {
+      "input": "WSL-04HM-ASW9-K",
+      "canonical": "WSL-04HM-ASW9-K"
+    },
+    {
+      "input": "wsl-04hm-asw9-k",
+      "canonical": "WSL-04HM-ASW9-K"
+    },
+    {
+      "input": "04HMASW9K",
+      "canonical": "WSL-04HM-ASW9-K"
+    },
+    {
+      "input": " 04HM ASW9 K ",
+      "canonical": "WSL-04HM-ASW9-K"
+    },
+    {
+      "input": "WSL-O4HM-ASW9-K",
+      "canonical": "WSL-04HM-ASW9-K"
+    },
+    {
+      "input": "wsl-zzzz-zzzz-8",
+      "canonical": "WSL-ZZZZ-ZZZZ-8"
+    },
+    {
+      "input": "wsl-oooo-oooi-y",
+      "canonical": "WSL-0000-0001-Y"
+    },
+    {
+      "input": "WSL-0000-000L-Y",
+      "canonical": "WSL-0000-0001-Y"
+    }
+  ],
+  "parse_reject": [
+    {
+      "input": "",
+      "reason": "bad_length"
+    },
+    {
+      "input": "WSL-0000-0000",
+      "reason": "bad_length"
+    },
+    {
+      "input": "WSL-0000-0000-00",
+      "reason": "bad_length"
+    },
+    {
+      "input": "WSL-0000-000U-0",
+      "reason": "bad_character"
+    },
+    {
+      "input": "WSL-0000-0000-1",
+      "reason": "bad_check_character"
+    },
+    {
+      "input": "WSL-ZZZZ-ZZZZ-9",
+      "reason": "bad_check_character"
+    }
+  ]
+}
