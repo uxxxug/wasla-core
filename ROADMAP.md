@@ -7661,3 +7661,14 @@ Phase 0 (its ADR 0322); this is the shape CORE owns once identities are linked.
   specified separately.
 
 No migration, no route, no event, no producer.
+
+## 2026-12-03 — hosting readiness for an independent server (`docs/hosting-readiness.md`)
+
+- Runtime requirements read from the code; resource use measured against real
+  PostgreSQL (idle ≈ 60 MB, peak ≈ 107 MB under 50-concurrent probe load, 0
+  failed requests); full suite 1485 + 1 passed in 81 s.
+- Four blockers recorded before any server is ordered: H-1 the entry point wires
+  in-memory persistence; H-2 `pg` is a devDependency; H-3 no build/start
+  artefact; H-4 the outbox relay shares the HTTP process.
+- Server spec (2 vCPU / 4 GB), cost estimate and a step-by-step plan D-0…D-8,
+  each with its check. Nothing deployed.
