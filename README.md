@@ -17,11 +17,12 @@ coordination.
 
 | System | Repository | Owns |
 |---|---|---|
-| WASLA MOVE | `noor-seez/ceezr` | drivers, vehicles, operational jobs, rides, delivery execution, dispatch, tracking, POD |
-| WASLA MARKET | `skyosv10-art/wasla` | merchants, stores, products, inventory, commercial orders, search |
+| WASLA MOVE | `uxxxug/ceezr` | drivers, vehicles, operational jobs, rides, delivery execution, dispatch, tracking, POD |
+| WASLA MARKET | `uxxxug/wasla-market` | merchants, stores, products, inventory, commercial orders, search |
 
 The three repositories are permanently separate. No monorepo, no shared runtime
-package, no cross-database access.
+package, no cross-database access. Integration happens through CORE, its
+contracts and its events (ADR 0022).
 
 ## What runs today
 

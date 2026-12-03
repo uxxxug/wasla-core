@@ -10,20 +10,32 @@ Organization, Membership, Geography reference, shared Pricing rules,
 Negotiation model, Payment, Wallet, Ledger, Settlement, Plan, Subscription,
 Period, Entitlement, Usage, Reputation, Trust signal, Notification, Message,
 Support case, Document, KYC record, Referral, Audit entry, Outbox, Inbox,
-Channel, Channel adapter, Integration, Fulfillment.
+Channel, Channel adapter, Integration, Fulfillment, Network relationship,
+Endorsement, Circle, Circle membership, Circle consent log.
 
-## MOVE owns (`noor-seez/ceezr`)
+## MOVE owns (`uxxxug/ceezr`)
 
 Driver, driver profile/capability/eligibility/availability, Vehicle, Fleet,
 Operational Job, Ride, Delivery execution, Dispatch, Matching, Offer,
 Assignment, Tracking, route/execution state, Proof of Delivery, Safety, SOS,
 driver and rider operational surfaces.
 
-## MARKET owns (`skyosv10-art/wasla`)
+## MARKET owns (`uxxxug/wasla-market`)
 
 Merchant, Store, store staff, Product, Category, Catalog, Inventory,
 Reservation, Commercial Order, Order Item, Search, commercial review content,
 marketplace and B2B/partner commerce surfaces, store pricing.
+
+## Stewarded by MOVE until the switch point (ADR 0022)
+
+The following are CORE's by ownership and live today in MOVE alone, which writes
+them as a temporary steward: the Wasla ID (`wasla_identities`, its code
+tombstones and QR version), and the network (`network_relationships`,
+`network_endorsements`, `circles`, `circle_members`, `circle_consent_log`).
+CORE writes no second copy of any of them before an ADR names the switch point
+for that entity; after it, the right to write moves once, and MOVE keeps an id
+or a projection only. Mobility routines and managed dependents are MOVE's, and
+carry a circle id only.
 
 ## Forbidden
 

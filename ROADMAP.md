@@ -7648,3 +7648,16 @@ right join key and the wrong thing to print. ADR 0021 records the decision.
 
 No route, no event, no contract change, no producer. ceezr issues the code in
 Phase 0 (its ADR 0322); this is the shape CORE owns once identities are linked.
+
+## Owner instruction, 2026-12-03 — integration through CORE (ADR 0022)
+
+- The three repositories stay separate; the system is unified through CORE,
+  its contracts and its events (ADR 0022, mirroring ceezr ADR 0339 / `O-8`).
+- `docs/data-ownership.md`: repository names corrected to `uxxxug/ceezr` and
+  `uxxxug/wasla-market`; the network (relationships, endorsements, circles,
+  memberships, consent log) added to what CORE owns, and a section naming what
+  MOVE stewards until a switch-point ADR.
+- CORE is not deployed on MOVE's current server; an independent server is
+  specified separately.
+
+No migration, no route, no event, no producer.

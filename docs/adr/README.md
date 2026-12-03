@@ -1,8 +1,8 @@
 # Architecture Decision Records
 
-ADRs 0001–0020 were accepted before implementation started; 0021 was added
-with the change it governs, and its text is kept in this directory because it
-is the first ADR this repository originated. They are binding
+ADRs 0001–0020 were accepted before implementation started; 0021 and 0022 were
+added with the change they govern, and their text is kept in this directory
+because this repository originated them. They are binding
 constraints, not suggestions. This file records how each one is enforced in
 this repository — the ADR text itself is maintained as the project's decision
 record and is not restated here.
@@ -30,6 +30,7 @@ record and is not restated here.
 | 0019 | Deployment independence | Own CI, own manifests, no shared build | implemented |
 | 0020 | Pre-implementation gate | Passed for foundation scope only | partial |
 | 0021 | Identity public handle (Wasla ID) | `db/migrations/0022`, `src/modules/identity-access/public-handle.ts`, shared vectors `tests/fixtures/wasla-code.vectors.json`, `tests/identity-public-handle.test.ts`; text in `docs/adr/0021-identity-public-handle.md` | schema and domain only (Phase 0) — no route, no event, no producer |
+| 0022 | Integration through CORE; repositories stay separate; network owned by CORE, stewarded by MOVE | `docs/data-ownership.md` (owned and stewarded lists); no code until a switch-point ADR | accepted, documentation only |
 
 Any new synchronous path between systems, or any change to an ownership
 boundary, requires a new ADR before the code is written.
