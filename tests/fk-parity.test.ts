@@ -59,12 +59,17 @@ import {
 import { NO_SCOPE } from "../src/platform/persistence/transaction.js";
 import {
   authorization,
+  circle,
+  circleMember,
   city,
+  consentEntry,
   delivery,
+  endorsement,
   eventSubscription,
   fulfillment,
   identity,
   publicHandle,
+  relationship,
   LATER,
   notification,
   NOW,
@@ -94,7 +99,8 @@ const TABLES = `reputation_signal, notification, notification_recipient, members
   ledger_transaction, payment_authorization, wallet, usage_record,
   subscription_period, subscription, plan_grant, plan, event_delivery,
   event_subscription, inbound_event, organization, outbox, inbox,
-  idempotency_key, audit_entry, service_area, city, region`;
+  idempotency_key, audit_entry, service_area, city, region,
+  trust_relationship, trust_circle, trust_circle_member, trust_consent_log, trust_endorsement`;
 
 /** An id that is well-formed and belongs to nothing. The orphan under test. */
 function absent(): string {
@@ -530,6 +536,93 @@ const CASES: readonly KeyCase[] = [
       );
     },
   },
+
+  // ---- trust -------------------------------------------------------------
+  {
+    constraint: "trust_relationship_owner_identity_id_fkey",
+    what: "a decision attributed to a person who does not exist, which would let anybody's block appear in nobody's list",
+    async probe(store) {
+      const { identityId } = await seedPrincipal(store);
+      return refuse(() => store.trust.putRelationship(relationship(absent(), identityId), NO_SCOPE));
+    },
+  },
+  {
+    constraint: "trust_relationship_counterpart_identity_id_fkey",
+    what: "a decision about a person who does not exist",
+    async probe(store) {
+      const { identityId } = await seedPrincipal(store);
+      return refuse(() => store.trust.putRelationship(relationship(identityId, absent()), NO_SCOPE));
+    },
+  },
+  {
+    constraint: "trust_circle_owner_identity_id_fkey",
+    what: "a circle with no owner, which nobody could rename, invite into or delete",
+    async probe(store) {
+      return refuse(() => store.trust.insertCircle(circle(absent()), NO_SCOPE));
+    },
+  },
+  {
+    constraint: "trust_circle_member_circle_id_fkey",
+    what: "a seat in a circle that was never created",
+    async probe(store) {
+      const { identityId } = await seedPrincipal(store);
+      return refuse(() => store.trust.putMember(circleMember(absent(), identityId), NO_SCOPE));
+    },
+  },
+  {
+    constraint: "trust_circle_member_member_identity_id_fkey",
+    what: "a seat held by a person who does not exist",
+    async probe(store) {
+      const { identityId } = await seedPrincipal(store);
+      const owned = circle(identityId);
+      await store.trust.insertCircle(owned, NO_SCOPE);
+      return refuse(() => store.trust.putMember(circleMember(owned.circle_id, absent()), NO_SCOPE));
+    },
+  },
+  {
+    constraint: "trust_circle_member_invited_by_identity_id_fkey",
+    what: "an invitation recorded as sent by somebody who does not exist, so the 24-hour limit could be evaded by acting as nobody",
+    async probe(store) {
+      const { identityId } = await seedPrincipal(store);
+      const owned = circle(identityId);
+      await store.trust.insertCircle(owned, NO_SCOPE);
+      const member = { ...circleMember(owned.circle_id, identityId), invited_by_identity_id: absent() };
+      return refuse(() => store.trust.putMember(member, NO_SCOPE));
+    },
+  },
+  {
+    constraint: "trust_consent_log_actor_identity_id_fkey",
+    what: "a consent line attributed to nobody, which the invite count would then read as whoever the next query guessed",
+    async probe(store) {
+      return refuse(() => store.trust.appendConsent(consentEntry(absent(), null, null), NO_SCOPE));
+    },
+  },
+  {
+    constraint: "trust_consent_log_subject_identity_id_fkey",
+    what: "a consent line about a person who does not exist",
+    async probe(store) {
+      const { identityId } = await seedPrincipal(store);
+      return refuse(() =>
+        store.trust.appendConsent(consentEntry(identityId, null, absent()), NO_SCOPE),
+      );
+    },
+  },
+  {
+    constraint: "trust_endorsement_endorser_identity_id_fkey",
+    what: "praise from a person who does not exist",
+    async probe(store) {
+      const { identityId } = await seedPrincipal(store);
+      return refuse(() => store.trust.putEndorsement(endorsement(absent(), identityId), NO_SCOPE));
+    },
+  },
+  {
+    constraint: "trust_endorsement_subject_identity_id_fkey",
+    what: "praise about a person who does not exist",
+    async probe(store) {
+      const { identityId } = await seedPrincipal(store);
+      return refuse(() => store.trust.putEndorsement(endorsement(identityId, absent()), NO_SCOPE));
+    },
+  },
 ];
 
 interface Backend {
@@ -555,6 +648,7 @@ const backends: Backend[] = [
     },
   },
 ];
+
 
 if (url) {
   backends.push({

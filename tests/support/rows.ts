@@ -583,3 +583,79 @@ export async function seedOrganization(store: Persistence): Promise<string> {
   await store.organization.insert(organization(id), NO_SCOPE);
   return id;
 }
+
+/* ------------------------------------------------------------------ *
+ * The trust graph
+ * ------------------------------------------------------------------ */
+
+/**
+ * One person's decision about another: saved, restricted or blocked.
+ *
+ * The reverse direction is a separate row, so a fixture never implies one.
+ */
+export function relationship(ownerId: string, counterpartId: string) {
+  return {
+    owner_identity_id: ownerId,
+    counterpart_identity_id: counterpartId,
+    state: "saved" as const,
+    created_at: NOW,
+    updated_at: NOW,
+  };
+}
+
+/** A circle owned by `ownerId`, named so it passes `trust_circle_name_ck`. */
+export function circle(ownerId: string, name = "Parity circle") {
+  return {
+    circle_id: randomUUID(),
+    owner_identity_id: ownerId,
+    name,
+    circle_type: "personal_group" as const,
+    created_at: NOW,
+  };
+}
+
+/**
+ * A live invitation, the shape that occupies a seat without being a member.
+ *
+ * `putMember` refuses an active member with no join time and an invitation with
+ * no expiry, so the two fields move together here rather than per case.
+ */
+export function circleMember(circleId: string, memberId: string) {
+  return {
+    circle_id: circleId,
+    member_identity_id: memberId,
+    status: "invited" as const,
+    invited_by_identity_id: null,
+    note: null,
+    hidden_from_member: false,
+    invited_at: NOW,
+    expires_at: LATER,
+    joined_at: null,
+    notification_policy: "all" as const,
+  };
+}
+
+/** One line of the append-only consent log. */
+export function consentEntry(actorId: string, circleId: string | null, subjectId: string | null) {
+  return {
+    consent_id: randomUUID(),
+    circle_id: circleId,
+    actor_identity_id: actorId,
+    subject_identity_id: subjectId,
+    action: "invite.sent",
+    created_at: NOW,
+  };
+}
+
+/** An endorsement with only the endorser's consent so far: the pending shape. */
+export function endorsement(endorserId: string, subjectId: string) {
+  return {
+    endorser_identity_id: endorserId,
+    subject_identity_id: subjectId,
+    endorser_consented_at: NOW,
+    subject_consented_at: null,
+    endorser_revoked_at: null,
+    subject_revoked_at: null,
+    updated_at: NOW,
+  };
+}

@@ -162,7 +162,10 @@ describe("column parity: the declaration", () => {
     // it does for all 50.)
     // 52 since 0022: `identity_public_handle.qr_token_version` defaults to 1 and
     // its `created_at` to `now()` (ADR 0021).
-    expect(defaultedColumns().length).toBe(52);
+    // 55 since 0023: the trust tables default `created_at`/`updated_at` to
+    // `now()` and `trust_circle_member.status` to 'invited' — a row the
+    // invitation created before the person answered it.
+    expect(defaultedColumns().length).toBe(55);
     expect(defaultedColumns()).toContain("outbox.created_at");
   });
 });
@@ -288,7 +291,10 @@ describe.skipIf(!url)("column parity against the live schema", () => {
     // 271 after it: milestone 33 added `state`, `claim_token`, `claimed_at` and
     // `completed_at` so the row can exist before the answer does.)
     // 280 since 0022 added the five columns of `identity_public_handle`.
-    expect(columns.length, "no columns read: the gate would pass vacuously").toBe(280);
+    // 313 since 0023 added the trust graph: 5 on `trust_relationship`, 5 on
+    // `trust_circle`, 10 on `trust_circle_member`, 6 on `trust_consent_log`
+    // and 7 on `trust_endorsement`.
+    expect(columns.length, "no columns read: the gate would pass vacuously").toBe(313);
     const problems: string[] = [];
     for (const column of columns) {
       const shapes = COLUMN_SHAPES[column.table] ?? [];
@@ -367,7 +373,12 @@ describe.skipIf(!url)("column parity against the live schema", () => {
     // means "claimed" and can mean nothing else.
     // 219 since 0022: four of the five handle columns are not null; only
     // `qr_rotated_at` is, because a handle starts unrotated.
-    expect(live).toBe(219);
+    // 242 since 0023: 23 of the trust graph's 33 columns are NOT NULL. The ten
+    // nullable ones are the facts that legitimately arrive later or not at all —
+    // a consent's circle and subject, an invitation's note, expiry and join
+    // time, and the three endorsement timestamps that record a second consent
+    // and two withdrawals.
+    expect(live).toBe(242);
   });
 
   it("raises the same message the database raises for the same bad value", async () => {

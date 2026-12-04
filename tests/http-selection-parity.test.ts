@@ -606,6 +606,11 @@ const NOT_LISTINGS: Readonly<Record<string, string>> = {
   "/v1/wallets/:wallet_id/balance": "computed balances, one object",
   "/v1/reputation/:subject_type/:subject_id":
     "the derived standing, one object; the signals behind it are gated above",
+  "/v1/trust/people/:wasla_code": "one person's card, one object",
+  "/v1/trust/overview":
+    "the viewer's own graph: one object whose lists are bounded by the limits, and ordered by the trust suite",
+  "/v1/trust/circles/:circle_id":
+    "one circle with its seats; the seat order is asserted by the trust suite rather than seeded here",
 };
 
 /** Parameter readings that must be refused rather than answered plausibly. */

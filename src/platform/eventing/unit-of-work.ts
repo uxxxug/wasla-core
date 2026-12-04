@@ -54,7 +54,12 @@ export interface TransactionContext {
 
 export async function withTransaction<T>(
   context: TransactionContext,
-  fn: (uow: UnitOfWork) => Promise<T> | T,
+  // The scope is handed to `fn` because some invariants are read-then-write —
+  // a limit counted and then spent, a relationship checked and then acted on —
+  // and those reads have to happen on the transaction's own connection, after
+  // its lock, or the check is a check of a world the write can no longer see.
+  // Callers that only stage writes ignore the second argument.
+  fn: (uow: UnitOfWork, scope: TransactionScope) => Promise<T> | T,
 ): Promise<T> {
   const mutations: Array<(scope: TransactionScope) => Promise<void> | void> = [];
   const events: EventEnvelope[] = [];
@@ -71,7 +76,7 @@ export async function withTransaction<T>(
   };
 
   return context.boundary.run(async (scope) => {
-    const result = await fn(uow);
+    const result = await fn(uow, scope);
 
     // Commit point: nothing above this line has been made visible.
     for (const mutation of mutations) await mutation(scope);

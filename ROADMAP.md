@@ -7695,3 +7695,127 @@ No migration, no route, no event, no producer.
 No migration, no route, no event, no contract change. No server ordered. D-1
 onward in `docs/hosting-readiness.md` is untouched.
 
+
+## 2026-12-04 — the trust network moves into CORE (ADR 0326)
+
+The network — who a person saved, restricted or blocked, the invitation-only
+circles they keep, and the endorsements they gave and received — was settled in
+MOVE's `WR-64`, extracted to a lab repository (`uxxxug/wasla-trust`) when the
+monorepo was split, and is now a CORE module, `src/modules/trust`. MOVE is
+untouched: this cycle copies and adapts, it does not edit `ceezr`.
+
+- **Five tables in migration 0023**: `trust_relationship`, `trust_circle`,
+  `trust_circle_member`, `trust_consent_log`, `trust_endorsement` — 23
+  migrations, 41 foreign keys (31 before), all five tables modelled in the
+  column, read-path, foreign-key and delete-path parity suites.
+- **The vocabulary is CORE's.** The graph joins on `identity_id` like every
+  other table; MOVE's two role words appear in no column, because a role badge
+  belongs to the system that issues it. `circle_type` admits exactly
+  `personal_group`, so a second kind is a migration rather than a typed string.
+- **One command endpoint, twelve commands.** `POST /v1/trust/commands` takes
+  `{command, …}` and an opaque body: `parseTrustCommand` is the one closed
+  vocabulary, and a field list in the route that declared the union of every
+  command's keys would accept `{command:"circle.create", wasla_code:…}`. The
+  endpoint is keyed — `circle.create` twice is two circles by design — so a
+  retry is answered by the idempotency record rather than by collapsing the
+  command.
+- **No block oracle.** A person the viewer may not see — blocked, erased, a
+  service account, a malformed code, a code nobody holds — answers `200 {found:false}`
+  from both the command route and the card route, and a circle the viewer may
+  not read answers `{found:false}` rather than `403`. The refusal body is the
+  same in every case, which is what makes the status unable to answer "does
+  this code exist".
+- **Nothing is inferred.** A membership exists only after the invitee accepts;
+  an invitation sent by someone the recipient restricted is stored with
+  `hidden_from_member`, is absent from the recipient's overview and is
+  answered exactly like one that was never sent. A block severs every shared
+  membership and both endorsements **in one commit**, and it reaches a pending
+  invitation in a third party's circle — `listCirclesFor` deliberately cannot
+  answer that question, so `listMembershipsFor` exists for it.
+- **The consent log is append-only and lands with the change it describes**;
+  its `circle_id` carries no foreign key, by decision: a log that cascades away
+  with the row it records is not a log.
+- **Limits are refusals**: 20 circles per owner, 50 seats per circle, 20
+  invitations per rolling day, each counted where it is spent and each surfaced
+  in `GET /v1/trust/overview`.
+- **No event.** Nothing outside CORE consumes the graph yet; the audit entries
+  (`trust.circle.*`, `trust.relationship.*`, `trust.endorsement.*`) are the
+  record of change, and `docs/event-catalog.md` is unchanged.
+- **Contract**: four paths (`/v1/trust/commands`, `/v1/trust/people/{wasla_code}`,
+  `/v1/trust/overview`, `/v1/trust/circles/{circle_id}`) and six schemas; the
+  file parses as YAML at 52 paths and 39 schemas.
+- Check: `tests/trust.test.ts` (23 cases) holds level precedence, the block
+  oracle, invite visibility, the block cascade, two-consent endorsement, the
+  three limits, command shapes and an HTTP pass. `npm run verify` is green:
+  **926 passed / 151 skipped** without a database (72 test files, 71 in the
+  suite pass and 1 in the cluster pass), typecheck clean, governance, contract,
+  migration and test-partition gates passing.
+
+### 2026-12-04 revision — the review's findings, closed in the module
+
+The review of PR #60 asked for five things and one distinction. Both are here, and
+neither was bought by weakening a gate.
+
+- **The Postgres parity failures were real, and one of them was a live defect.**
+  `column-parity` failed because the expected counts had not been told about
+  migration 0023 (280 → 313 columns, 219 → 242 not-null); `check-parity` failed
+  because eleven `CHECK` constraints had no probe. Both are now measured, not
+  excused. The seat orderings in `pg-repository.ts` asked Postgres for the `"C"`
+  collation on `uuid` columns, which it refuses outright — a statement that had
+  never run until this cycle. They sort by the `uuid` directly, which has one byte
+  order.
+- **The one modelled cascade is an exception with evidence.**
+  `trust_circle_member_circle_id_fkey` is the first key in the schema whose
+  non-default action the reference store reproduces, because `deleteCircle`
+  removes the seats itself. `ReferentialActionRule` now names the operations that
+  reproduce it (`reproduced_by`), the catalog gate requires each name to exist on
+  a port and the child table to be a declared delete path, and
+  `tests/delete-parity.test.ts` runs the outcome on both backends. Every other
+  `CASCADE` and `SET NULL` in the graph stays unmodelled with its reason.
+- **`relationship.set` was the hole the block still had.** It resolved the
+  counterpart before the transaction and then re-read only its own direction, so
+  a block landing in that window could be written over with `saved` or
+  `restricted` — a relationship to somebody the viewer can no longer see. It now
+  re-reads the reverse direction under the pair's locks, like an invitation, and
+  answers `found:false` with no row. Both suites open that window
+  deterministically instead of hoping for it: the repository pauses once, after
+  the counterpart resolved visible and before the transaction opens, the block
+  commits in between, and the command resumes into a world that changed under it.
+  Removing the guard fails exactly those two cases and nothing else.
+- **Limits and block rules are decided inside the transaction that writes.** A new
+  `TrustRepository.lock(scope, keys)` takes the identities and circles a command
+  names, in sorted order; Postgres uses `pg_advisory_xact_lock(hashtextextended(…))`
+  and the reference store a queue released by the journal's settle hook, so both
+  have the same lock lifetime. The decision reads (`countCirclesOwned`,
+  `countSeats`, `countInvitationsSince`, `getRelationship`, `getMember`,
+  `listMembershipsFor`, `getCircle`) accept the scope and run on the
+  transaction's connection. An invitation or endorsement that races a block
+  re-reads the other side under the lock, so the block wins either way.
+- **The staff question is answered by what CORE actually has.** There is no staff
+  flag: roles are memberships, not identity properties, so an administrator's
+  card is governed by the same rules as anyone else's. What the directory does
+  hide is a service identity — a principal with a `service_name` is a system, not
+  a person — alongside non-`active` identities and identities with no handle.
+  The distinction is written down in `docs/trust-network.md` rather than invented
+  as a local list of roles. The earlier passage in this file that called those
+  hidden accounts "staff" said the same thing with the wrong word and now says
+  service account, so the two do not read as two decisions.
+- **The contract no longer contradicts the route.** `GET
+  /v1/trust/circles/{circle_id}` documents `200 {found:false}` for every invisible
+  case instead of a `404`, and `tests/trust.test.ts` reads the contract as text
+  and checks the route's answers, including a malformed id.
+- **The five stages are now a document.** `docs/trust-network.md` separates the
+  module being implemented (done) from the schema being ready (done), from the
+  MOVE↔CORE integration (not started), from a live data migration or a change of
+  source of truth (not started, and not implied by the first three), from
+  operational launch (not started). Migration 0023 creates empty tables: a shape
+  is not a history.
+- Check: `tests/trust.test.ts` is **29 cases** on the reference store, and the new
+  `tests/trust-postgres.test.ts` is **13 cases** against a live database, including
+  two concurrent creations at the circle limit, two invitations for the last seat,
+  two at the daily invitation limit, a block raced against an invitation, an
+  acceptance and an endorsement, and the deterministic check-then-write window.
+  `npm run verify` is green with `DATABASE_URL` set: **1580 passed / 0 skipped** in
+  the suite pass (72 test files) and **1 passed** in the cluster pass (73 test
+  files in all), typecheck clean, governance, contract, migration and
+  test-partition gates passing.
