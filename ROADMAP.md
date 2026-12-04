@@ -7879,3 +7879,7 @@ No migration, no route, no event, no contract change. Nothing deployed.
 
 No migration, no route, no event contract change. No server ordered: D-1
 (ordering the VM) still needs the owner's account.
+- Follow-up in the same change: the relay tracks the one running pass per worker
+  (the delete-path gate read a `Set.delete` of promises as a row removal), and the
+  in-flight twin test in `refusal-retryability` retries fresh keys until one round
+  interleaves — it failed once on #59's CI when all five twins were replays.
