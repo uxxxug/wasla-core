@@ -118,6 +118,24 @@ export class MemoryJournal {
   }
 
   private readonly deferredKeys = new Set<string>();
+  private readonly settleHooks: Array<() => void> = [];
+
+  /**
+   * Registers work that runs when the scope ends, committed or rolled back.
+   *
+   * Locks live here rather than in a `finally` around the work for one reason:
+   * a lock must be released when the transaction ends, not when its callback
+   * returns, because the writes between those two moments are what the lock is
+   * protecting. Postgres has the same lifetime in `pg_advisory_xact_lock`.
+   */
+  onSettle(hook: () => void): void {
+    this.settleHooks.push(hook);
+  }
+
+  /** Runs every settle hook exactly once, in registration order. */
+  settle(): void {
+    while (this.settleHooks.length > 0) this.settleHooks.shift()?.();
+  }
 
   /** Runs every deferred check. Throws on the first violation, as Postgres does. */
   verify(): void {
@@ -189,9 +207,11 @@ export class InMemoryTransactionBoundary implements TransactionBoundary {
         // Deferred constraints fire at commit, so a violation still unwinds
         // every write in the scope rather than leaving half of it applied.
         journal.verify();
+        journal.settle();
         return result;
       } catch (error) {
         journal.rollback();
+        journal.settle();
         throw error;
       }
     });
