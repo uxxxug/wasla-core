@@ -583,6 +583,21 @@ export async function runScenario(): Promise<Scenario> {
   );
   await call("GET", "/v1/notifications", "/v1/notifications");
 
+  // ── trust: the graph a person keeps ──
+  // Handles for the two people the routes name: the caller's own card and the
+  // circle they create. No handle here means no card, which is a 404 nobody
+  // asked for, so both are assigned before the reads run.
+  const adminIdentityId = registered.identity.identity_id;
+  const adminHandle = await core.identity.assignPublicHandle(adminIdentityId, CORR);
+  const createdCircle = await call("POST", "/v1/trust/commands", "/v1/trust/commands", {
+    command: "circle.create",
+    name: "Response Gate Circle",
+  });
+  const circleId = bodyOf<{ circle_id: string }>(createdCircle).circle_id;
+  await call("GET", "/v1/trust/overview", "/v1/trust/overview");
+  await call("GET", "/v1/trust/people/:wasla_code", `/v1/trust/people/${adminHandle.wasla_code}`);
+  await call("GET", "/v1/trust/circles/:circle_id", `/v1/trust/circles/${circleId}`);
+
   // Recorded for its own label; nothing later needs the second organization.
   void created;
 

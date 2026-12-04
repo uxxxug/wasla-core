@@ -61,7 +61,7 @@ const writes = registrations.filter((route) => route.method !== "GET");
 const UNKNOWN = "__unexpected_property";
 
 /** The one route entitled to a body CORE does not decompose. */
-const OPAQUE_ROUTES = ["POST /v1/events"];
+const OPAQUE_ROUTES = ["POST /v1/events", "POST /v1/trust/commands"];
 
 /** A concrete path for a template, so the router matches before it parses. */
 function concrete(template: string): string {
@@ -155,7 +155,7 @@ describe("every write route accepts only the body it declares", () => {
   it("registers write routes, and reports what each accepts", () => {
     // The premise. An empty list would make every loop below pass silently.
     expect(registrations.length).toBeGreaterThanOrEqual(52);
-    expect(writes.length).toBe(29);
+    expect(writes.length).toBe(30);
     for (const route of writes) {
       expect(route.body, `${route.method} ${route.template}`).toBeDefined();
       expect(["none", "object", "opaque"]).toContain(route.body.kind);

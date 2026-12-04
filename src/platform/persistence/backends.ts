@@ -35,6 +35,10 @@ import { PgSubscriptionRepository } from "../../modules/subscription/pg-reposito
 import { InMemoryReputationRepository } from "../../modules/reputation/repository.js";
 import type { ReputationRepository } from "../../modules/reputation/repository.js";
 import { PgReputationRepository } from "../../modules/reputation/pg-repository.js";
+import { InMemoryTrustRepository } from "../../modules/trust/repository.js";
+import type { TrustRepository } from "../../modules/trust/repository.js";
+import { IdentityTrustDirectory } from "../../modules/trust/directory.js";
+import { PgTrustRepository } from "../../modules/trust/pg-repository.js";
 import type { OrganizationRepository } from "../../modules/organization/service.js";
 import { PgOrganizationRepository } from "../../modules/organization/pg-repository.js";
 import type { Queryable } from "./postgres.js";
@@ -105,6 +109,12 @@ export interface Persistence {
   subscription: SubscriptionRepository;
   reputation: ReputationRepository;
   /**
+   * The trust network: who a person saved, blocked or keeps in a circle, and
+   * the endorsements they gave or received. Keyed by identity, never by a code:
+   * a handle can be reissued, an identity cannot.
+   */
+  trust: TrustRepository;
+  /**
    * The reference backend's foreign-key registry, present only on that backend.
    *
    * Exposed rather than kept private because it is the one part of the
@@ -133,6 +143,7 @@ export function memoryPersistence(clock: Clock): Persistence {
   // would do.
   const keys = new ReferenceKeys();
   const money = new InMemoryMoneyRepository(keys);
+  const identity = new InMemoryIdentityRepository(keys);
   return {
     kind: "memory",
     audit: new InMemoryAuditLog(clock),
@@ -146,7 +157,7 @@ export function memoryPersistence(clock: Clock): Persistence {
     revivalLock: new InProcessReplayLock(),
     rateLimit: new InMemoryRateLimitWindowStore(clock),
     retry: new InMemoryRetryRecordStore(clock),
-    identity: new InMemoryIdentityRepository(keys),
+    identity,
     organization: new InMemoryOrganizationRepository(keys),
     money,
     geography: new InMemoryGeographyRepository(keys),
@@ -156,6 +167,10 @@ export function memoryPersistence(clock: Clock): Persistence {
       keys,
     ),
     reputation: new InMemoryReputationRepository(keys),
+    // The graph reads a person through the identity store of the same bundle:
+    // a handle owned by an identity in another bundle is not a handle this
+    // database can see, which is exactly the boundary Postgres draws.
+    trust: new InMemoryTrustRepository(new IdentityTrustDirectory(identity), keys),
     referenceKeys: keys,
   };
 }
@@ -189,6 +204,7 @@ export function postgresPersistence(pool: PostgresPool, clock: Clock): Persisten
     fulfillment: new PgFulfillmentRepository(pool),
     subscription: new PgSubscriptionRepository(pool as never),
     reputation: new PgReputationRepository(pool as never),
+    trust: new PgTrustRepository(pool),
   };
 }
 

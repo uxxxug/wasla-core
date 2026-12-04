@@ -7695,3 +7695,58 @@ No migration, no route, no event, no producer.
 No migration, no route, no event, no contract change. No server ordered. D-1
 onward in `docs/hosting-readiness.md` is untouched.
 
+
+## 2026-12-04 — the trust network moves into CORE (ADR 0326)
+
+The network — who a person saved, restricted or blocked, the invitation-only
+circles they keep, and the endorsements they gave and received — was settled in
+MOVE's `WR-64`, extracted to a lab repository (`uxxxug/wasla-trust`) when the
+monorepo was split, and is now a CORE module, `src/modules/trust`. MOVE is
+untouched: this cycle copies and adapts, it does not edit `ceezr`.
+
+- **Five tables in migration 0023**: `trust_relationship`, `trust_circle`,
+  `trust_circle_member`, `trust_consent_log`, `trust_endorsement` — 23
+  migrations, 41 foreign keys (31 before), all five tables modelled in the
+  column, read-path, foreign-key and delete-path parity suites.
+- **The vocabulary is CORE's.** The graph joins on `identity_id` like every
+  other table; MOVE's two role words appear in no column, because a role badge
+  belongs to the system that issues it. `circle_type` admits exactly
+  `personal_group`, so a second kind is a migration rather than a typed string.
+- **One command endpoint, twelve commands.** `POST /v1/trust/commands` takes
+  `{command, …}` and an opaque body: `parseTrustCommand` is the one closed
+  vocabulary, and a field list in the route that declared the union of every
+  command's keys would accept `{command:"circle.create", wasla_code:…}`. The
+  endpoint is keyed — `circle.create` twice is two circles by design — so a
+  retry is answered by the idempotency record rather than by collapsing the
+  command.
+- **No block oracle.** A person the viewer may not see — blocked, erased,
+  staff, a malformed code, a code nobody holds — answers `200 {found:false}`
+  from both the command route and the card route, and a circle the viewer may
+  not read answers `{found:false}` rather than `403`. The refusal body is the
+  same in every case, which is what makes the status unable to answer "does
+  this code exist".
+- **Nothing is inferred.** A membership exists only after the invitee accepts;
+  an invitation sent by someone the recipient restricted is stored with
+  `hidden_from_member`, is absent from the recipient's overview and is
+  answered exactly like one that was never sent. A block severs every shared
+  membership and both endorsements **in one commit**, and it reaches a pending
+  invitation in a third party's circle — `listCirclesFor` deliberately cannot
+  answer that question, so `listMembershipsFor` exists for it.
+- **The consent log is append-only and lands with the change it describes**;
+  its `circle_id` carries no foreign key, by decision: a log that cascades away
+  with the row it records is not a log.
+- **Limits are refusals**: 20 circles per owner, 50 seats per circle, 20
+  invitations per rolling day, each counted where it is spent and each surfaced
+  in `GET /v1/trust/overview`.
+- **No event.** Nothing outside CORE consumes the graph yet; the audit entries
+  (`trust.circle.*`, `trust.relationship.*`, `trust.endorsement.*`) are the
+  record of change, and `docs/event-catalog.md` is unchanged.
+- **Contract**: four paths (`/v1/trust/commands`, `/v1/trust/people/{wasla_code}`,
+  `/v1/trust/overview`, `/v1/trust/circles/{circle_id}`) and six schemas; the
+  file parses as YAML at 52 paths and 39 schemas.
+- Check: `tests/trust.test.ts` (23 cases) holds level precedence, the block
+  oracle, invite visibility, the block cascade, two-consent endorsement, the
+  three limits, command shapes and an HTTP pass. `npm run verify` is green:
+  **926 passed / 151 skipped** without a database (72 test files, 71 in the
+  suite pass and 1 in the cluster pass), typecheck clean, governance, contract,
+  migration and test-partition gates passing.

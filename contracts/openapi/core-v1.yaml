@@ -2380,6 +2380,164 @@ paths:
         "400": { $ref: "#/components/responses/Error" }
         "403": { $ref: "#/components/responses/Error" }
 
+  /v1/trust/commands:
+    post:
+      parameters:
+        - $ref: "#/components/parameters/CorrelationId"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      summary: Change the caller's trust graph
+      description: >-
+        One endpoint for the graph a person keeps. The body is a closed
+        vocabulary of commands — `relationship.set`, `circle.create`,
+        `circle.delete`, `circle.invite`, `circle.respond`, `circle.leave`,
+        `circle.remove_member`, `circle.notification_policy`,
+        `endorsement.give`, `endorsement.revoke`, `endorsement.display`,
+        `endorsement.hide` — and each command admits only its own keys. An
+        unknown command, a missing field or a value outside a command's list is
+        `400` `invalid_request`: the vocabulary is closed, so there is no
+        "unknown command accepted and ignored" branch.
+
+
+        **No block oracle.** A command naming a person the caller may not
+        interact with answers `200` with `found: false` and changes nothing.
+        The status is not used to say whether the code exists, whether the
+        target blocked the caller, or whether the caller blocked the target:
+        all three are the same answer, because telling them apart would let a
+        caller probe for a block one command at a time.
+
+
+        The graph is written in one transaction with the audit entry that
+        records it, so a refusal leaves neither. The route requires an
+        `Idempotency-Key`: creating a circle is not naturally repeatable, and a
+        retry after a dropped response must return the circle already made
+        rather than a second one.
+      requestBody:
+        required: true
+        description: >-
+          Opaque by design: which keys are legal is decided by the command
+          name, and `parseTrustCommand` is where that closed vocabulary lives.
+          A field list published here would be a second, weaker copy of it —
+          one that accepts every key of every command at once, which is exactly
+          what the parser refuses.
+        content:
+          application/json:
+            schema: { type: object }
+      responses:
+        "500": { $ref: "#/components/responses/Error" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "409": { $ref: "#/components/responses/KeyReused" }
+        "200":
+          headers:
+            x-correlation-id: { $ref: "#/components/headers/CorrelationId" }
+            x-ratelimit-limit: { $ref: "#/components/headers/RateLimitLimit" }
+            x-ratelimit-remaining: { $ref: "#/components/headers/RateLimitRemaining" }
+            x-ratelimit-reset: { $ref: "#/components/headers/RateLimitReset" }
+            idempotent-replay: { $ref: "#/components/headers/IdempotentReplay" }
+          description: The command was applied, or the named person was not visible
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TrustCommandResult" }
+  /v1/trust/people/{wasla_code}:
+    get:
+      parameters:
+        - $ref: "#/components/parameters/CorrelationId"
+        - name: wasla_code
+          in: path
+          required: true
+          description: A canonical Wasla ID, as the card shows it.
+          schema: { type: string }
+      summary: Read a person's card
+      description: >-
+        What the viewer may see of a person, decided by the relationship level
+        between them: a block answers `found: false`, a restriction shows the
+        card without endorsements, and an endorsement is shown only when its
+        giver and the person are both visible, both consented, neither
+        withdrew, and the viewer shares a circle with the giver.
+
+
+        The card carries no phone number, no role, no history and no identifier
+        beyond the code itself. Names of endorsers are reduced to a first word,
+        because a name is what a person chose to show, not a directory entry.
+
+
+        The same shape is returned whether or not the code names anybody, and
+        a malformed code is answered the same way. A `404` here would answer
+        "does this code exist" for anyone who can guess one.
+      responses:
+        "500": { $ref: "#/components/responses/Error" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "200":
+          headers:
+            x-correlation-id: { $ref: "#/components/headers/CorrelationId" }
+            x-ratelimit-limit: { $ref: "#/components/headers/RateLimitLimit" }
+            x-ratelimit-remaining: { $ref: "#/components/headers/RateLimitRemaining" }
+            x-ratelimit-reset: { $ref: "#/components/headers/RateLimitReset" }
+          description: The card, or the same object with `found` false when nobody may be seen
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TrustPersonCard" }
+  /v1/trust/overview:
+    get:
+      parameters:
+        - $ref: "#/components/parameters/CorrelationId"
+      summary: Read the caller's own graph
+      description: >-
+        The viewer's saved and restricted contacts, the circles they own or
+        belong to, the invitations waiting on them, and how much of each limit
+        is spent. Owned circles report how many invitations are outstanding; a
+        circle the viewer only belongs to reports null there, because that
+        count would describe people the viewer cannot see. An invitation the
+        inviter was not meant to show is not in the list at all.
+      responses:
+        "500": { $ref: "#/components/responses/Error" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "200":
+          headers:
+            x-correlation-id: { $ref: "#/components/headers/CorrelationId" }
+            x-ratelimit-limit: { $ref: "#/components/headers/RateLimitLimit" }
+            x-ratelimit-remaining: { $ref: "#/components/headers/RateLimitRemaining" }
+            x-ratelimit-reset: { $ref: "#/components/headers/RateLimitReset" }
+          description: The viewer's contacts, circles, invitations and limits
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TrustOverview" }
+  /v1/trust/circles/{circle_id}:
+    get:
+      parameters:
+        - $ref: "#/components/parameters/CorrelationId"
+        - name: circle_id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      summary: Read one circle and its seats
+      description: >-
+        Readable by the owner and by active members, and by nobody else. A
+        circle the viewer may not see answers `404`, the same answer as one
+        that does not exist: a `403` would confirm the circle is there. Seats
+        held by a person the viewer has blocked, or who has blocked the viewer,
+        are omitted rather than shown as blocked.
+      responses:
+        "500": { $ref: "#/components/responses/Error" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "200":
+          headers:
+            x-correlation-id: { $ref: "#/components/headers/CorrelationId" }
+            x-ratelimit-limit: { $ref: "#/components/headers/RateLimitLimit" }
+            x-ratelimit-remaining: { $ref: "#/components/headers/RateLimitRemaining" }
+            x-ratelimit-reset: { $ref: "#/components/headers/RateLimitReset" }
+          description: The circle with the seats the viewer may see, or the same object with `found` false
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TrustCircleView" }
+
 components:
   securitySchemes:
     bearerAuth:
@@ -2611,6 +2769,137 @@ components:
         application/json:
           schema: { $ref: "#/components/schemas/Error" }
   schemas:
+    TrustCommandResult:
+      description: >-
+        What a command changed, and nothing else. `found: false` is the answer
+        for a command naming a person the caller may not interact with; it is
+        the same for a code nobody holds and a code whose owner blocked the
+        caller, so the answer cannot be used to ask which.
+      type: object
+      properties:
+        found:
+          type: boolean
+          description: >-
+            Present only when the command named a person: false means the
+            caller may not interact with them, and the command changed nothing.
+        ok:
+          type: boolean
+          description: True for a command that changed the graph.
+        level:
+          $ref: "#/components/schemas/RelationshipLevel"
+        circle_id:
+          type: string
+          format: uuid
+          description: The circle a `circle.create` made, or the one a command acted on.
+    RelationshipLevel:
+      description: >-
+        The derived level between two people, highest first. The absence of a
+        relationship row is the lowest level rather than a state stored in one.
+      type: string
+      enum:
+        [BLOCKED, RESTRICTED, ACTIVE_ENGAGEMENT, CIRCLE_MEMBER, VERIFIED_COUNTERPART, REQUEST_PENDING, SAVED_CONTACT, NONE]
+    RelationshipPolicy:
+      description: What a level permits a viewer to ask for next.
+      type: object
+      properties:
+        level: { $ref: "#/components/schemas/RelationshipLevel" }
+        writable:
+          type: boolean
+          description: "False for a block or a restriction; the caller may not write the pair."
+        visibility: { type: string, enum: [card, none] }
+        can_endorse: { type: boolean }
+    TrustPersonCard:
+      type: object
+      required: [found]
+      properties:
+        found: { type: boolean }
+        self:
+          type: boolean
+          description: "True when the code is the caller's own; the card then carries nothing else."
+        wasla_code: { type: string }
+        display_name: { type: string, nullable: true }
+        relationship: { $ref: "#/components/schemas/RelationshipPolicy" }
+        endorsements:
+          type: object
+          properties:
+            given_by_viewer: { type: boolean }
+            displayed_by_circle_members:
+              type: array
+              description: First words only, for endorsers the viewer shares a circle with.
+              items: { type: string }
+    TrustOverview:
+      type: object
+      required: [contacts, circles, incoming_invites, limits]
+      properties:
+        contacts:
+          type: array
+          items:
+            type: object
+            properties:
+              wasla_code: { type: string }
+              display_name: { type: string, nullable: true }
+              state: { type: string, enum: [saved, restricted, blocked] }
+              updated_at: { type: string, format: date-time }
+        circles:
+          type: array
+          items:
+            type: object
+            properties:
+              circle_id: { type: string, format: uuid }
+              name: { type: string }
+              is_owner: { type: boolean }
+              active_members: { type: integer }
+              pending_invites:
+                type: integer
+                nullable: true
+                description: "Null for a circle the viewer only belongs to; the count would name people they cannot see."
+              my_notification_policy:
+                type: string
+                nullable: true
+                enum: [all, important, none]
+              created_at: { type: string, format: date-time }
+        incoming_invites:
+          type: array
+          items:
+            type: object
+            properties:
+              circle_id: { type: string, format: uuid }
+              circle_name: { type: string }
+              inviter_display_name: { type: string, nullable: true }
+              note: { type: string, nullable: true }
+              expires_at: { type: string, format: date-time }
+        limits:
+          type: object
+          properties:
+            circles_max: { type: integer }
+            members_per_circle_max: { type: integer }
+            invites_per_day_max: { type: integer }
+            circles_owned: { type: integer }
+            invites_last_24h: { type: integer }
+    TrustCircleView:
+      type: object
+      required: [found]
+      properties:
+        found: { type: boolean }
+        circle:
+          type: object
+          properties:
+            circle_id: { type: string, format: uuid }
+            name: { type: string }
+            is_owner: { type: boolean }
+            my_notification_policy:
+              type: string
+              nullable: true
+              enum: [all, important, none]
+            members:
+              type: array
+              items:
+                type: object
+                properties:
+                  wasla_code: { type: string }
+                  display_name: { type: string, nullable: true }
+                  status: { type: string, enum: [invited, active] }
+                  expires_at: { type: string, nullable: true, format: date-time }
     NotificationRecipient:
       type: object
       description: Who CORE tells about one event type, on which channel.

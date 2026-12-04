@@ -162,7 +162,10 @@ describe("column parity: the declaration", () => {
     // it does for all 50.)
     // 52 since 0022: `identity_public_handle.qr_token_version` defaults to 1 and
     // its `created_at` to `now()` (ADR 0021).
-    expect(defaultedColumns().length).toBe(52);
+    // 55 since 0023: the trust tables default `created_at`/`updated_at` to
+    // `now()` and `trust_circle_member.status` to 'invited' — a row the
+    // invitation created before the person answered it.
+    expect(defaultedColumns().length).toBe(55);
     expect(defaultedColumns()).toContain("outbox.created_at");
   });
 });

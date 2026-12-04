@@ -80,6 +80,15 @@ interface RemovalShapedOperation {
   readonly method: string;
   readonly kind: "deletes a row" | "releases a lease";
   readonly note: string;
+  /**
+   * The table the operation removes from, when it is not the port's own name.
+   *
+   * Declared per operation rather than per port since the trust store landed:
+   * one port removes from four tables, and a map keyed by port cannot say
+   * which. `PORT_TABLES` still holds for the two stores whose port name is not
+   * their table name and whose every removal touches that one table.
+   */
+  readonly table?: string;
 }
 
 const REMOVAL_SHAPED: readonly RemovalShapedOperation[] = [
@@ -124,6 +133,34 @@ const REMOVAL_SHAPED: readonly RemovalShapedOperation[] = [
     method: "reclaimExpired",
     kind: "releases a lease",
     note: "the same lease reclaim for notification dispatch.",
+  },
+  {
+    port: "trust",
+    method: "deleteRelationship",
+    kind: "deletes a row",
+    table: "trust_relationship",
+    note: "lifts a decision about a person. A relationship row exists only while a decision stands; `none` is its absence. The row is a child of two identities and the parent of nothing.",
+  },
+  {
+    port: "trust",
+    method: "deleteMember",
+    kind: "deletes a row",
+    table: "trust_circle_member",
+    note: "removes a seat: leaving, removal, a declined invitation, and the cascade a block writes across shared circles. A seat is an invitation or a membership, and the consent log — append-only — is what remembers the invitation.",
+  },
+  {
+    port: "trust",
+    method: "deleteCircle",
+    kind: "deletes a row",
+    table: "trust_circle",
+    note: "deletes a circle its owner made, taking its seats first in the same transaction on both backends, so the cascade never fires on a row the reference store left behind.",
+  },
+  {
+    port: "trust",
+    method: "deleteEndorsement",
+    kind: "deletes a row",
+    table: "trust_endorsement",
+    note: "withdraws an endorsement, or clears both consents when a block severs the pair. Hiding is a column, not a delete; a row with no standing consent on either side has nothing left to read.",
   },
 ];
 
@@ -242,7 +279,7 @@ describe("delete-path parity", () => {
         .map((name) => rules.find((rule) => rule.constraint === name)?.parent)
         .filter((parent): parent is string => parent !== undefined),
     );
-    // `plan` is the only entry today. A delete would be called deletePlan,
+    // `plan` and `identity` are the only entries today. A delete would be called deletePlan,
     // removePlan or retirePlan-that-really-deletes; the first two are caught by
     // name here and the third by the removal-shape gate below.
     const offenders: string[] = [];
@@ -263,7 +300,8 @@ describe("delete-path parity", () => {
       offenders,
       "a port now deletes the parent of a foreign key whose referential action the reference backend does not model; either model the action or drop the operation",
     ).toEqual([]);
-    expect(parents.size, "no unmodelled action to check: the gate would pass vacuously").toBe(1);
+    // `plan` and `identity`: the two parents no port operation deletes.
+    expect(parents.size, "no unmodelled action to check: the gate would pass vacuously").toBe(2);
   });
 
   it("removes a row only in the places DELETE_PATHS names", () => {
@@ -322,7 +360,7 @@ describe("delete-path parity", () => {
     const deletes = REMOVAL_SHAPED.filter((entry) => entry.kind === "deletes a row");
     const covered = new Set(deletableTables());
     expect(
-      deletes.filter((entry) => !covered.has(PORT_TABLES[entry.port] ?? entry.port)),
+      deletes.filter((entry) => !covered.has(entry.table ?? PORT_TABLES[entry.port] ?? entry.port)),
       "an operation deletes rows from a table DELETE_PATHS does not cover",
     ).toEqual([]);
   });
@@ -368,8 +406,11 @@ describe.skipIf(!url)("delete-path parity against the live schema", () => {
 
   it("declares each key's referential action exactly as the catalog does", async () => {
     const { keys } = await catalog();
-    // 31 since 0022: identity_public_handle.identity_id references identity (ADR 0021).
-    expect(keys.length, "no keys read: the gate would pass vacuously").toBe(31);
+    // 31 since 0022: identity_public_handle.identity_id references identity
+    // (ADR 0021). 41 since 0023 added the trust graph's ten: the consent log's
+    // `circle_id` is a plain uuid with no key, because a log that cascades with
+    // the circle it records is not a log.
+    expect(keys.length, "no keys read: the gate would pass vacuously").toBe(41);
     const mismatches: string[] = [];
     for (const key of keys) {
       const declared = REFERENTIAL_ACTIONS[key.conname];
@@ -403,18 +444,34 @@ describe.skipIf(!url)("delete-path parity against the live schema", () => {
     ).toEqual([]);
   });
 
-  it("deletes only from tables with no referential structure and no trigger", async () => {
+  it("deletes only from tables whose delete the database would agree with", async () => {
     const { keys, triggers } = await catalog();
     const problems: string[] = [];
     for (const table of deletableTables()) {
-      const asParent = keys.filter((key) => key.parent === table).map((key) => key.conname);
-      const asChild = keys.filter((key) => key.child === table).map((key) => key.conname);
+      const asParent = keys.filter((key) => key.parent === table);
       const fires = triggers.filter((trigger) => trigger.relname === table).map((t) => t.tgname);
-      if (asParent.length) {
-        problems.push(`${table}: a delete path deletes a parent of ${asParent.join(", ")}`);
-      }
-      if (asChild.length) {
-        problems.push(`${table}: a delete path deletes a child of ${asChild.join(", ")}`);
+      // Deleting a *child* is referentially safe and needs no permission: the
+      // row going away satisfies its own key and leaves nothing pointing at a
+      // gap. Deleting a *parent* is the interesting case, and Postgres will
+      // finish the job for it only if every key into it cascades. A `NO ACTION`
+      // or `SET NULL` parent would either refuse the delete or leave children
+      // the reference backend keeps — a divergence, not a delete.
+      for (const key of asParent) {
+        if (key.confdeltype !== "c") {
+          problems.push(
+            `${table}: a delete path deletes a parent of ${key.conname}, which does not cascade`,
+          );
+          continue;
+        }
+        // A cascade is only agreement if the port removes those children too,
+        // on both backends. If it does not, the database would delete rows the
+        // reference store kept, so the child has to be a declared delete path
+        // in its own right.
+        if (!deletableTables().includes(key.child)) {
+          problems.push(
+            `${table}: a delete path relies on ${key.conname} cascading into ${key.child}, which no delete path declares`,
+          );
+        }
       }
       if (fires.length) {
         problems.push(`${table}: a delete path deletes from a table with triggers ${fires.join(", ")}`);
@@ -422,11 +479,20 @@ describe.skipIf(!url)("delete-path parity against the live schema", () => {
     }
     expect(
       problems,
-      "a declared delete path now touches a table with referential structure or a trigger, so the reason recorded for it in DELETE_PATHS is no longer true",
+      "a declared delete path now touches a table with a trigger, or a parent whose cascade the backends would not agree on, so the reason recorded for it in DELETE_PATHS is no longer true",
     ).toEqual([]);
-    expect(deletableTables()).toEqual(["idempotency_key", "inbox", "rate_limit_counter"]);
+    expect(deletableTables()).toEqual([
+      "idempotency_key",
+      "inbox",
+      "rate_limit_counter",
+      "trust_circle",
+      "trust_circle_member",
+      "trust_endorsement",
+      "trust_relationship",
+    ]);
   });
 });
+
 
 /**
  * The one delete a caller can reach, on both backends.

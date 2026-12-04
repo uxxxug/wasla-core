@@ -151,6 +151,36 @@ export const FOREIGN_KEYS = {
   ],
   usage_record: [fk("usage_record_period_id_fkey", "period_id", "subscription_period")],
   reputation_signal: [fk("reputation_signal_organization_id_fkey", "organization_id", "organization")],
+  // ---- trust network (migration 0023) ------------------------------------
+  // Every key here points at `identity`, and every one cascades on delete in the
+  // schema. The reference backend cannot cascade, so the store deletes the rows
+  // itself; the key is still declared, because an orphan row is refused at the
+  // moment it is written rather than only when someone notices a name with no
+  // person behind it.
+  trust_relationship: [
+    fk("trust_relationship_owner_identity_id_fkey", "owner_identity_id", "identity"),
+    fk("trust_relationship_counterpart_identity_id_fkey", "counterpart_identity_id", "identity"),
+  ],
+  trust_circle: [fk("trust_circle_owner_identity_id_fkey", "owner_identity_id", "identity")],
+  trust_circle_member: [
+    fk("trust_circle_member_circle_id_fkey", "circle_id", "trust_circle"),
+    fk("trust_circle_member_member_identity_id_fkey", "member_identity_id", "identity"),
+    // Nullable: a removed inviter leaves the membership, not the record of it.
+    fk(
+      "trust_circle_member_invited_by_identity_id_fkey",
+      "invited_by_identity_id",
+      "identity",
+      true,
+    ),
+  ],
+  trust_consent_log: [
+    fk("trust_consent_log_actor_identity_id_fkey", "actor_identity_id", "identity", true),
+    fk("trust_consent_log_subject_identity_id_fkey", "subject_identity_id", "identity", true),
+  ],
+  trust_endorsement: [
+    fk("trust_endorsement_endorser_identity_id_fkey", "endorser_identity_id", "identity"),
+    fk("trust_endorsement_subject_identity_id_fkey", "subject_identity_id", "identity"),
+  ],
 } as const satisfies Record<string, readonly ForeignKeyRule[]>;
 
 /** Every foreign key this file enforces, for the coverage gate in the tests. */
