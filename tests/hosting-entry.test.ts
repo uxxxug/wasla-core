@@ -97,3 +97,76 @@ describe.skipIf(!DATABASE_URL)("HTTP entry against PostgreSQL", () => {
     expect(typeof body.outbox_pending).toBe("number");
   });
 });
+
+/**
+ * A database blip must not kill the process.
+ *
+ * Each case names its pool with a unique `PGAPPNAME` and terminates only those
+ * backends, so the other files sharing this database are not touched. Before
+ * the pool had an `error` listener, the termination surfaced as an unhandled
+ * `error` event and the run failed with it.
+ */
+describe.skipIf(!DATABASE_URL)("entries survive a dropped database connection", () => {
+  async function terminate(applicationName: string): Promise<number> {
+    const { Client } = await import("pg");
+    const admin = new Client({ connectionString: DATABASE_URL });
+    await admin.connect();
+    try {
+      const result = await admin.query(
+        "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE application_name = $1",
+        [applicationName],
+      );
+      return result.rowCount ?? 0;
+    } finally {
+      await admin.end();
+    }
+  }
+
+  async function backends(applicationName: string): Promise<number> {
+    const { Client } = await import("pg");
+    const admin = new Client({ connectionString: DATABASE_URL });
+    await admin.connect();
+    try {
+      const result = await admin.query(
+        "SELECT count(*)::int AS n FROM pg_stat_activity WHERE application_name = $1",
+        [applicationName],
+      );
+      return (result.rows[0] as { n: number }).n;
+    } finally {
+      await admin.end();
+    }
+  }
+
+  const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+  it("the HTTP process keeps answering and reconnects", async () => {
+    const name = `core-test-http-${process.pid}-${Date.now()}`;
+    const running = await startHttp({
+      DATABASE_URL,
+      PGAPPNAME: name,
+      PORT: "0",
+      SAMPLE_INTERVAL_MS: "60000",
+    });
+    open.push(() => running.close());
+    expect((await fetch(`http://127.0.0.1:${running.port}/ready`)).status).toBe(200);
+
+    expect(await terminate(name)).toBeGreaterThan(0);
+    await pause(200);
+
+    const health = await fetch(`http://127.0.0.1:${running.port}/health`);
+    expect(health.status).toBe(200);
+    const ready = await fetch(`http://127.0.0.1:${running.port}/ready`);
+    expect(ready.status).toBe(200);
+    expect(await ready.json()).toMatchObject({ status: "ready", persistence: "postgres" });
+  });
+
+  it("the relay keeps draining and reconnects", async () => {
+    const name = `core-test-relay-${process.pid}-${Date.now()}`;
+    const running = startRelay({ DATABASE_URL, PGAPPNAME: name, OUTBOX_RELAY_INTERVAL_MS: "50" });
+    open.push(() => running.close());
+    await pause(300);
+    expect(await terminate(name)).toBeGreaterThan(0);
+    await pause(400);
+    expect(await backends(name)).toBeGreaterThan(0);
+  });
+});

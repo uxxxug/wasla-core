@@ -20,7 +20,7 @@ function log(component: string, message: string, extra: Record<string, unknown> 
  * stall readiness and a restart of one does not restart the other.
  */
 export async function startHttp(env: NodeJS.ProcessEnv = process.env): Promise<RunningHttp> {
-  const opened: OpenedPersistence = openPersistence(env);
+  const opened: OpenedPersistence = openPersistence(env, "http");
   const app = createCoreApp({ persistence: opened.persistence });
   const port = Number(env["PORT"] ?? 8080);
   const sampleIntervalMs = Number(env["SAMPLE_INTERVAL_MS"] ?? 15_000);
