@@ -53,13 +53,33 @@ export function resolvePersistenceKind(env: NodeJS.ProcessEnv): Persistence["kin
  */
 export function openPersistence(
   env: NodeJS.ProcessEnv,
+  role: "http" | "relay",
   clock: Clock = systemClock,
 ): OpenedPersistence {
   const kind = resolvePersistenceKind(env);
   if (kind === "memory") {
     return { persistence: memoryPersistence(clock), close: async () => {} };
   }
-  const pool = new Pool({ connectionString: env["DATABASE_URL"] });
+  const pool = new Pool({
+    connectionString: env["DATABASE_URL"],
+    application_name: env["PGAPPNAME"]?.trim() || `wasla-core-${role}`,
+  });
+  // An idle client that loses its connection (database restart, failover, an
+  // administrator terminating it) is reported as an `error` event on the pool.
+  // With no listener Node treats it as unhandled and kills the process, so one
+  // database blip took down the API and the relay together. The pool already
+  // discards the broken client and opens a new one on the next query; the
+  // process only has to stay up and say what happened.
+  pool.on("error", (error: Error) => {
+    console.error(
+      JSON.stringify({
+        level: "error",
+        component: "postgres-pool",
+        role,
+        message: error.message,
+      }),
+    );
+  });
   return {
     persistence: postgresPersistence(pool as PostgresPool, clock),
     close: () => pool.end(),

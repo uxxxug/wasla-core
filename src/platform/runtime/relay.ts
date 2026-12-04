@@ -14,7 +14,7 @@ export interface RunningRelay {
  * is also why the depth sampler is not here.
  */
 export function startRelay(env: NodeJS.ProcessEnv = process.env): RunningRelay {
-  const opened = openPersistence(env);
+  const opened = openPersistence(env, "relay");
   const app = createCoreApp({ persistence: opened.persistence });
   const relayIntervalMs = Number(env["OUTBOX_RELAY_INTERVAL_MS"] ?? 1000);
   const relay = setInterval(() => {

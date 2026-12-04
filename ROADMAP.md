@@ -7695,3 +7695,26 @@ No migration, no route, no event, no producer.
 No migration, no route, no event, no contract change. No server ordered. D-1
 onward in `docs/hosting-readiness.md` is untouched.
 
+
+## 2026-12-04 — a database blip no longer kills the API or the relay
+
+- **Defect, measured after H-1…H-4 merged (#57).** `openPersistence` built the
+  `pg` pool with no `error` listener. An idle client that lost its connection
+  (database restart, failover, `pg_terminate_backend`) became an unhandled
+  `error` event, and Node exited both `dist/server.js` and `dist/relay.js`.
+  Reproduced against PostgreSQL 17.12 by stopping the cluster under a running
+  API, and by terminating the relay's backends.
+- **Fix.** `src/platform/runtime/persistence.ts` registers `pool.on("error")`,
+  which logs one structured line (`component: "postgres-pool"`, `role`). The
+  pool already discards the broken client and reconnects on the next query.
+  Each pool now carries `application_name` (`PGAPPNAME`, default
+  `wasla-core-http` / `wasla-core-relay`), so an operator can tell the two
+  processes apart in `pg_stat_activity`.
+- **Check.** `tests/hosting-entry.test.ts` terminates only its own backends by
+  `application_name` and asserts the API still answers `/health` and `/ready`,
+  and the relay reconnects. Both cases fail on the previous code with
+  `Unhandled Errors: terminating connection due to administrator command`.
+- CI's database job moves from `postgres:16` to `postgres:17`, the version
+  `docs/hosting-readiness.md` measured on.
+
+No migration, no route, no event, no contract change. Nothing deployed.
