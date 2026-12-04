@@ -91,7 +91,7 @@ Two test files are worth knowing about:
   real database — so foreign keys, check constraints and the deferred ledger
   balance trigger all get a chance to refuse what a `Map` would have accepted.
 
-All **22** migrations are applied on every CI run against PostgreSQL 16, and the
+All **22** migrations are applied on every CI run against PostgreSQL 17, and the
 newest one is rolled back and re-applied there — `scripts/check-migrations.mjs`
 only proves a `.down.sql` exists, and a rollback nobody has executed is a plan.
 They have also been exercised on managed 17.6 and local 18.6.
