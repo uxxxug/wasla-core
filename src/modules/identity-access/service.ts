@@ -5,6 +5,11 @@ import { conflict, forbidden, invalid, notFound, unauthenticated } from "../../p
 import { assertId, hashToken, newId, newToken } from "../../platform/ids.js";
 import type { AuditLog } from "../../platform/audit/audit.js";
 import { makeEvent } from "../../platform/eventing/envelope.js";
+import type { EventEnvelope } from "../../platform/eventing/envelope.js";
+import {
+  canonicalPayload,
+  type MoveIdentityLinkedPayload,
+} from "../../platform/eventing/normalize.js";
 import type { OutboxStore } from "../../platform/eventing/outbox.js";
 import { withTransaction } from "../../platform/eventing/unit-of-work.js";
 import {
@@ -24,6 +29,7 @@ import {
   type IdentityPublicHandle,
   PUBLIC_HANDLE_MAX_ATTEMPTS,
   PUBLIC_HANDLE_RANDOM_BYTES,
+  isCanonicalPublicHandle,
   publicHandleFromBytes,
 } from "./public-handle.js";
 
@@ -215,6 +221,171 @@ export class IdentityService {
       }
     }
     throw conflict("public handle exhausted: every attempt collided with an issued code");
+  }
+
+  /**
+   * The CORE side of `move.identity.linked` (ADR 0339, stage I1).
+   *
+   * Two facts arrive together and must not be separated: a person MOVE already
+   * knows, and the Wasla ID MOVE issued to them. The identity is resolved or
+   * created by the channel link — the same rule `registerIdentity` already
+   * obeys — so a re-delivery cannot produce a second person. `legacy_id` is
+   * recorded on the identity only when CORE has none, which is what lets a
+   * person CORE met first through another channel adopt MOVE's key without
+   * overwriting an earlier link.
+   *
+   * The code is validated, never generated and never replaced: a live `WSL-`
+   * code is printed on cards and scanned from screens, so reissuing it during a
+   * link would break the one thing the trust network promises. A code already
+   * attached to a different identity is refused (`409`), not merged: merging
+   * two people is an explicit, audited operation (policy B-2), and doing it
+   * silently on an event would be the defect the whole link exists to prevent.
+   */
+  async consumeIdentityLinked(event: EventEnvelope): Promise<{
+    identity_id: string;
+    principal_id: string;
+    created: boolean;
+    wasla_code: string | null;
+  }> {
+    const payload = canonicalPayload<MoveIdentityLinkedPayload>(event, "move.identity.linked");
+
+    // Both refusals happen before the identity is created, so a refused link
+    // leaves no person behind: a half-applied link would be retried forever by
+    // at-least-once delivery and would accumulate a duplicate person per retry.
+    if (payload.wasla_code !== null && !isCanonicalPublicHandle(payload.wasla_code)) {
+      // Shape and check character are the domain's rules (ADR 0021). A code
+      // that fails them is not a code CORE may store, and it is not corrected
+      // here either: a corrected code would name nobody.
+      throw invalid("wasla_code is not a canonical Wasla ID", { field: "wasla_code" });
+    }
+    if (payload.wasla_code !== null) {
+      const owner = await this.repo.findPublicHandleByCode(payload.wasla_code);
+      if (owner) {
+        const linked = await this.repo.findLink(payload.channel_type, payload.external_id);
+        if (!linked || linked.identity_id !== owner.identity_id) {
+          // The code names someone else. Merging two people is an explicit,
+          // audited operation (policy B-2) and is never done from an event.
+          throw conflict("wasla_code already belongs to another identity", {
+            wasla_code: payload.wasla_code,
+          });
+        }
+      }
+    }
+
+    const result = await this.registerIdentity({
+      channel_type: payload.channel_type,
+      external_id: payload.external_id,
+      display_name: payload.display_name,
+      correlation_id: event.correlation_id,
+      source_system: "wasla-move",
+      legacy_id: payload.legacy_id,
+    });
+
+    // Adopt MOVE's key when CORE created this person without one. An identity
+    // that already carries a legacy id keeps it: the first link wins, and a
+    // second producer cannot rewrite history by re-linking.
+    if (result.identity.legacy_id === null) {
+      const adopted: Identity = {
+        ...result.identity,
+        source_system: "wasla-move",
+        legacy_id: payload.legacy_id,
+        updated_at: this.clock.now().toISOString(),
+      };
+      await withTransaction(this.tx, (uow) => {
+        uow.stage((scope) => this.repo.updateIdentity(adopted, scope));
+        uow.audit({
+          actor_type: "system",
+          actor_id: null,
+          action: "identity.legacy_link_recorded",
+          entity_type: "identity",
+          entity_id: adopted.identity_id,
+          correlation_id: event.correlation_id,
+          metadata: { source_system: "wasla-move" },
+        });
+      });
+    }
+
+    if (payload.wasla_code === null) {
+      return {
+        identity_id: result.identity.identity_id,
+        principal_id: result.principal.principal_id,
+        created: result.created,
+        wasla_code: null,
+      };
+    }
+
+    const code = payload.wasla_code;
+
+    const owner = await this.repo.findPublicHandleByCode(code);
+    if (owner && owner.identity_id !== result.identity.identity_id) {
+      throw conflict("wasla_code already belongs to another identity", {
+        wasla_code: code,
+      });
+    }
+    const current = await this.repo.getPublicHandle(result.identity.identity_id);
+    if (current) {
+      if (current.wasla_code !== code) {
+        throw conflict("identity already carries a different wasla_code", {
+          wasla_code: current.wasla_code,
+        });
+      }
+      return {
+        identity_id: result.identity.identity_id,
+        principal_id: result.principal.principal_id,
+        created: result.created,
+        wasla_code: code,
+      };
+    }
+
+    const handle: IdentityPublicHandle = {
+      identity_id: result.identity.identity_id,
+      wasla_code: code,
+      qr_token_version: 1,
+      qr_rotated_at: null,
+      created_at: this.clock.now().toISOString(),
+    };
+    try {
+      await withTransaction(this.tx, (uow) => {
+        uow.stage((scope) => this.repo.insertPublicHandle(handle, scope));
+        uow.audit({
+          actor_type: "system",
+          actor_id: null,
+          action: "identity.public_handle_linked",
+          entity_type: "identity",
+          entity_id: handle.identity_id,
+          correlation_id: event.correlation_id,
+          // The origin, not the code: the handle table is where the code lives.
+          metadata: { source_system: "wasla-move" },
+        });
+      });
+    } catch (error) {
+      if (violates(error, "identity_public_handle_wasla_code_key")) {
+        throw conflict("wasla_code already belongs to another identity", {
+          wasla_code: code,
+        });
+      }
+      if (violates(error, "identity_public_handle_pkey")) {
+        // A concurrent delivery of the same link won the race for this identity.
+        const winner = await this.repo.getPublicHandle(result.identity.identity_id);
+        if (winner && winner.wasla_code === code) {
+          return {
+            identity_id: result.identity.identity_id,
+            principal_id: result.principal.principal_id,
+            created: result.created,
+            wasla_code: code,
+          };
+        }
+        throw conflict("identity already carries a different wasla_code");
+      }
+      throw error;
+    }
+
+    return {
+      identity_id: result.identity.identity_id,
+      principal_id: result.principal.principal_id,
+      created: result.created,
+      wasla_code: code,
+    };
   }
 
   /** Boundary, outbox and audit log — the three things a commit needs. */

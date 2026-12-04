@@ -37,6 +37,7 @@ Delivery is at-least-once. Consumers must be idempotent on `event_id` via their 
 | `move.job.completed` | 1 | MOVE | implemented in local bus | `core.fulfillment.move-completion` |
 | `market.review.rated` | 1 | MARKET | implemented in local bus, no producer yet | `core.reputation.market-review` |
 | `market.review.retracted` | 1 | MARKET | implemented in local bus, no producer yet | `core.reputation.market-review-retraction` |
+| `move.identity.linked` | 1 | MOVE | implemented in local bus, no producer yet (stage I1) | `core.identity.move-link` |
 
 `implemented in local bus` means the schema, idempotent consumer and tests exist;
 production transport remains unproven until a broker or durable queue is selected.
