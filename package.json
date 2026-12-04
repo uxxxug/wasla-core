@@ -19,16 +19,21 @@
     "check:migrations": "node scripts/check-migrations.mjs",
     "check:test-partition": "node scripts/check-test-partition.mjs",
     "verify": "npm run typecheck && npm run test && npm run check:governance && npm run check:contracts && npm run check:test-partition",
+    "build": "tsc -p tsconfig.build.json",
+    "start": "node dist/server.js",
+    "start:relay": "node dist/relay.js",
     "db:status": "node scripts/db-migrate.mjs status",
     "db:up": "node scripts/db-migrate.mjs up",
     "db:down": "node scripts/db-migrate.mjs down",
     "test:suite": "WASLA_TEST_PASS=suite vitest run",
     "test:cluster": "WASLA_TEST_PASS=cluster vitest run"
   },
+  "dependencies": {
+    "pg": "^8.23.0"
+  },
   "devDependencies": {
     "@types/node": "^22.10.2",
     "@types/pg": "^8.23.1",
-    "pg": "^8.23.0",
     "typescript": "^5.7.2",
     "vitest": "^2.1.8"
   }

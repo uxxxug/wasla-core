@@ -124,9 +124,19 @@ scheduling. Isolation removes the shared mutable state instead of coordinating
 access to it — and the suite got about three times faster, because those files
 had also been contending for the same rows.
 
-`pg` is a devDependency and stays one: `src/` imports only its *types*. The
-composition root receives a pool from the caller, so the application has no
-runtime dependency and never reads a connection string itself.
+`pg` is a runtime dependency (H-2). The API (`src/server.ts`) and the outbox
+relay (`src/relay.ts`) open the pool from `DATABASE_URL` and hand it to the
+composition root. Modules still import only the driver's types. With
+`NODE_ENV=production` and no `DATABASE_URL` the process exits instead of
+booting on in-memory state, which would forget every write at restart.
+Without `NODE_ENV=production`, a missing `DATABASE_URL` still uses memory, so
+`npm test` stays dependency-free.
+
+```bash
+npm run build
+NODE_ENV=production DATABASE_URL=postgres://... npm start
+NODE_ENV=production DATABASE_URL=postgres://... npm run start:relay
+```
 
 ## Development
 
