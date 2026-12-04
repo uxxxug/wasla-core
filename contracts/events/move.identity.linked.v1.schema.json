@@ -1,0 +1,70 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.wasla/events/move.identity.linked.v1.schema.json",
+  "title": "move.identity.linked v1",
+  "description": "Produced by MOVE when it links a person it already knows to a CORE identity. The Wasla ID is carried, never reissued: existing WSL- codes must survive the link unchanged (ADR 0339 I1). Consumed by CORE, which resolves or creates the identity by (channel_type, external_id) and records (source_system, legacy_id) as the link back to MOVE.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "legacy_id",
+    "channel_type",
+    "external_id",
+    "linked_at"
+  ],
+  "properties": {
+    "legacy_id": {
+      "type": "string",
+      "minLength": 1,
+      "description": "MOVE's own identifier for the person. Opaque to CORE and stored as identity.legacy_id."
+    },
+    "channel_type": {
+      "type": "string",
+      "enum": [
+        "telegram",
+        "phone",
+        "email",
+        "web",
+        "partner_api"
+      ]
+    },
+    "external_id": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The account identifier on that channel, for example the Telegram user id."
+    },
+    "display_name": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "wasla_code": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "The WSL- code MOVE already issued, or null when the person has none yet. CORE validates the shape and the check character and never mints a replacement for a live code."
+    },
+    "linked_at": {
+      "type": "string",
+      "format": "date-time"
+    }
+  },
+  "examples": [
+    {
+      "legacy_id": "move-user-4711",
+      "channel_type": "telegram",
+      "external_id": "812345678",
+      "display_name": "سالم",
+      "wasla_code": "WSL-7Q2M-9XKD-E",
+      "linked_at": "2026-12-04T09:00:00.000Z"
+    },
+    {
+      "legacy_id": "move-user-4712",
+      "channel_type": "telegram",
+      "external_id": "812345679",
+      "wasla_code": null,
+      "linked_at": "2026-12-04T09:05:00.000Z"
+    }
+  ]
+}

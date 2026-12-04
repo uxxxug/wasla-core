@@ -299,6 +299,7 @@ describe("inbound event normalisation", () => {
       "market.order.created",
       "market.review.rated",
       "market.review.retracted",
+      "move.identity.linked",
       "move.job.accepted",
       "move.job.completed",
       "move.job.rejected",

@@ -287,6 +287,13 @@ export function createCoreApp(
     await fulfillment.consumeMoveCompletion(event);
   });
 
+  // ADR 0339 stage I1: MOVE announces a person it already knows, with the
+  // Wasla ID it issued. One consumer name, so its delivery position is its own
+  // and a poisoned link cannot stall reputation or fulfillment behind it.
+  bus.subscribe("core.identity.move-link", "move.identity.linked", async (event) => {
+    await identity.consumeIdentityLinked(event);
+  });
+
   const reputation = new ReputationService(
     store.reputation,
     outbox,
