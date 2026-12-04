@@ -173,8 +173,9 @@ export class TrustService {
 
   /**
    * Resolves a code to a person the viewer has not been blocked by. Every miss
-   * is the same absence: unknown code, erased person, staff account and the
-   * person who blocked the viewer are indistinguishable from here, and the test
+   * is the same absence: unknown code, erased person, service account (a
+   * principal that is a system, not a person) and the person who blocked the
+   * viewer are indistinguishable from here, and the test
    * that asserts it asserts the body rather than the reason.
    */
   private async resolveVisible(viewer: string, code: string): Promise<TrustIdentity | undefined> {
@@ -385,6 +386,13 @@ export class TrustService {
     }
 
     await this.write(keys, async (uow, scope) => {
+      // The counterpart was resolved visible before this transaction, and a
+      // block may have landed since. Re-read both directions under the pair's
+      // locks before writing anything: a block that arrived first must make this
+      // command answer like a code nobody holds and leave no row behind, the way
+      // it already does for an invitation, an endorsement and an acceptance.
+      const theirView = await this.repo.getRelationship(counterpart, userId, scope);
+      if (theirView?.state === "blocked") throw refuse("NOT_FOUND");
       // Read under the pair's locks: a block and an invitation must not each
       // see the world from before the other one changed it.
       const existing = await this.repo.getRelationship(userId, counterpart, scope);

@@ -31,7 +31,7 @@ import {
   type TrustCommand,
 } from "../src/modules/trust/domain.js";
 import { publicHandleFromBytes } from "../src/modules/identity-access/public-handle.js";
-import type { TrustActor } from "../src/modules/trust/service.js";
+import { TrustService, type TrustActor } from "../src/modules/trust/service.js";
 import { FixedClock } from "../src/platform/clock.js";
 import { memoryPersistence, type Persistence } from "../src/platform/persistence/backends.js";
 import { NO_SCOPE } from "../src/platform/persistence/transaction.js";
@@ -793,5 +793,63 @@ describe("the reference store serialises what Postgres serialises", () => {
     expect(await store.trust.getMember(shared, guest.identity_id)).toBeUndefined();
     expect(await store.trust.getMember(shared, owner.identity_id)).toBeUndefined();
     expect(await store.trust.getEndorsement(guest.identity_id, owner.identity_id)).toBeUndefined();
+  });
+
+  it("writes no relationship when a block lands between the check and the write", async () => {
+    const { core, store, clock, person } = await world();
+    const owner = await person("Owner");
+    const guest = await person("Guest");
+
+    // The same deterministic window the Postgres suite opens: the repository
+    // pauses once, after the counterpart was resolved visible and before the
+    // command's transaction opens, so the block is committed in between and the
+    // command resumes into a world that changed under it.
+    let reached!: () => void;
+    const arrived = new Promise<void>((resolve) => {
+      reached = resolve;
+    });
+    let resume!: () => void;
+    const released = new Promise<void>((resolve) => {
+      resume = resolve;
+    });
+    let paused = false;
+    const real = store.trust;
+    const gated = new Proxy(real as unknown as Record<string, unknown>, {
+      get(target, property, receiver) {
+        const value = Reflect.get(target, property, receiver) as unknown;
+        if (typeof value !== "function") return value;
+        if (property !== "getRelationship") {
+          return (value as (...args: unknown[]) => unknown).bind(target);
+        }
+        return async (...args: unknown[]): Promise<unknown> => {
+          const answer = await (value as (...a: unknown[]) => Promise<unknown>).apply(target, args);
+          if (!paused) {
+            paused = true;
+            reached();
+            await released;
+          }
+          return answer;
+        };
+      },
+    }) as unknown as typeof real;
+    const pausedService = new TrustService(gated, store.audit, store.boundary, clock);
+
+    const pending = pausedService.run(owner.actor, {
+      command: "relationship.set",
+      wasla_code: guest.code,
+      state: "saved",
+    });
+    await arrived;
+    expect(
+      await run(core, guest.actor, {
+        command: "relationship.set",
+        wasla_code: owner.code,
+        state: "blocked",
+      }),
+    ).toEqual({ ok: true, level: "BLOCKED" });
+    resume();
+
+    await expect(pending).resolves.toEqual({ found: false });
+    expect(await real.getRelationship(owner.identity_id, guest.identity_id)).toBeUndefined();
   });
 });

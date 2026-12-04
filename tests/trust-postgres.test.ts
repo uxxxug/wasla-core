@@ -30,7 +30,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createCoreApp, type CoreApp } from "../src/app.js";
 import { TRUST_LIMITS, type TrustCommand } from "../src/modules/trust/domain.js";
 import { publicHandleFromBytes } from "../src/modules/identity-access/public-handle.js";
-import type { TrustActor } from "../src/modules/trust/service.js";
+import { TrustService, type TrustActor } from "../src/modules/trust/service.js";
 import { FixedClock } from "../src/platform/clock.js";
 import { postgresPersistence, type Persistence } from "../src/platform/persistence/backends.js";
 import { NO_SCOPE } from "../src/platform/persistence/transaction.js";
@@ -489,6 +489,73 @@ describe.skipIf(!url)("the trust network on Postgres", () => {
           reason: { message: "not eligible" },
         });
       }
+    });
+
+    it("writes no relationship when a block lands between the check and the write", async () => {
+      const owner = await world.person("Owner");
+      const guest = await world.person("Guest");
+
+      // A deterministic version of the window the review named, not a race
+      // decided by timing: the repository pauses exactly once, on the read that
+      // resolves the counterpart as visible and before the command's transaction
+      // opens. The block is then committed through the ordinary service, and the
+      // paused command resumes into a world that changed under it.
+      let reached!: () => void;
+      const arrived = new Promise<void>((resolve) => {
+        reached = resolve;
+      });
+      let resume!: () => void;
+      const released = new Promise<void>((resolve) => {
+        resume = resolve;
+      });
+      let paused = false;
+      const real = world.store.trust;
+      const gated = new Proxy(real as unknown as Record<string, unknown>, {
+        get(target, property, receiver) {
+          const value = Reflect.get(target, property, receiver) as unknown;
+          if (typeof value !== "function") return value;
+          if (property !== "getRelationship") {
+            return (value as (...args: unknown[]) => unknown).bind(target);
+          }
+          return async (...args: unknown[]): Promise<unknown> => {
+            const answer = await (value as (...a: unknown[]) => Promise<unknown>).apply(
+              target,
+              args,
+            );
+            if (!paused) {
+              paused = true;
+              reached();
+              await released;
+            }
+            return answer;
+          };
+        },
+      }) as unknown as typeof real;
+      const pausedService = new TrustService(gated, world.store.audit, world.store.boundary, world.clock);
+
+      const pending = pausedService.run(owner.actor, {
+        command: "relationship.set",
+        wasla_code: guest.code,
+        state: "saved",
+      });
+      await arrived;
+      expect(
+        await run(guest.actor, {
+          command: "relationship.set",
+          wasla_code: owner.code,
+          state: "blocked",
+        }),
+      ).toEqual({ ok: true, level: "BLOCKED" });
+      resume();
+
+      // The hidden answer, identical to a code nobody holds, and no row: a
+      // `saved` written after the block would be a relationship to a person the
+      // viewer can no longer see.
+      await expect(pending).resolves.toEqual({ found: false });
+      expect(await real.getRelationship(owner.identity_id, guest.identity_id)).toBeUndefined();
+      expect((await real.getRelationship(guest.identity_id, owner.identity_id))?.state).toBe(
+        "blocked",
+      );
     });
   });
 

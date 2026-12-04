@@ -87,14 +87,25 @@ enforced inside the transaction that writes:
 
 A block is the strongest of these: it removes both parties from every shared
 circle, including a third party's circle and a pending invitation, and deletes
-both endorsements in the same commit. An invitation or endorsement that races a
-block re-reads the other side under the lock, so the block wins whether it landed
-before or after.
+both endorsements in the same commit.
+
+Every command that names a person re-reads the reverse direction under the pair's
+locks, because the code was resolved visible before the transaction opened and a
+block may have landed since. An invitation, an acceptance, an endorsement and a
+plain `relationship.set` all answer `found:false` when a block beat them, and
+none of them leaves a row behind. A `saved` or `restricted` written after a block
+would be a relationship to somebody the viewer can no longer see, which is the
+privacy rule the block exists to keep.
 
 Concurrency is measured, not asserted: `tests/trust-postgres.test.ts` races two
 creations at the circle boundary, two invitations for the last seat, two
-invitations at the daily limit, a block against an invitation, an acceptance and
-an endorsement; `tests/trust.test.ts` runs the same races on the reference store.
+invitations at the daily limit, and a block against an invitation, an acceptance
+and an endorsement. Both suites also open the check-then-write window
+deterministically — the repository pauses once, after the counterpart was resolved
+visible and before the transaction opens, the block commits in between, and the
+command must answer `found:false` with no row — so that path is proven by
+construction rather than left to whatever the scheduler does. `tests/trust.test.ts`
+runs the same races on the reference store.
 
 ## Consent, and what is append-only
 

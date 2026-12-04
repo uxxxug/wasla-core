@@ -14,8 +14,8 @@
  *
  *  - **No block oracle.** Everything a viewer may not see answers `NOT_FOUND`,
  *    with the same body: a code nobody holds, a blocked account, an erased
- *    one, a staff account, and a person who blocked the viewer are
- *    indistinguishable from outside. A refusal that says *why* is a refusal
+ *    one, a service account (a principal that is a system, not a person), and
+ *    a person who blocked the viewer are indistinguishable from outside. A refusal that says *why* is a refusal
  *    that leaks the fact the block existed to hide.
  *
  *  - **Nothing is inferred about consent.** An endorsement is two consents that
