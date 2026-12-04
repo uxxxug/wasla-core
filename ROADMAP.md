@@ -7842,3 +7842,44 @@ neither was bought by weakening a gate.
   `docs/hosting-readiness.md` measured on.
 
 No migration, no route, no event, no contract change. Nothing deployed.
+
+## 2026-12-04 — the relay drives every queue; an independent-host bundle that is exercised
+
+- **Defect, measured.** `src/platform/runtime/relay.ts` drained the outbox only.
+  `InboundDispatcher`, `DeliveryWorker` and `NotificationDispatcher` were built
+  by `createCoreApp` and driven by no production entry — only by tests calling
+  `drainOnce`. On a deployed CORE an event MARKET or MOVE submitted to
+  `POST /v1/events` would have stayed `pending` for ever, no subscriber would
+  ever have received a webhook, and no notification would have left. "Production
+  transport" in `docs/event-catalog.md` was therefore true of the code and false
+  of the process.
+- **Fix.** The relay now runs four self-scheduling workers (`outbox`, `inbound`,
+  `delivery`, `notification`), each with its own interval variable, none able to
+  overlap itself, a failing pass logged and retried without stopping the others.
+  Cross-process safety was already provided by leases and fencing.
+- **First notification provider.** `TelegramBotChannel` (Bot API `sendMessage`),
+  wired only when `TELEGRAM_BOT_TOKEN` is set. Outcome mapping: ok → `accepted`,
+  429 → `retryable` with the provider's delay, 5xx/timeout → `retryable`,
+  400/403 → `permanent`. The token is never logged or returned.
+- **First organization.** `dist/platform/bootstrap/organization-main.js` creates
+  or resolves an organization by a stable key, through `OrganizationService`
+  (audited). A fresh environment previously had no audited way to obtain the
+  tenant `bootstrap:credential` requires.
+- **Independent host bundle** (`deploy/`): PostgreSQL 17, one-shot migration, API,
+  relay, Caddy TLS edge that hides `/ready` and `/metrics`, nightly backup
+  (age-encrypted when a recipient is set) and an isolated restore drill that
+  compares every table's row count.
+- **Checks.** `tests/relay-workers.test.ts`: all four workers run; an event
+  committed by a separate API instance reaches a real HTTP subscriber, signed,
+  exactly one delivery row closed `delivered`; Telegram mapping. CI job
+  `container` builds the image and runs the bundle: migrations, TLS, probe
+  hiding, API+relay restart, database restart, idempotent identity after
+  restart, backup, restore drill (`match`), first organization and a MARKET
+  credential.
+
+No migration, no route, no event contract change. No server ordered: D-1
+(ordering the VM) still needs the owner's account.
+- Follow-up in the same change: the relay tracks the one running pass per worker
+  (the delete-path gate read a `Set.delete` of promises as a row removal), and the
+  in-flight twin test in `refusal-retryability` retries fresh keys until one round
+  interleaves — it failed once on #59's CI when all five twins were replays.

@@ -7,3 +7,4 @@ dashboard
 *.log
 .env
 .env.*
+deploy

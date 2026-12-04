@@ -246,11 +246,20 @@ describe.each(retryHarnesses(process.env.DATABASE_URL))(
   (harness) => {
     it("answers an in-flight twin retryable, with the time it stated", async () => {
       const app = await harness.make();
-      const key = randomUUID();
-      const answers = await Promise.all(
-        Array.from({ length: 5 }, () => app.post("/v1/organizations", ORGANIZATION, key)),
-      );
-      const inFlight = answers.filter((a) => a.status === 409);
+      // On a fast pool the first twin can commit before the others claim, and
+      // then every twin is a replay: no interleaving happened to observe. Try a
+      // few fresh keys until one round does interleave; the claim below is about
+      // what an in-flight refusal says, not how often the machine produces one.
+      let inFlight: Awaited<ReturnType<typeof app.post>>[] = [];
+      for (let round = 0; round < 8 && inFlight.length === 0; round += 1) {
+        const key = randomUUID();
+        const answers = await Promise.all(
+          Array.from({ length: 5 }, () =>
+            app.post("/v1/organizations", ORGANIZATION, key),
+          ),
+        );
+        inFlight = answers.filter((a) => a.status === 409);
+      }
       // Not asserted to be four: how many twins lose is an interleaving, and a
       // gate that fixed the number would measure the machine. At least one, and
       // every one of them right, is the claim.

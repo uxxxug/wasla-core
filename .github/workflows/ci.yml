@@ -135,3 +135,78 @@ jobs:
           node scripts/db-migrate.mjs down
           node scripts/db-migrate.mjs up
           node scripts/db-migrate.mjs status
+
+  container:
+    name: Independent host bundle (image, TLS edge, restart, backup, restore drill)
+    runs-on: ubuntu-latest
+    env:
+      CORE_ENV_FILE: deploy/ci.env
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Environment for this run (throwaway, generated)
+        run: |
+          {
+            echo "CORE_DOMAIN=localhost"
+            echo "CORE_DB_PASSWORD=$(openssl rand -hex 24)"
+            echo "CORE_PG_SHARED_BUFFERS=128MB"
+            echo "CORE_BACKUP_DIR=./backups"
+          } > deploy/ci.env
+
+      - name: Build and start
+        run: |
+          docker compose -f deploy/compose.yaml --env-file deploy/ci.env up -d --build
+          for i in $(seq 1 90); do curl -fsS http://127.0.0.1:8080/ready >/dev/null 2>&1 && break; sleep 2; done
+          for i in $(seq 1 60); do curl -fsSk https://localhost/health >/dev/null 2>&1 && break; sleep 2; done
+
+      - name: Migrations applied, both processes on postgres
+        run: |
+          docker compose -f deploy/compose.yaml --env-file deploy/ci.env logs migrate | tee /tmp/migrate.log
+          grep -q "0023_trust_network" /tmp/migrate.log
+          curl -fsS http://127.0.0.1:8080/ready | tee /tmp/ready.json
+          grep -q '"persistence":"postgres"' /tmp/ready.json
+          docker compose -f deploy/compose.yaml --env-file deploy/ci.env logs relay | grep -q '"workers":\["outbox","inbound","delivery","notification"\]'
+
+      - name: TLS edge exposes the API and hides probes
+        run: |
+          curl -fsSk https://localhost/health
+          test "$(curl -sk -o /dev/null -w '%{http_code}' https://localhost/ready)" = 404
+          test "$(curl -sk -o /dev/null -w '%{http_code}' https://localhost/metrics)" = 404
+
+      - name: Write a row, restart API and relay, restart the database
+        run: |
+          curl -fsS -X POST http://127.0.0.1:8080/v1/identities -H 'content-type: application/json' \
+            -d '{"channel_type":"telegram","external_id":"ci-restart-probe"}' | tee /tmp/id.json
+          docker compose -f deploy/compose.yaml --env-file deploy/ci.env restart api relay
+          docker compose -f deploy/compose.yaml --env-file deploy/ci.env restart postgres
+          for i in $(seq 1 60); do curl -fsS http://127.0.0.1:8080/ready >/dev/null 2>&1 && break; sleep 2; done
+          curl -fsS http://127.0.0.1:8080/ready
+          again=$(curl -fsS -X POST http://127.0.0.1:8080/v1/identities -H 'content-type: application/json' \
+            -d '{"channel_type":"telegram","external_id":"ci-restart-probe"}')
+          echo "$again" | grep -q '"created":false'
+          test "$(docker compose -f deploy/compose.yaml --env-file deploy/ci.env ps --status running -q | wc -l)" -ge 4
+
+      - name: Backup and isolated restore drill
+        run: |
+          mkdir -p deploy/backups
+          docker compose -f deploy/compose.yaml --env-file deploy/ci.env --profile backup run --rm backup
+          dump=$(ls -1t deploy/backups/*.dump | head -1)
+          bash deploy/restore-drill.sh "$dump" | tee /tmp/drill.json
+          grep -q '"result":"match"' /tmp/drill.json
+
+      - name: Bootstrap the first organization and a MARKET credential
+        run: |
+          c="docker compose -f deploy/compose.yaml --env-file deploy/ci.env exec -T api"
+          org=$($c node dist/platform/bootstrap/organization-main.js --key platform --name "Wasla Platform" --country SA)
+          echo "$org"
+          id=$(echo "$org" | sed -E 's/.*"organization_id":"([^"]+)".*/\1/')
+          $c node dist/platform/bootstrap/main.js --service-name wasla-market --organization "$id" --roles service \
+            | grep -q '"service"'
+
+      - name: Logs on failure
+        if: failure()
+        run: docker compose -f deploy/compose.yaml --env-file deploy/ci.env logs --no-color | tail -300
+
+      - name: Tear down
+        if: always()
+        run: docker compose -f deploy/compose.yaml --env-file deploy/ci.env down -v

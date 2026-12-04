@@ -1,0 +1,14 @@
+# Public edge for CORE. The API is exposed; `/ready` and `/metrics` are not
+# (B-5) — they answer only on the host loopback and inside the network.
+{$CORE_DOMAIN} {
+	encode gzip
+	@internal path /ready /metrics
+	respond @internal 404
+	reverse_proxy api:8080 {
+		header_up X-Forwarded-Proto {scheme}
+	}
+	log {
+		output stdout
+		format json
+	}
+}

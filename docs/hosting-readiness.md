@@ -93,6 +93,7 @@ of ordering. Expected total with backups and an IPv4 address: about €21 a mont
 | D-1 | Owner orders the VM and adds a fresh SSH key from their own device | Host-key fingerprint read by the owner matches the first connection |
 | D-2 | Install Node 20+, PostgreSQL, create role and database | `psql -c 'select version()'` as the CORE role |
 | D-3 | Deploy the built artefact, run `npm run db:up` | `npm run db:status` shows 22 applied, 0 pending |
+| D-3b | `docker compose -f deploy/compose.yaml up -d` (bundle, 2026-12-04) | Same checks as the CI job `container`: `/ready` = postgres, relay logs four workers |
 | D-4 | Start API and relay as services | `/ready` returns `ready` + `postgres` from inside the host; restart keeps data |
 | D-5 | Expose the API only | From outside: API answers, `/ready` and `/metrics` do not |
 | D-6 | Load test on authenticated routes | Recorded RSS, CPU and p99 against agreed ceilings |
@@ -101,3 +102,21 @@ of ordering. Expected total with backups and an IPv4 address: about €21 a mont
 
 Rollback at every step: stop the CORE services; MOVE does not depend on CORE
 until D-8, and D-8 is flag-gated.
+
+## 7. Bundle for the independent host (2026-12-04)
+
+`deploy/compose.yaml` is the artefact D-2…D-7 deploy. Every step it performs is
+executed on each push by the CI job `container`, on a throwaway runner:
+
+| Check | How the job proves it |
+|---|---|
+| Image builds and migrates | `migrate` exits 0 after `0023_trust_network` |
+| Both processes on Postgres | `/ready` reports `postgres`; relay logs the four workers |
+| TLS edge, probes hidden (B-5) | `https://localhost/health` 200, `/ready` and `/metrics` 404 through Caddy |
+| Restart keeps data | identity written, API+relay+Postgres restarted, same call answers `created:false` |
+| Backup and restore | `pg_dump` custom format, restored into a scratch database, all row counts equal |
+| First tenant and MARKET credential | `organization-main.js` then `bootstrap/main.js --service-name wasla-market` |
+
+What it does not prove: anything about the real VM (D-1 is the owner's order),
+DNS for the real domain, the offsite copy of the backup, or load on business
+routes (D-6).
