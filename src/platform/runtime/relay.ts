@@ -65,7 +65,8 @@ export function startRelay(env: NodeJS.ProcessEnv = process.env): RunningRelay {
     notification: 0,
   };
   const timers = new Map<RelayWorkerName, NodeJS.Timeout>();
-  const inFlight = new Set<Promise<unknown>>();
+  // One pass at most per worker: the one currently running, if any.
+  const running: Partial<Record<RelayWorkerName, Promise<unknown>>> = {};
   let stopped = false;
 
   const schedule = (name: RelayWorkerName, intervalMs: number) => {
@@ -86,10 +87,10 @@ export function startRelay(env: NodeJS.ProcessEnv = process.env): RunningRelay {
           })
           .finally(() => {
             passes[name] += 1;
-            inFlight.delete(pass);
+            running[name] = undefined;
             schedule(name, intervalMs);
           });
-        inFlight.add(pass);
+        running[name] = pass;
       }, intervalMs),
     );
   };
@@ -121,7 +122,7 @@ export function startRelay(env: NodeJS.ProcessEnv = process.env): RunningRelay {
     async close() {
       stopped = true;
       for (const timer of timers.values()) clearTimeout(timer);
-      await Promise.allSettled([...inFlight]);
+      await Promise.allSettled(Object.values(running));
       await opened.close();
     },
   };
