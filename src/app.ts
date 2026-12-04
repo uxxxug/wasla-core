@@ -46,6 +46,8 @@ import { SubscriptionService } from "./modules/subscription/service.js";
 import { registerSubscriptionRoutes } from "./modules/subscription/http.js";
 import { ReputationService } from "./modules/reputation/service.js";
 import { registerReputationRoutes } from "./modules/reputation/http.js";
+import { TrustService } from "./modules/trust/service.js";
+import { registerTrustRoutes } from "./modules/trust/http.js";
 import {
   NotificationDispatcher,
   NotificationFanOut,
@@ -114,6 +116,12 @@ export interface CoreApp {
    * No score is stored anywhere on this bundle or under it.
    */
   reputation: ReputationService;
+  /**
+   * The trust network (ADR 0326): relationships, invitation-only circles and
+   * two-consent endorsements. Its storage lives in CORE and its rules came from
+   * MOVE's WR-64; nothing here reads a MOVE table.
+   */
+  trust: TrustService;
   geography: GeographyService;
   clock: Clock;
   /**
@@ -286,6 +294,10 @@ export function createCoreApp(
     audit,
     clock,
   );
+  // No outbox: the graph publishes nothing yet (see the module's service), but
+  // it still needs the boundary, because every graph write commits with the
+  // consent entry and audit entry that describe it.
+  const trust = new TrustService(store.trust, audit, boundary, clock);
   // Two subscriptions rather than one handler branching on the event type: each
   // consumer name is a separate delivery position, so a poisoned retraction
   // cannot stall the ingestion of new ratings behind it.
@@ -421,6 +433,7 @@ export function createCoreApp(
   registerGeographyRoutes(router, geography, identity);
   registerSubscriptionRoutes(router, billing, identity);
   registerReputationRoutes(router, reputation, identity);
+  registerTrustRoutes(router, trust, identity);
   registerNotificationRoutes(router, notificationRecipients, notifications, identity);
 
   return {
@@ -448,6 +461,7 @@ export function createCoreApp(
     billing,
     fulfillment,
     reputation,
+    trust,
     geography,
     clock,
     persistence: store.kind,

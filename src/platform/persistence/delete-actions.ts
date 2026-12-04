@@ -59,6 +59,20 @@ export interface ReferentialActionRule {
    */
   readonly modelled: boolean;
   readonly why?: string;
+  /**
+   * The port operations that reproduce a non-default action, by name.
+   *
+   * `modelled: true` with a `cascade` used to be a contradiction: the reference
+   * backend had no cascade, so the flag could only be a mistake. Migration 0023
+   * produces the first honest exception — `deleteCircle` removes each seat
+   * itself, on both backends, in the same transaction as the circle — and an
+   * exception has to be narrower than the rule it bends. Naming the operations
+   * here is what makes it checkable: the parity suite requires each name to be
+   * a method a port actually exposes, requires the child table to be a declared
+   * delete path, and runs a behavioural test on both backends asserting the
+   * rows the database would cascade are gone afterwards.
+   */
+  readonly reproduced_by?: readonly string[];
 }
 
 /**
@@ -73,6 +87,28 @@ const NO_ACTION: ReferentialActionRule = {
   onDelete: "no action",
   onUpdate: "no action",
   modelled: true,
+};
+
+/**
+ * A cascade the reference backend does not reproduce — and does not need to,
+ * because the parent it would cascade from is never deleted by a caller.
+ *
+ * Spelled once rather than eleven times: the reason is a property of the
+ * family (no port deletes an identity or a circle through this key), and
+ * repeating it per key would make the list look longer than the claim.
+ */
+const CASCADE_UNMODELLED: ReferentialActionRule = {
+  onDelete: "cascade",
+  onUpdate: "no action",
+  modelled: false,
+  why: "the parent is an identity (or a circle's own row), and no port operation deletes one: `IdentityRepository` offers no delete, and a circle is removed with its seats rather than from under them. The parity suite asserts that absence, so an identity delete added later fails there instead of silently diverging between the backends.",
+};
+
+const SET_NULL_UNMODELLED: ReferentialActionRule = {
+  onDelete: "set null",
+  onUpdate: "no action",
+  modelled: false,
+  why: "the column is nullable exactly so an erased identity leaves the record behind with no name on it — a consent that happened still happened, and an invitation sent still occupies its count. Nothing deletes an identity today, so the action is declared rather than exercised.",
 };
 
 export const REFERENTIAL_ACTIONS: Readonly<Record<string, ReferentialActionRule>> = {
@@ -127,6 +163,37 @@ export const REFERENTIAL_ACTIONS: Readonly<Record<string, ReferentialActionRule>
 
   // ---- reputation --------------------------------------------------------
   reputation_signal_organization_id_fkey: NO_ACTION,
+
+  // ---- trust -------------------------------------------------------------
+  // The graph is the first family of tables in the schema whose rows CORE
+  // removes on purpose, and its keys split three ways.
+  //
+  // The two directions of a relationship, a circle's owner, a member's own
+  // identity and both sides of an endorsement are `CASCADE` on an erased
+  // identity. None of them is modelled, and none has to be: no port operation
+  // deletes an identity, so the cascade has nothing to fire on. The gate below
+  // asserts that absence rather than restating this paragraph.
+  trust_relationship_owner_identity_id_fkey: CASCADE_UNMODELLED,
+  trust_relationship_counterpart_identity_id_fkey: CASCADE_UNMODELLED,
+  trust_circle_owner_identity_id_fkey: CASCADE_UNMODELLED,
+  trust_circle_member_member_identity_id_fkey: CASCADE_UNMODELLED,
+  trust_endorsement_endorser_identity_id_fkey: CASCADE_UNMODELLED,
+  trust_endorsement_subject_identity_id_fkey: CASCADE_UNMODELLED,
+  trust_consent_log_actor_identity_id_fkey: SET_NULL_UNMODELLED,
+  trust_consent_log_subject_identity_id_fkey: SET_NULL_UNMODELLED,
+  trust_circle_member_invited_by_identity_id_fkey: SET_NULL_UNMODELLED,
+  // The one trust key whose action *is* modelled, because the operation that
+  // fires it exists: `deleteCircle` removes the members itself on both
+  // backends, so a circle never disappears leaving a seat behind. Postgres
+  // would do that from the cascade; the reference store does it with the same
+  // explicit loop. The two agree on the state after the delete, which is the
+  // only thing an observable action can be judged by.
+  trust_circle_member_circle_id_fkey: {
+    onDelete: "cascade",
+    onUpdate: "no action",
+    modelled: true,
+    reproduced_by: ["deleteCircle"],
+  },
 };
 
 /**
@@ -161,6 +228,26 @@ export const DELETE_PATHS: readonly DeletePath[] = [
     table: "idempotency_key",
     where: ["src/platform/http/pg-retry.ts", "src/platform/http/retry.ts"],
     why: "releasing an idempotency claim the handler did not earn: milestone 33 writes the row *before* the work so that one of two concurrent twins wins the right to do it, and a handler that then refuses or throws must give the key back, because a caller told its body was invalid has to be able to correct it and resend under the same key. Deleted rather than marked, because `RetryState` has two states and no third — a row meaning 'nobody is doing this and there is no answer' would make the absence of a record two things to check instead of one, and the primary key could no longer be the arbiter of the claim. Safe in the testable sense: the table is neither a foreign-key parent nor a child (`reference-keys.ts` deliberately holds no key for it) and carries no trigger, so there is nothing to cascade, nothing to orphan and no append-only rule to break. It is also not an audit trail: a released claim recorded no answer, and `audit_entry` holds what CORE did.",
+  },
+  {
+    table: "trust_relationship",
+    where: ["src/modules/trust/pg-repository.ts", "src/modules/trust/repository.ts"],
+    why: "withdrawing a decision about a person: blocking is undone, a restriction lifted, a saved contact dropped, all of which leave the pair at `none` — and `none` is the absence of a row, not a fourth state that every reader would have to remember to treat as one. The row is a child of `identity` twice over and the parent of nothing, so removing it can orphan no one and cascade to nobody; its keys are `ON DELETE CASCADE` only because an erased identity must not leave a row naming it.",
+  },
+  {
+    table: "trust_circle_member",
+    where: ["src/modules/trust/pg-repository.ts", "src/modules/trust/repository.ts"],
+    why: "removing a seat: leaving a circle, being removed from one, declining an invitation, and the cascade a severing writes across shared circles. A seat is a live invitation or a membership and nothing else, so a seat that is neither is not a state worth keeping — the consent log is what remembers the invitation was sent, and it is append-only. The row is a child of the circle and of both identities and the parent of nothing: deleting it orphans nothing.",
+  },
+  {
+    table: "trust_circle",
+    where: ["src/modules/trust/pg-repository.ts", "src/modules/trust/repository.ts"],
+    why: "deleting a circle its owner made. The seats go first, in the same transaction and on both backends, so the cascade on `trust_circle_member_circle_id_fkey` never fires on a row the reference store left behind. The circle is a child of `identity` (never deleted) and the parent only of the seats this path removes at the same time, which is why the delete gate accepts it: every key pointing at it is `CASCADE`.",
+  },
+  {
+    table: "trust_endorsement",
+    where: ["src/modules/trust/pg-repository.ts", "src/modules/trust/repository.ts"],
+    why: "withdrawing an endorsement, or clearing both consents when a block severs the relationship. Hiding is not a delete — `subject_revoked_at` is a column — but giving again after a withdrawal starts a new endorsement, and a row with no standing consent on either side has nothing left to read. A child of two identities, the parent of nothing.",
   },
   {
     table: "*",

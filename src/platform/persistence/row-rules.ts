@@ -527,6 +527,80 @@ export const ROW_RULES = {
       "reputation_signal_subject_type_check",
     ),
   ],
+  // ---- trust network (migration 0023) ------------------------------------
+  trust_relationship: [
+    vocabulary(
+      "state",
+      ["saved", "restricted", "blocked"],
+      "trust_relationship_state_ck",
+    ),
+    rule(
+      "trust_relationship_distinct_ck",
+      ["owner_identity_id", "counterpart_identity_id"],
+      (row) => at(row, "owner_identity_id") !== at(row, "counterpart_identity_id"),
+    ),
+  ],
+  trust_circle: [
+    rule("trust_circle_type_ck", ["circle_type"], (row) => at(row, "circle_type") === "personal_group"),
+    rule("trust_circle_name_ck", ["name"], (row) => {
+      const name = String(at(row, "name")).trim();
+      // `length(btrim(name)) between 1 and 40` counts characters, not bytes and
+      // not UTF-16 units: an Arabic circle name costs one per letter, which is
+      // what the owner typing it would count too.
+      const characters = Array.from(name).length;
+      return characters >= 1 && characters <= 40;
+    }),
+  ],
+  trust_circle_member: [
+    vocabulary(
+      "status",
+      ["invited", "active"],
+      "trust_circle_member_status_ck",
+    ),
+    vocabulary(
+      "notification_policy",
+      ["all", "important", "none"],
+      "trust_circle_member_policy_ck",
+    ),
+    rule(
+      "trust_circle_member_invitation_ck",
+      ["status", "expires_at", "joined_at"],
+      (row) => {
+        const status = String(at(row, "status"));
+        const expires = at(row, "expires_at");
+        const joined = at(row, "joined_at");
+        if (status === "invited") return !isNull(expires) && isNull(joined);
+        if (status === "active") return isNull(expires) && !isNull(joined);
+        // An unknown status is the vocabulary rule's refusal, not this one's:
+        // two constraints quoting the same bad value would make the reference
+        // backend name a different one than Postgres does.
+        return true;
+      },
+    ),
+    rule(
+      "trust_circle_member_note_ck",
+      ["note"],
+      (row) => {
+        const note = at(row, "note");
+        return isNull(note) || Array.from(String(note)).length <= 140;
+      },
+    ),
+  ],
+  trust_consent_log: [
+    rule("trust_consent_log_action_ck", ["action"], (row) => String(at(row, "action")).trim() !== ""),
+  ],
+  trust_endorsement: [
+    rule(
+      "trust_endorsement_distinct_ck",
+      ["endorser_identity_id", "subject_identity_id"],
+      (row) => at(row, "endorser_identity_id") !== at(row, "subject_identity_id"),
+    ),
+    rule(
+      "trust_endorsement_answer_ck",
+      ["subject_consented_at", "subject_revoked_at"],
+      (row) => isNull(at(row, "subject_consented_at")) || isNull(at(row, "subject_revoked_at")),
+    ),
+  ],
 } as const satisfies Record<string, readonly CheckRule[]>;
 
 export type RuledTable = keyof typeof ROW_RULES;

@@ -198,7 +198,8 @@ describe("runtime tables: the two exemptions, tried rather than trusted", () => 
     // same table the columns a *claim* needs, so the row can be written before
     // the work rather than after it. 22 since 0022 gave an identity the shape of
     // its public handle (Wasla ID, ADR 0021) — shape only, nothing writes it yet.
-    expect(forward.length, "no migrations found: the gate would pass vacuously").toBe(22);
+    // 23 since 0023 added the trust graph: five tables the service writes.
+    expect(forward.length, "no migrations found: the gate would pass vacuously").toBe(23);
     const silent = forward.filter((file) => {
       const sql = readFileSync(join(dir, file), "utf8");
       const version = file.replace(/\.sql$/, "");

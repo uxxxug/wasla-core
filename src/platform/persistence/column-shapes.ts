@@ -100,6 +100,69 @@ export interface ColumnShape {
  * what keeps it from becoming a stale copy of the schema.
  */
 export const COLUMN_SHAPES: Readonly<Record<string, readonly ColumnShape[]>> = {
+  // ---- trust network (migration 0023) ------------------------------------
+  // The graph a person keeps. Every identity column is a plain `uuid` with a
+  // foreign key to `identity`; the module reads a code, resolves it to an
+  // identity first, and never stores the code here — a handle can be reissued,
+  // an identity cannot.
+  trust_relationship: [
+    { column: "owner_identity_id", type: "uuid", notNull: true },
+    { column: "counterpart_identity_id", type: "uuid", notNull: true },
+    { column: "state", type: "text", notNull: true },
+    { column: "created_at", type: "timestamptz", notNull: true },
+    { column: "updated_at", type: "timestamptz", notNull: true },
+  ],
+  trust_circle: [
+    { column: "circle_id", type: "uuid", notNull: true },
+    { column: "owner_identity_id", type: "uuid", notNull: true },
+    { column: "name", type: "text", notNull: true },
+    {
+      column: "circle_type",
+      type: "text",
+      notNull: true,
+      databaseDefault: "'personal_group'::text",
+    },
+    { column: "created_at", type: "timestamptz", notNull: true },
+  ],
+  trust_circle_member: [
+    { column: "circle_id", type: "uuid", notNull: true },
+    { column: "member_identity_id", type: "uuid", notNull: true },
+    { column: "status", type: "text", notNull: true },
+    { column: "invited_by_identity_id", type: "uuid", notNull: false },
+    { column: "note", type: "text", notNull: false },
+    {
+      column: "hidden_from_member",
+      type: "boolean",
+      notNull: true,
+      databaseDefault: "false",
+    },
+    { column: "invited_at", type: "timestamptz", notNull: true },
+    { column: "expires_at", type: "timestamptz", notNull: false },
+    { column: "joined_at", type: "timestamptz", notNull: false },
+    {
+      column: "notification_policy",
+      type: "text",
+      notNull: true,
+      databaseDefault: "'all'::text",
+    },
+  ],
+  trust_consent_log: [
+    { column: "consent_id", type: "uuid", notNull: true },
+    { column: "circle_id", type: "uuid", notNull: false },
+    { column: "actor_identity_id", type: "uuid", notNull: false },
+    { column: "subject_identity_id", type: "uuid", notNull: false },
+    { column: "action", type: "text", notNull: true },
+    { column: "created_at", type: "timestamptz", notNull: true },
+  ],
+  trust_endorsement: [
+    { column: "endorser_identity_id", type: "uuid", notNull: true },
+    { column: "subject_identity_id", type: "uuid", notNull: true },
+    { column: "endorser_consented_at", type: "timestamptz", notNull: true },
+    { column: "subject_consented_at", type: "timestamptz", notNull: false },
+    { column: "endorser_revoked_at", type: "timestamptz", notNull: false },
+    { column: "subject_revoked_at", type: "timestamptz", notNull: false },
+    { column: "updated_at", type: "timestamptz", notNull: true },
+  ],
   audit_entry: [
     { column: "audit_id", type: "uuid", notNull: true },
     { column: "occurred_at", type: "timestamptz", notNull: true, databaseDefault: "now()" },
