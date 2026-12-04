@@ -52,6 +52,25 @@ export interface MarketOrderCreatedPayload {
   payment_authorization_id: string | null;
 }
 
+/**
+ * A person MOVE already knows, offered to CORE so the same person is one
+ * identity across the three systems (ADR 0339 I1).
+ *
+ * `legacy_id` is MOVE's own key and is opaque here: CORE stores it beside
+ * `source_system` and never joins on it. `wasla_code` is a live `WSL-` code
+ * MOVE issued — CORE validates it and records it, and deliberately does not
+ * mint a replacement, because a code a person already gave to others must
+ * survive the link unchanged.
+ */
+export interface MoveIdentityLinkedPayload {
+  legacy_id: string;
+  channel_type: "telegram" | "phone" | "email" | "web" | "partner_api";
+  external_id: string;
+  display_name: string | null;
+  wasla_code: string | null;
+  linked_at: string;
+}
+
 export interface MoveJobAcceptedPayload {
   fulfillment_id: string;
   job_id: string;
@@ -323,6 +342,47 @@ const RULES: Readonly<Record<string, TypeRules>> = {
       },
     },
     tenant: (payload) => (payload as MarketReviewRetractedPayload).organization_id,
+  },
+  "move.identity.linked": {
+    versions: {
+      1: (payload) => {
+        noExtraFields(payload, [
+          "legacy_id",
+          "channel_type",
+          "external_id",
+          "display_name",
+          "wasla_code",
+          "linked_at",
+        ]);
+        const channel = requiredString(payload, "channel_type");
+        // The channel vocabulary is CORE's (identity_link.channel_type), so an
+        // unknown channel is refused here rather than by a CHECK constraint the
+        // producer only discovers on insert.
+        if (!["telegram", "phone", "email", "web", "partner_api"].includes(channel)) {
+          fail("channel_type is not a CORE channel");
+        }
+        const displayName = payload["display_name"];
+        if (displayName !== undefined && displayName !== null && typeof displayName !== "string") {
+          fail("display_name must be a string or null");
+        }
+        const canonical: MoveIdentityLinkedPayload = {
+          legacy_id: requiredString(payload, "legacy_id"),
+          channel_type: channel as MoveIdentityLinkedPayload["channel_type"],
+          external_id: requiredString(payload, "external_id"),
+          display_name: typeof displayName === "string" ? displayName : null,
+          // The code is validated as a Wasla ID by the consumer, not here: the
+          // check-character algorithm is a domain rule of identity, and this
+          // file is the executable twin of the published contract only. An
+          // absent code is a real state (a person MOVE has not issued one to).
+          wasla_code: optionalReference(payload, "wasla_code"),
+          linked_at: requiredInstant(payload, "linked_at"),
+        };
+        return canonical;
+      },
+    },
+    // A person is not tenant-scoped: an identity that belonged to one
+    // organization would make the same person a different person elsewhere.
+    tenant: () => null,
   },
   "move.job.accepted": {
     versions: {
