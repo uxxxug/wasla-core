@@ -59,6 +59,20 @@ export interface ReferentialActionRule {
    */
   readonly modelled: boolean;
   readonly why?: string;
+  /**
+   * The port operations that reproduce a non-default action, by name.
+   *
+   * `modelled: true` with a `cascade` used to be a contradiction: the reference
+   * backend had no cascade, so the flag could only be a mistake. Migration 0023
+   * produces the first honest exception — `deleteCircle` removes each seat
+   * itself, on both backends, in the same transaction as the circle — and an
+   * exception has to be narrower than the rule it bends. Naming the operations
+   * here is what makes it checkable: the parity suite requires each name to be
+   * a method a port actually exposes, requires the child table to be a declared
+   * delete path, and runs a behavioural test on both backends asserting the
+   * rows the database would cascade are gone afterwards.
+   */
+  readonly reproduced_by?: readonly string[];
 }
 
 /**
@@ -178,6 +192,7 @@ export const REFERENTIAL_ACTIONS: Readonly<Record<string, ReferentialActionRule>
     onDelete: "cascade",
     onUpdate: "no action",
     modelled: true,
+    reproduced_by: ["deleteCircle"],
   },
 };
 

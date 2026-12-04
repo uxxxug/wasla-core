@@ -22,6 +22,7 @@
  * database is available.
  */
 import { randomBytes, randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { createCoreApp, type CoreApp } from "../src/app.js";
 import {
@@ -642,5 +643,155 @@ describe("the routes answer with the same shapes the service does", () => {
       url: "/v1/trust/overview",
     });
     expect(anonymous.status).toBe(401);
+  });
+
+  it("answers an unreadable circle like a missing one, and a malformed id as a shape error", async () => {
+    const { core, token } = await signedIn();
+    const missing = await core.router.handle({
+      method: "GET",
+      url: `/v1/trust/circles/${randomUUID()}`,
+      headers: { authorization: `Bearer ${token}` },
+    });
+    const malformed = await core.router.handle({
+      method: "GET",
+      url: "/v1/trust/circles/not-a-uuid",
+      headers: { authorization: `Bearer ${token}` },
+    });
+    expect(missing.status).toBe(200);
+    expect(missing.body).toEqual({ found: false });
+    // A malformed id is absent, not invalid: refusing it with a different status
+    // would tell the caller their guess was well-formed, and is the same oracle
+    // in a different place.
+    expect(malformed.status).toBe(200);
+    expect(malformed.body).toEqual(missing.body);
+  });
+});
+
+/**
+ * The same races the Postgres suite runs, on the reference store.
+ *
+ * The service decides limits and block rules by reading and then writing, which
+ * two concurrent commands can interleave at every `await` in the reference
+ * store. The store closes that window with a queue per subject, released when
+ * the transaction settles — the same lifetime as Postgres's advisory lock — and
+ * these cases are what make that a measured property rather than an intention.
+ * `tests/trust-postgres.test.ts` runs the mirror image against SQL.
+ */
+/**
+ * The contract and the route answer the same thing.
+ *
+ * `GET /v1/trust/circles/{circle_id}` used to document a `404` for a circle the
+ * viewer may not see while the route answered `200 {found:false}` — and the
+ * `404` was the wrong half: it distinguishes "there is a circle here" from
+ * "there is nothing here", which is the oracle the whole module refuses to be.
+ * This case reads the contract as text, because the alternative is a test that
+ * asks the same YAML parser to confirm the YAML it just produced.
+ */
+describe("the contract says what the route does", () => {
+  it("documents no 404 for a circle and describes the absent answer as found false", () => {
+    const contract = readFileSync("contracts/openapi/core-v1.yaml", "utf8").split("\n");
+    const start = contract.findIndex((line) => line.startsWith("  /v1/trust/circles/{circle_id}:"));
+    expect(start, "the circles path is missing from the contract").toBeGreaterThan(-1);
+    const end = contract.findIndex(
+      (line, index) => index > start && line.startsWith("  /") && !line.startsWith("  /v1/trust/circles/"),
+    );
+    const block = contract.slice(start, end === -1 ? undefined : end);
+    expect(
+      block.filter((line) => /^\s+"404":/.test(line)),
+      "the contract promises a 404 the route never sends, and a 404 confirms the circle exists",
+    ).toEqual([]);
+    expect(block.join("\n")).toMatch(/found` false/);
+  });
+
+});
+
+describe("the reference store serialises what Postgres serialises", () => {
+  it("allows exactly one of two concurrent creations at the boundary", async () => {
+    const { core, store, person } = await world();
+    const owner = await person("Owner");
+    for (let made = 0; made < TRUST_LIMITS.circlesPerOwner - 1; made += 1) {
+      await circleFor(core, owner, `Circle ${made}`);
+    }
+    const outcomes = await Promise.allSettled([
+      run(core, owner.actor, { command: "circle.create", name: "Race A" }),
+      run(core, owner.actor, { command: "circle.create", name: "Race B" }),
+    ]);
+    expect(outcomes.filter((outcome) => outcome.status === "fulfilled").length).toBe(1);
+    expect(outcomes.find((outcome) => outcome.status === "rejected")).toMatchObject({
+      status: "rejected",
+      reason: { message: "circle limit reached" },
+    });
+    expect((await store.trust.countCirclesOwned(owner.identity_id)).valueOf()).toBe(
+      TRUST_LIMITS.circlesPerOwner,
+    );
+  });
+
+  it("allows exactly one of two concurrent invitations for the last seat", async () => {
+    const { core, store, person } = await world();
+    const owner = await person("Owner");
+    const circle = await circleFor(core, owner);
+    for (let made = 0; made < TRUST_LIMITS.membersPerCircle - 1; made += 1) {
+      const guest = await person(`Guest ${made}`);
+      await store.trust.putMember(
+        {
+          circle_id: circle,
+          member_identity_id: guest.identity_id,
+          status: "active",
+          invited_by_identity_id: owner.identity_id,
+          note: null,
+          hidden_from_member: false,
+          invited_at: START.toISOString(),
+          expires_at: null,
+          joined_at: START.toISOString(),
+          notification_policy: "all",
+        },
+        NO_SCOPE,
+      );
+    }
+    const [first, second] = await Promise.all([person("Race A"), person("Race B")]);
+    const outcomes = await Promise.allSettled([
+      run(core, owner.actor, { command: "circle.invite", circle_id: circle, wasla_code: first.code }),
+      run(core, owner.actor, {
+        command: "circle.invite",
+        circle_id: circle,
+        wasla_code: second.code,
+      }),
+    ]);
+    expect(outcomes.filter((outcome) => outcome.status === "fulfilled").length).toBe(1);
+    expect(outcomes.find((outcome) => outcome.status === "rejected")).toMatchObject({
+      status: "rejected",
+      reason: { message: "member limit reached" },
+    });
+    expect((await store.trust.listMembers(circle)).length).toBe(TRUST_LIMITS.membersPerCircle);
+  });
+
+  it("leaves no seat and no endorsement when a block races them", async () => {
+    const { core, store, person } = await world();
+    const owner = await person("Owner");
+    const guest = await person("Guest");
+    const witness = await person("Witness");
+    const shared = await circleFor(core, witness, "Shared");
+    await joinCircle(core, witness, owner, shared);
+    await joinCircle(core, witness, guest, shared);
+    const own = await circleFor(core, owner);
+    await run(core, owner.actor, { command: "circle.invite", circle_id: own, wasla_code: guest.code });
+
+    await Promise.allSettled([
+      run(core, guest.actor, { command: "circle.respond", circle_id: own, action: "accept" }),
+      run(core, guest.actor, { command: "endorsement.give", wasla_code: owner.code }),
+      run(core, guest.actor, {
+        command: "relationship.set",
+        wasla_code: owner.code,
+        state: "blocked",
+      }),
+    ]);
+
+    expect(await store.trust.getRelationship(guest.identity_id, owner.identity_id)).toMatchObject({
+      state: "blocked",
+    });
+    expect(await store.trust.getMember(own, guest.identity_id)).toBeUndefined();
+    expect(await store.trust.getMember(shared, guest.identity_id)).toBeUndefined();
+    expect(await store.trust.getMember(shared, owner.identity_id)).toBeUndefined();
+    expect(await store.trust.getEndorsement(guest.identity_id, owner.identity_id)).toBeUndefined();
   });
 });

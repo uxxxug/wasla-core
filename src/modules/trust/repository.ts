@@ -3,9 +3,12 @@
  *
  * The port is deliberately arithmetic-free: no "count members and insert if
  * under the limit" method, because a read-then-write limit is a limit that two
- * concurrent calls both pass. Counting is a separate read; the limit is
- * enforced by the service against the count it just read, and the Postgres
- * adapter backs it with the row locks and constraints the schema declares.
+ * concurrent calls both pass. What the port does offer is the other half of the
+ * answer: `lock` serialises the operations that share a subject, and the reads
+ * that make a decision accept the transaction scope, so the count a write is
+ * judged against is taken on the same connection, inside the same lock, as the
+ * write itself. Counting is still a separate read; it is simply no longer a
+ * read of a world another writer can change in between.
  *
  * Every write takes a `TransactionScope`, so the graph row and the audit entry
  * that describes it land together or not at all.
@@ -13,7 +16,7 @@
 
 import type { TransactionScope } from "../../platform/persistence/transaction.js";
 import type { ReferenceKeys } from "../../platform/persistence/reference-keys.js";
-import { journalMapWrite } from "../../platform/persistence/transaction.js";
+import { journalMapWrite, journalOf } from "../../platform/persistence/transaction.js";
 import { putRow } from "../../platform/persistence/row-rules.js";
 import { descending, orderedBy } from "../../platform/persistence/list-order.js";
 import type {
@@ -30,18 +33,38 @@ export interface TrustRepository {
   findIdentityByCode(wasla_code: string): Promise<TrustIdentity | undefined>;
   getIdentityBrief(identity_id: string): Promise<TrustIdentity | undefined>;
 
-  getRelationship(owner: string, counterpart: string): Promise<Relationship | undefined>;
+  /**
+   * Serialises every operation that names these subjects, for the rest of the
+   * surrounding transaction.
+   *
+   * Keys are strings and are always acquired in sorted order, which is what
+   * makes two operations that name two people in opposite order take their
+   * locks in the same order and therefore cannot deadlock. Postgres implements
+   * this with `pg_advisory_xact_lock`, released by the commit or rollback; the
+   * reference store with a queue that is released by the journal settling.
+   */
+  lock(scope: TransactionScope, keys: readonly string[]): Promise<void>;
+
+  getRelationship(
+    owner: string,
+    counterpart: string,
+    scope?: TransactionScope,
+  ): Promise<Relationship | undefined>;
   putRelationship(relationship: Relationship, scope: TransactionScope): Promise<void>;
   deleteRelationship(owner: string, counterpart: string, scope: TransactionScope): Promise<void>;
   listRelationships(owner: string): Promise<readonly Relationship[]>;
 
   insertCircle(circle: Circle, scope: TransactionScope): Promise<void>;
-  getCircle(circle_id: string): Promise<Circle | undefined>;
+  getCircle(circle_id: string, scope?: TransactionScope): Promise<Circle | undefined>;
   deleteCircle(circle_id: string, scope: TransactionScope): Promise<void>;
-  listCirclesFor(identity_id: string): Promise<readonly Circle[]>;
-  countCirclesOwned(identity_id: string): Promise<number>;
+  listCirclesFor(identity_id: string, scope?: TransactionScope): Promise<readonly Circle[]>;
+  countCirclesOwned(identity_id: string, scope?: TransactionScope): Promise<number>;
 
-  getMember(circle_id: string, member_id: string): Promise<CircleMember | undefined>;
+  getMember(
+    circle_id: string,
+    member_id: string,
+    scope?: TransactionScope,
+  ): Promise<CircleMember | undefined>;
   putMember(member: CircleMember, scope: TransactionScope): Promise<void>;
   deleteMember(circle_id: string, member_id: string, scope: TransactionScope): Promise<void>;
   listMembers(circle_id: string): Promise<readonly CircleMember[]>;
@@ -51,15 +74,26 @@ export interface TrustRepository {
    * visibly part of — and a block has to reach a pending invitation in someone
    * else's circle, which that answer deliberately leaves out.
    */
-  listMembershipsFor(identity_id: string): Promise<readonly CircleMember[]>;
+  listMembershipsFor(
+    identity_id: string,
+    scope?: TransactionScope,
+  ): Promise<readonly CircleMember[]>;
   /** Active members plus live invitations: both occupy a seat. */
-  countSeats(circle_id: string, now: Date): Promise<number>;
+  countSeats(circle_id: string, now: Date, scope?: TransactionScope): Promise<number>;
 
   appendConsent(entry: ConsentEntry, scope: TransactionScope): Promise<void>;
   listConsent(actor_id: string): Promise<readonly ConsentEntry[]>;
-  countInvitationsSince(actor_id: string, since: Date): Promise<number>;
+  countInvitationsSince(
+    actor_id: string,
+    since: Date,
+    scope?: TransactionScope,
+  ): Promise<number>;
 
-  getEndorsement(endorser: string, subject: string): Promise<Endorsement | undefined>;
+  getEndorsement(
+    endorser: string,
+    subject: string,
+    scope?: TransactionScope,
+  ): Promise<Endorsement | undefined>;
   putEndorsement(endorsement: Endorsement, scope: TransactionScope): Promise<void>;
   deleteEndorsement(
     endorser: string,
@@ -86,6 +120,8 @@ export class InMemoryTrustRepository implements TrustRepository {
   private readonly members = new Map<string, CircleMember>();
   private readonly consent = new Map<string, ConsentEntry>();
   private readonly endorsements = new Map<string, Endorsement>();
+  /** The tail of each lock's queue: acquiring waits on it, settling extends it. */
+  private readonly lockQueues = new Map<string, Promise<void>>();
 
   constructor(identities?: TrustDirectory, keys?: ReferenceKeys) {
     this.identities = identities;
@@ -99,6 +135,39 @@ export class InMemoryTrustRepository implements TrustRepository {
     keys?.attach("trust_endorsement", this.endorsements);
   }
 
+  /**
+   * A queue per key, released when the transaction settles.
+   *
+   * The reference store has no row locks because it has no rows: two concurrent
+   * commands interleave at every `await`, so a count taken before a write is
+   * taken in a world the other command has already changed. The queue closes
+   * that window exactly where Postgres closes it — from the first read to the
+   * commit point — and the journal's settle hook is what makes the release
+   * happen at the same moment in both backends.
+   */
+  async lock(scope: TransactionScope, keys: readonly string[]): Promise<void> {
+    const journal = journalOf(scope);
+    if (!journal) {
+      throw new Error(
+        "a trust lock must be taken inside a transaction: outside one there is no settle point to release it at",
+      );
+    }
+    for (const key of [...keys].sort()) {
+      const tail = this.lockQueues.get(key) ?? Promise.resolve();
+      let release!: () => void;
+      const held = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      const next = tail.then(() => held);
+      this.lockQueues.set(key, next);
+      await tail;
+      journal.onSettle(() => {
+        release();
+        if (this.lockQueues.get(key) === next) this.lockQueues.delete(key);
+      });
+    }
+  }
+
   findIdentityByCode(wasla_code: string): Promise<TrustIdentity | undefined> {
     return this.identities?.findIdentityByCode(wasla_code) ?? Promise.resolve(undefined);
   }
@@ -106,7 +175,11 @@ export class InMemoryTrustRepository implements TrustRepository {
     return this.identities?.getIdentityBrief(identity_id) ?? Promise.resolve(undefined);
   }
 
-  async getRelationship(owner: string, counterpart: string): Promise<Relationship | undefined> {
+  async getRelationship(
+    owner: string,
+    counterpart: string,
+    _scope?: TransactionScope,
+  ): Promise<Relationship | undefined> {
     return this.relationships.get(pairKey(owner, counterpart));
   }
   async putRelationship(relationship: Relationship, scope: TransactionScope): Promise<void> {
@@ -131,7 +204,7 @@ export class InMemoryTrustRepository implements TrustRepository {
     journalMapWrite(scope, this.circles, circle.circle_id);
     putRow("trust_circle", this.circles, circle.circle_id, circle);
   }
-  async getCircle(circle_id: string): Promise<Circle | undefined> {
+  async getCircle(circle_id: string, _scope?: TransactionScope): Promise<Circle | undefined> {
     return this.circles.get(circle_id);
   }
   async deleteCircle(circle_id: string, scope: TransactionScope): Promise<void> {
@@ -143,7 +216,10 @@ export class InMemoryTrustRepository implements TrustRepository {
       this.members.delete(key);
     }
   }
-  async listCirclesFor(identity_id: string): Promise<readonly Circle[]> {
+  async listCirclesFor(
+    identity_id: string,
+    _scope?: TransactionScope,
+  ): Promise<readonly Circle[]> {
     const active = new Set(
       [...this.members.values()]
         .filter((member) => member.member_identity_id === identity_id && member.status === "active")
@@ -157,11 +233,15 @@ export class InMemoryTrustRepository implements TrustRepository {
       (circle) => circle.circle_id,
     );
   }
-  async countCirclesOwned(identity_id: string): Promise<number> {
+  async countCirclesOwned(identity_id: string, _scope?: TransactionScope): Promise<number> {
     return [...this.circles.values()].filter((c) => c.owner_identity_id === identity_id).length;
   }
 
-  async getMember(circle_id: string, member_id: string): Promise<CircleMember | undefined> {
+  async getMember(
+    circle_id: string,
+    member_id: string,
+    _scope?: TransactionScope,
+  ): Promise<CircleMember | undefined> {
     return this.members.get(pairKey(circle_id, member_id));
   }
   async putMember(member: CircleMember, scope: TransactionScope): Promise<void> {
@@ -176,7 +256,10 @@ export class InMemoryTrustRepository implements TrustRepository {
   async listMembers(circle_id: string): Promise<readonly CircleMember[]> {
     return [...this.members.values()].filter((member) => member.circle_id === circle_id);
   }
-  async listMembershipsFor(identity_id: string): Promise<readonly CircleMember[]> {
+  async listMembershipsFor(
+    identity_id: string,
+    _scope?: TransactionScope,
+  ): Promise<readonly CircleMember[]> {
     return orderedBy(
       [...this.members.values()].filter(
         (member) => member.member_identity_id === identity_id,
@@ -186,7 +269,11 @@ export class InMemoryTrustRepository implements TrustRepository {
     );
   }
 
-  async countSeats(circle_id: string, now: Date): Promise<number> {
+  async countSeats(
+    circle_id: string,
+    now: Date,
+    _scope?: TransactionScope,
+  ): Promise<number> {
     return [...this.members.values()].filter(
       (member) =>
         member.circle_id === circle_id &&
@@ -209,7 +296,11 @@ export class InMemoryTrustRepository implements TrustRepository {
       (entry) => entry.action,
     );
   }
-  async countInvitationsSince(actor_id: string, since: Date): Promise<number> {
+  async countInvitationsSince(
+    actor_id: string,
+    since: Date,
+    _scope?: TransactionScope,
+  ): Promise<number> {
     return [...this.consent.values()].filter(
       (entry) =>
         entry.actor_identity_id === actor_id &&
@@ -218,7 +309,11 @@ export class InMemoryTrustRepository implements TrustRepository {
     ).length;
   }
 
-  async getEndorsement(endorser: string, subject: string): Promise<Endorsement | undefined> {
+  async getEndorsement(
+    endorser: string,
+    subject: string,
+    _scope?: TransactionScope,
+  ): Promise<Endorsement | undefined> {
     return this.endorsements.get(pairKey(endorser, subject));
   }
   async putEndorsement(endorsement: Endorsement, scope: TransactionScope): Promise<void> {

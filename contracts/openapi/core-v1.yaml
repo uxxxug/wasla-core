@@ -2518,10 +2518,14 @@ paths:
       summary: Read one circle and its seats
       description: >-
         Readable by the owner and by active members, and by nobody else. A
-        circle the viewer may not see answers `404`, the same answer as one
-        that does not exist: a `403` would confirm the circle is there. Seats
-        held by a person the viewer has blocked, or who has blocked the viewer,
-        are omitted rather than shown as blocked.
+        circle the viewer may not see answers `200` with `found` false, exactly
+        like one that does not exist: neither a `404` nor a `403` would be
+        honest here, because both distinguish "there is a circle you may not
+        read" from "there is no such circle" and so confirm the circle exists.
+        The absent answer is the same body for a malformed id, an unknown id and
+        a circle the viewer is not part of. Seats held by a person the viewer
+        has blocked, or who has blocked the viewer, are omitted rather than
+        shown as blocked.
       responses:
         "500": { $ref: "#/components/responses/Error" }
         "400": { $ref: "#/components/responses/Error" }

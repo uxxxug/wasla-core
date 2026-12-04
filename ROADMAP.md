@@ -7750,3 +7750,59 @@ untouched: this cycle copies and adapts, it does not edit `ceezr`.
   **926 passed / 151 skipped** without a database (72 test files, 71 in the
   suite pass and 1 in the cluster pass), typecheck clean, governance, contract,
   migration and test-partition gates passing.
+
+### 2026-12-04 revision — the review's findings, closed in the module
+
+The review of PR #60 asked for five things and one distinction. Both are here, and
+neither was bought by weakening a gate.
+
+- **The Postgres parity failures were real, and one of them was a live defect.**
+  `column-parity` failed because the expected counts had not been told about
+  migration 0023 (280 → 313 columns, 219 → 242 not-null); `check-parity` failed
+  because eleven `CHECK` constraints had no probe. Both are now measured, not
+  excused. The seat orderings in `pg-repository.ts` asked Postgres for the `"C"`
+  collation on `uuid` columns, which it refuses outright — a statement that had
+  never run until this cycle. They sort by the `uuid` directly, which has one byte
+  order.
+- **The one modelled cascade is an exception with evidence.**
+  `trust_circle_member_circle_id_fkey` is the first key in the schema whose
+  non-default action the reference store reproduces, because `deleteCircle`
+  removes the seats itself. `ReferentialActionRule` now names the operations that
+  reproduce it (`reproduced_by`), the catalog gate requires each name to exist on
+  a port and the child table to be a declared delete path, and
+  `tests/delete-parity.test.ts` runs the outcome on both backends. Every other
+  `CASCADE` and `SET NULL` in the graph stays unmodelled with its reason.
+- **Limits and block rules are decided inside the transaction that writes.** A new
+  `TrustRepository.lock(scope, keys)` takes the identities and circles a command
+  names, in sorted order; Postgres uses `pg_advisory_xact_lock(hashtextextended(…))`
+  and the reference store a queue released by the journal's settle hook, so both
+  have the same lock lifetime. The decision reads (`countCirclesOwned`,
+  `countSeats`, `countInvitationsSince`, `getRelationship`, `getMember`,
+  `listMembershipsFor`, `getCircle`) accept the scope and run on the
+  transaction's connection. An invitation or endorsement that races a block
+  re-reads the other side under the lock, so the block wins either way.
+- **The staff question is answered by what CORE actually has.** There is no staff
+  flag: roles are memberships, not identity properties, so an administrator's
+  card is governed by the same rules as anyone else's. What the directory does
+  hide is a service identity — a principal with a `service_name` is a system, not
+  a person — alongside non-`active` identities and identities with no handle.
+  The distinction is written down in `docs/trust-network.md` rather than invented
+  as a local list of roles.
+- **The contract no longer contradicts the route.** `GET
+  /v1/trust/circles/{circle_id}` documents `200 {found:false}` for every invisible
+  case instead of a `404`, and `tests/trust.test.ts` reads the contract as text
+  and checks the route's answers, including a malformed id.
+- **The five stages are now a document.** `docs/trust-network.md` separates the
+  module being implemented (done) from the schema being ready (done), from the
+  MOVE↔CORE integration (not started), from a live data migration or a change of
+  source of truth (not started, and not implied by the first three), from
+  operational launch (not started). Migration 0023 creates empty tables: a shape
+  is not a history.
+- Check: `tests/trust.test.ts` is **28 cases** on the reference store, and the new
+  `tests/trust-postgres.test.ts` is **12 cases** against a live database, including
+  two concurrent creations at the circle limit, two invitations for the last seat,
+  two at the daily invitation limit, and a block raced against an invitation, an
+  acceptance and an endorsement. `npm run verify` is green with `DATABASE_URL` set:
+  **1578 passed / 0 skipped** in the suite pass (72 test files) and **1 passed** in
+  the cluster pass (73 test files in all), typecheck clean, governance, contract,
+  migration and test-partition gates passing.

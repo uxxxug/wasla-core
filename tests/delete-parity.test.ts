@@ -64,6 +64,8 @@ import {
   foreignKeyConstraints,
   type ForeignKeyRule,
 } from "../src/platform/persistence/reference-keys.js";
+import { NO_SCOPE } from "../src/platform/persistence/transaction.js";
+import { circle, circleMember, seedPrincipal } from "./support/rows.js";
 
 const url = process.env.DATABASE_URL;
 
@@ -431,11 +433,32 @@ describe.skipIf(!url)("delete-path parity against the live schema", () => {
         );
       }
       // A non-default action the reference backend claims to model is the more
-      // dangerous mistake of the two, because it reads as done.
+      // dangerous mistake of the two, because it reads as done. It is allowed
+      // only as a named exception: the operations that reproduce it must exist
+      // on a port, and the child table must be a delete path in its own right,
+      // so the rows the database would remove are removed by code as well.
       if (declared.modelled && (declared.onDelete !== "no action" || declared.onUpdate !== "no action")) {
-        mismatches.push(
-          `${key.conname}: declared as modelled, but the reference backend models no ${declared.onDelete}/${declared.onUpdate}`,
+        const reproduced = declared.reproduced_by ?? [];
+        const store = memoryPersistence(new FixedClock());
+        const exposed = new Set(
+          Object.values(store as unknown as Record<string, unknown>).flatMap((port) =>
+            port && typeof port === "object" ? methodsOf(port) : [],
+          ),
         );
+        const missing = reproduced.filter((method) => !exposed.has(method));
+        if (reproduced.length === 0) {
+          mismatches.push(
+            `${key.conname}: declared as modelled, but the reference backend models no ${declared.onDelete}/${declared.onUpdate}`,
+          );
+        } else if (missing.length > 0) {
+          mismatches.push(
+            `${key.conname}: claims ${declared.onDelete} is reproduced by ${missing.join(", ")}, which no port exposes`,
+          );
+        } else if (!deletableTables().includes(key.child)) {
+          mismatches.push(
+            `${key.conname}: the operation reproducing its ${declared.onDelete} removes rows from ${key.child}, which no delete path declares`,
+          );
+        }
       }
     }
     expect(
@@ -536,6 +559,34 @@ if (url) {
 }
 
 describe.each(deleteBackends)("the reachable delete path on $name", (backend) => {
+  /**
+   * The exception in `trust_circle_member_circle_id_fkey`, exercised.
+   *
+   * The declaration says the cascade is modelled because `deleteCircle` removes
+   * the seats itself. This is that claim as an outcome on both backends: the
+   * circle and every seat in it are gone, and nothing the database would have
+   * cascaded survives in the reference store.
+   */
+  it("removes a circle's seats with it, as the schema's cascade would", async () => {
+    const { store, close } = await backend.open();
+    try {
+      const owner = await seedPrincipal(store);
+      const guest = await seedPrincipal(store);
+      const created = circle(owner.identityId);
+      await store.trust.insertCircle(created, NO_SCOPE);
+      await store.trust.putMember(circleMember(created.circle_id, guest.identityId), NO_SCOPE);
+      expect(await store.trust.getMember(created.circle_id, guest.identityId)).toBeDefined();
+
+      await store.trust.deleteCircle(created.circle_id, NO_SCOPE);
+
+      expect(await store.trust.getCircle(created.circle_id)).toBeUndefined();
+      expect(await store.trust.getMember(created.circle_id, guest.identityId)).toBeUndefined();
+      expect(await store.trust.listMembers(created.circle_id)).toEqual([]);
+    } finally {
+      await close();
+    }
+  });
+
   it("lets the next attempt claim an event whose claim was released", async () => {
     const { store, close } = await backend.open();
     try {

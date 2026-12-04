@@ -52,6 +52,11 @@ import { NO_SCOPE } from "../src/platform/persistence/transaction.js";
 import {
   auditEntry,
   authorization,
+  circle,
+  circleMember,
+  consentEntry,
+  endorsement,
+  relationship,
   city,
   country,
   delivery,
@@ -87,7 +92,8 @@ const TABLES = `reputation_signal, notification, notification_recipient, members
   ledger_transaction, payment_authorization, wallet, usage_record,
   subscription_period, subscription, plan_grant, plan, event_delivery,
   event_subscription, inbound_event, organization, outbox, inbox,
-  idempotency_key, audit_entry, service_area, city, region`;
+  idempotency_key, audit_entry, service_area, city, region,
+  trust_endorsement, trust_consent_log, trust_circle_member, trust_circle, trust_relationship`;
 
 /**
  * A row with one field replaced by a value its TypeScript type forbids.
@@ -1615,6 +1621,160 @@ const CASES: readonly CheckCase[] = [
       return refuse(() =>
         store.reputation.insertIfAbsent(
           broken(signal(organizationId, `ref-${randomUUID()}`), { correlation_id: "   " }),
+          NO_SCOPE,
+        ),
+      );
+    },
+  },
+
+  // ---- the trust graph ---------------------------------------------------
+  // Migration 0023. Every rule is enforced by both stores through `ROW_RULES`,
+  // and each case is probed through the port a command actually reaches, so a
+  // future edit to the write path — not just to the rule — fails here.
+  {
+    constraint: "trust_relationship_state_ck",
+    what: "a relationship in a state no reader can interpret",
+    async probe(store) {
+      const [a, b] = await Promise.all([seedPrincipal(store), seedPrincipal(store)]);
+      return refuse(() =>
+        store.trust.putRelationship(
+          broken(relationship(a.identityId, b.identityId), { state: "ghost" }),
+          NO_SCOPE,
+        ),
+      );
+    },
+  },
+  {
+    constraint: "trust_relationship_distinct_ck",
+    what: "a person relating to themselves, which the block cascade would recurse into",
+    async probe(store) {
+      const a = await seedPrincipal(store);
+      return refuse(() =>
+        store.trust.putRelationship(relationship(a.identityId, a.identityId), NO_SCOPE),
+      );
+    },
+  },
+  {
+    constraint: "trust_circle_type_ck",
+    what: "a circle type the module does not implement",
+    async probe(store) {
+      const owner = await seedPrincipal(store);
+      return refuse(() =>
+        store.trust.insertCircle(broken(circle(owner.identityId), { circle_type: "ghost" }), NO_SCOPE),
+      );
+    },
+  },
+  {
+    constraint: "trust_circle_name_ck",
+    what: "a circle whose name is only whitespace, so its card has no label",
+    async probe(store) {
+      const owner = await seedPrincipal(store);
+      return refuse(() => store.trust.insertCircle(circle(owner.identityId, "   "), NO_SCOPE));
+    },
+  },
+  {
+    constraint: "trust_circle_member_status_ck",
+    what: "a membership in a status no seat count knows how to price",
+    // An unknown status also falsifies the status/timestamp coupling, and
+    // Postgres reports whichever violated constraint it reaches first.
+    alsoViolates: ["trust_circle_member_invitation_ck"],
+    async probe(store) {
+      const owner = await seedPrincipal(store);
+      const member = await seedPrincipal(store);
+      const created = circle(owner.identityId);
+      await store.trust.insertCircle(created, NO_SCOPE);
+      return refuse(() =>
+        store.trust.putMember(
+          broken(circleMember(created.circle_id, member.identityId), { status: "ghost" }),
+          NO_SCOPE,
+        ),
+      );
+    },
+  },
+  {
+    constraint: "trust_circle_member_policy_ck",
+    what: "a notification policy no delivery path reads",
+    async probe(store) {
+      const owner = await seedPrincipal(store);
+      const member = await seedPrincipal(store);
+      const created = circle(owner.identityId);
+      await store.trust.insertCircle(created, NO_SCOPE);
+      return refuse(() =>
+        store.trust.putMember(
+          broken(circleMember(created.circle_id, member.identityId), {
+            notification_policy: "ghost",
+          }),
+          NO_SCOPE,
+        ),
+      );
+    },
+  },
+  {
+    constraint: "trust_circle_member_invitation_ck",
+    what: "an invitation with no expiry, which would hold a seat forever",
+    async probe(store) {
+      const owner = await seedPrincipal(store);
+      const member = await seedPrincipal(store);
+      const created = circle(owner.identityId);
+      await store.trust.insertCircle(created, NO_SCOPE);
+      return refuse(() =>
+        store.trust.putMember(
+          broken(circleMember(created.circle_id, member.identityId), { expires_at: null }),
+          NO_SCOPE,
+        ),
+      );
+    },
+  },
+  {
+    constraint: "trust_circle_member_note_ck",
+    what: "an invitation note longer than the limit the command validates",
+    async probe(store) {
+      const owner = await seedPrincipal(store);
+      const member = await seedPrincipal(store);
+      const created = circle(owner.identityId);
+      await store.trust.insertCircle(created, NO_SCOPE);
+      return refuse(() =>
+        store.trust.putMember(
+          broken(circleMember(created.circle_id, member.identityId), { note: "n".repeat(141) }),
+          NO_SCOPE,
+        ),
+      );
+    },
+  },
+  {
+    constraint: "trust_consent_log_action_ck",
+    what: "a consent line whose action is blank, so the trail records no decision",
+    async probe(store) {
+      const actor = await seedPrincipal(store);
+      return refuse(() =>
+        store.trust.appendConsent(
+          broken(consentEntry(actor.identityId, null, null), { action: "   " }),
+          NO_SCOPE,
+        ),
+      );
+    },
+  },
+  {
+    constraint: "trust_endorsement_distinct_ck",
+    what: "a person endorsing themselves, which would be one consent posing as two",
+    async probe(store) {
+      const a = await seedPrincipal(store);
+      return refuse(() =>
+        store.trust.putEndorsement(endorsement(a.identityId, a.identityId), NO_SCOPE),
+      );
+    },
+  },
+  {
+    constraint: "trust_endorsement_answer_ck",
+    what: "an endorsement both accepted and hidden, so which one is current is a timestamp race",
+    async probe(store) {
+      const [endorser, subject] = await Promise.all([seedPrincipal(store), seedPrincipal(store)]);
+      return refuse(() =>
+        store.trust.putEndorsement(
+          broken(endorsement(endorser.identityId, subject.identityId), {
+            subject_consented_at: NOW,
+            subject_revoked_at: LATER,
+          }),
           NO_SCOPE,
         ),
       );

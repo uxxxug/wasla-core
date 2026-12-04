@@ -184,6 +184,7 @@ export function memoryPersistence(clock: Clock): Persistence {
  * it is closed.
  */
 export function postgresPersistence(pool: PostgresPool, clock: Clock): Persistence {
+  const identity = new PgIdentityRepository(pool);
   return {
     kind: "postgres",
     audit: new PgAuditLog(pool, clock),
@@ -197,14 +198,14 @@ export function postgresPersistence(pool: PostgresPool, clock: Clock): Persisten
     revivalLock: new PgAdvisoryReplayLock(pool, REVIVAL_LOCK_KEY),
     rateLimit: new PgRateLimitWindowStore(pool, clock),
     retry: new PgRetryRecordStore(pool, clock),
-    identity: new PgIdentityRepository(pool),
+    identity,
     organization: new PgOrganizationRepository(pool),
     money: new PgMoneyRepository(pool),
     geography: new PgGeographyRepository(pool),
     fulfillment: new PgFulfillmentRepository(pool),
     subscription: new PgSubscriptionRepository(pool as never),
     reputation: new PgReputationRepository(pool as never),
-    trust: new PgTrustRepository(pool),
+    trust: new PgTrustRepository(pool, new IdentityTrustDirectory(identity)),
   };
 }
 

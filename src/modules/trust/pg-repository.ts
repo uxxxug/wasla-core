@@ -7,9 +7,17 @@
  * MARKET table — ADR 0339 forbids the cross-database read, and the graph is
  * keyed by identity precisely so that no such read is ever needed.
  *
+ * Orderings that must be stable across databases sort by a `uuid` column
+ * directly: `uuid` has one byte order, and asking for the `"C"` collation on it
+ * is an error Postgres reports as "collations are not supported by type uuid",
+ * not a silently different order. Text columns still name the collation, because
+ * there the database's default locale would decide the order instead.
+ *
  * Statements that change a row run on the transaction's client (`runner`), so
  * the row, its consent entry and its audit entry commit together. Statements
- * that only read run on the pool.
+ * that only read run on the pool, unless the caller passes the scope of a
+ * transaction that is deciding something: then the read runs on that client
+ * too, so it observes exactly what the write it authorises will observe.
  */
 
 import {
@@ -27,16 +35,8 @@ import type {
   Relationship,
   TrustIdentity,
 } from "./domain.js";
-import type { TrustRepository } from "./repository.js";
+import type { TrustDirectory, TrustRepository } from "./repository.js";
 
-interface IdentityRow {
-  identity_id: string;
-  display_name: string | null;
-  status: "active" | "suspended" | "merged";
-}
-interface HandleRow {
-  wasla_code: string;
-}
 interface RelationshipRow {
   owner_identity_id: string;
   counterpart_identity_id: string;
@@ -125,9 +125,6 @@ const toEndorsement = (row: EndorsementRow): Endorsement => ({
   updated_at: isoRequired(row.updated_at),
 });
 
-const IDENTITY = `identity_id, display_name, status`;
-const HANDLE = `wasla_code`;
-
 const RELATIONSHIP = `owner_identity_id, counterpart_identity_id, state, created_at, updated_at`;
 const CIRCLE = `circle_id, owner_identity_id, name, circle_type, created_at`;
 const MEMBER = `circle_id, member_identity_id, status, invited_by_identity_id, note,
@@ -137,50 +134,53 @@ const ENDORSEMENT = `endorser_identity_id, subject_identity_id, endorser_consent
   subject_consented_at, endorser_revoked_at, subject_revoked_at, updated_at`;
 
 export class PgTrustRepository implements TrustRepository {
-  constructor(private readonly pool: Queryable) {}
+  /**
+   * The directory is passed in rather than queried here.
+   *
+   * Whether a person may be named on a card is a policy about identities, and
+   * this module already has exactly one place that states it. Repeating the
+   * `identity`/`identity_public_handle` read in the SQL adapter gave the graph
+   * two answers to one question: a merged identity could be absent through the
+   * memory backend and present through Postgres if either rule drifted. One
+   * port, one policy, both backends.
+   */
+  constructor(
+    private readonly pool: Queryable,
+    private readonly directory: TrustDirectory,
+  ) {}
+
+  findIdentityByCode(wasla_code: string): Promise<TrustIdentity | undefined> {
+    return this.directory.findIdentityByCode(wasla_code);
+  }
+
+  getIdentityBrief(identity_id: string): Promise<TrustIdentity | undefined> {
+    return this.directory.getIdentityBrief(identity_id);
+  }
 
   /**
-   * A code resolves only to a person CORE still considers present. `erased` and
-   * `merged` rows are excluded here rather than filtered by the caller: a
-   * merged identity has a survivor to follow, and an erased one must not be
-   * reachable by the code printed on their card. A code that no longer resolves
-   * (because the alias changed) looks exactly like a code nobody holds.
+   * The lock Postgres already knows how to hold: an advisory lock owned by the
+   * transaction, taken here and released by its commit or rollback.
+   *
+   * Locks are acquired one key at a time in sorted order, so two commands that
+   * name the same pair of people take the same two locks in the same order and
+   * cannot deadlock. `hashtextextended` is the stable 64-bit hash, which is what
+   * makes two processes agree on the lock a given key names.
    */
-  async findIdentityByCode(wasla_code: string): Promise<TrustIdentity | undefined> {
-    // Two reads rather than a join. The handle table answers which identity
-    // owns the code; the identity read answers whether it is still a person
-    // this graph may name. Keeping them apart is what makes "a code that
-    // resolves to an erased identity" and "a code nobody holds" the same
-    // absence in one obvious place.
-    const result = await this.pool.query<{ identity_id: string }>(
-      `select identity_id from identity_public_handle where wasla_code = $1`,
-      [wasla_code],
-    );
-    const owner = result.rows[0];
-    return owner ? this.getIdentityBrief(owner.identity_id) : undefined;
+  async lock(scope: TransactionScope, keys: readonly string[]): Promise<void> {
+    for (const key of [...keys].sort()) {
+      await runner(this.pool, scope).query(
+        `select pg_advisory_xact_lock(hashtextextended($1, 0))`,
+        [key],
+      );
+    }
   }
 
-  async getIdentityBrief(identity_id: string): Promise<TrustIdentity | undefined> {
-    if (!identity_id) return undefined;
-    const result = await this.pool.query<IdentityRow>(
-      `select ${IDENTITY} from identity where identity_id = $1`,
-      [identity_id],
-    );
-    const row = result.rows[0];
-    if (!row || row.status !== "active") return undefined;
-    const handle = await this.pool.query<HandleRow>(
-      `select ${HANDLE} from identity_public_handle where identity_id = $1`,
-      [identity_id],
-    );
-    const wasla_code = handle.rows[0]?.wasla_code;
-    // An identity with no handle yet cannot be named on a card, and a blank
-    // code would be worse than an absent one.
-    if (!wasla_code) return undefined;
-    return { identity_id: row.identity_id, wasla_code, display_name: row.display_name };
-  }
-
-  async getRelationship(owner: string, counterpart: string): Promise<Relationship | undefined> {
-    const result = await this.pool.query<RelationshipRow>(
+  async getRelationship(
+    owner: string,
+    counterpart: string,
+    scope?: TransactionScope,
+  ): Promise<Relationship | undefined> {
+    const result = await runner(this.pool, scope).query<RelationshipRow>(
       `select ${RELATIONSHIP} from trust_relationship
         where owner_identity_id = $1 and counterpart_identity_id = $2`,
       [owner, counterpart],
@@ -221,7 +221,7 @@ export class PgTrustRepository implements TrustRepository {
     const result = await this.pool.query<RelationshipRow>(
       `select ${RELATIONSHIP} from trust_relationship
         where owner_identity_id = $1
-        order by updated_at desc, counterpart_identity_id collate "C"`,
+        order by updated_at desc, counterpart_identity_id`,
       [owner],
     );
     return result.rows.map(toRelationship);
@@ -240,8 +240,8 @@ export class PgTrustRepository implements TrustRepository {
     );
   }
 
-  async getCircle(circle_id: string): Promise<Circle | undefined> {
-    const result = await this.pool.query<CircleRow>(
+  async getCircle(circle_id: string, scope?: TransactionScope): Promise<Circle | undefined> {
+    const result = await runner(this.pool, scope).query<CircleRow>(
       `select ${CIRCLE} from trust_circle where circle_id = $1`,
       [circle_id],
     );
@@ -264,8 +264,11 @@ export class PgTrustRepository implements TrustRepository {
   }
 
   /** Circles the person owns, plus circles where they are an active member. */
-  async listCirclesFor(identity_id: string): Promise<readonly Circle[]> {
-    const result = await this.pool.query<CircleRow>(
+  async listCirclesFor(
+    identity_id: string,
+    scope?: TransactionScope,
+  ): Promise<readonly Circle[]> {
+    const result = await runner(this.pool, scope).query<CircleRow>(
       `select ${CIRCLE.split(", ")
         .map((column) => `c.${column}`)
         .join(", ")}
@@ -277,22 +280,26 @@ export class PgTrustRepository implements TrustRepository {
                    and m.member_identity_id = $1
                    and m.status = 'active'
               )
-        order by c.created_at, c.circle_id collate "C"`,
+        order by c.created_at, c.circle_id`,
       [identity_id],
     );
     return result.rows.map(toCircle);
   }
 
-  async countCirclesOwned(identity_id: string): Promise<number> {
-    const result = await this.pool.query<{ count: string }>(
+  async countCirclesOwned(identity_id: string, scope?: TransactionScope): Promise<number> {
+    const result = await runner(this.pool, scope).query<{ count: string }>(
       `select count(*)::text as count from trust_circle where owner_identity_id = $1`,
       [identity_id],
     );
     return Number(result.rows[0]?.count ?? 0);
   }
 
-  async getMember(circle_id: string, member_id: string): Promise<CircleMember | undefined> {
-    const result = await this.pool.query<MemberRow>(
+  async getMember(
+    circle_id: string,
+    member_id: string,
+    scope?: TransactionScope,
+  ): Promise<CircleMember | undefined> {
+    const result = await runner(this.pool, scope).query<MemberRow>(
       `select ${MEMBER} from trust_circle_member
         where circle_id = $1 and member_identity_id = $2`,
       [circle_id, member_id],
@@ -337,25 +344,28 @@ export class PgTrustRepository implements TrustRepository {
     const result = await this.pool.query<MemberRow>(
       `select ${MEMBER} from trust_circle_member
         where circle_id = $1
-        order by invited_at, member_identity_id collate "C"`,
+        order by invited_at, member_identity_id`,
       [circle_id],
     );
     return result.rows.map(toMember);
   }
 
-  async listMembershipsFor(identity_id: string): Promise<readonly CircleMember[]> {
-    const result = await this.pool.query<MemberRow>(
+  async listMembershipsFor(
+    identity_id: string,
+    scope?: TransactionScope,
+  ): Promise<readonly CircleMember[]> {
+    const result = await runner(this.pool, scope).query<MemberRow>(
       `select ${MEMBER} from trust_circle_member
         where member_identity_id = $1
-        order by invited_at, circle_id collate "C"`,
+        order by invited_at, circle_id`,
       [identity_id],
     );
     return result.rows.map(toMember);
   }
 
   /** An active member or a live invitation occupies a seat. A lapsed one does not. */
-  async countSeats(circle_id: string, now: Date): Promise<number> {
-    const result = await this.pool.query<{ count: string }>(
+  async countSeats(circle_id: string, now: Date, scope?: TransactionScope): Promise<number> {
+    const result = await runner(this.pool, scope).query<{ count: string }>(
       `select count(*)::text as count from trust_circle_member
         where circle_id = $1
           and (status = 'active' or (status = 'invited' and expires_at > $2))`,
@@ -388,8 +398,12 @@ export class PgTrustRepository implements TrustRepository {
     return result.rows.map(toConsent);
   }
 
-  async countInvitationsSince(actor_id: string, since: Date): Promise<number> {
-    const result = await this.pool.query<{ count: string }>(
+  async countInvitationsSince(
+    actor_id: string,
+    since: Date,
+    scope?: TransactionScope,
+  ): Promise<number> {
+    const result = await runner(this.pool, scope).query<{ count: string }>(
       `select count(*)::text as count from trust_consent_log
         where actor_identity_id = $1
           and action = 'circle.invite'
@@ -399,8 +413,12 @@ export class PgTrustRepository implements TrustRepository {
     return Number(result.rows[0]?.count ?? 0);
   }
 
-  async getEndorsement(endorser: string, subject: string): Promise<Endorsement | undefined> {
-    const result = await this.pool.query<EndorsementRow>(
+  async getEndorsement(
+    endorser: string,
+    subject: string,
+    scope?: TransactionScope,
+  ): Promise<Endorsement | undefined> {
+    const result = await runner(this.pool, scope).query<EndorsementRow>(
       `select ${ENDORSEMENT} from trust_endorsement
         where endorser_identity_id = $1 and subject_identity_id = $2`,
       [endorser, subject],
@@ -446,7 +464,7 @@ export class PgTrustRepository implements TrustRepository {
     const result = await this.pool.query<EndorsementRow>(
       `select ${ENDORSEMENT} from trust_endorsement
         where subject_identity_id = $1
-        order by updated_at desc, endorser_identity_id collate "C"`,
+        order by updated_at desc, endorser_identity_id`,
       [subject],
     );
     return result.rows.map(toEndorsement);
@@ -456,7 +474,7 @@ export class PgTrustRepository implements TrustRepository {
     const result = await this.pool.query<EndorsementRow>(
       `select ${ENDORSEMENT} from trust_endorsement
         where endorser_identity_id = $1
-        order by updated_at desc, subject_identity_id collate "C"`,
+        order by updated_at desc, subject_identity_id`,
       [endorser],
     );
     return result.rows.map(toEndorsement);

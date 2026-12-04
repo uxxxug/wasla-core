@@ -7,6 +7,13 @@
  *    and a replayed command are the same command; a method that wrote a row and
  *    then refused would accumulate one row per attempt.
  *
+ *  - **A check and the write it authorises are one step.** Limits and block
+ *    rules are read-then-write by nature, so each command takes the locks of the
+ *    people and circles it names, re-reads the facts on the transaction's own
+ *    connection, and only then stages its write. The lock is released when the
+ *    transaction ends, not when the callback returns: from the first read to
+ *    the commit point nobody else may act on the same subject.
+ *
  *  - **Nothing is inferred.** A circle membership exists only after the invitee
  *    accepts; an endorsement is two consents that are withdrawn separately.
  *
@@ -113,21 +120,25 @@ export class TrustService {
    * reaches them. When that projection lands it inserts a rule here, not a
    * second ladder somewhere else.
    */
-  async level(viewer: string, target: string): Promise<RelationshipLevel> {
+  async level(
+    viewer: string,
+    target: string,
+    scope?: TransactionScope,
+  ): Promise<RelationshipLevel> {
     if (viewer === target) return "NONE";
-    const relationship = await this.repo.getRelationship(viewer, target);
+    const relationship = await this.repo.getRelationship(viewer, target, scope);
     if (relationship?.state === "blocked") return "BLOCKED";
     if (relationship?.state === "restricted") return "RESTRICTED";
-    if (await this.sharesCircle(viewer, target)) return "CIRCLE_MEMBER";
-    if (await this.hasLiveInvitation(viewer, target)) return "REQUEST_PENDING";
+    if (await this.sharesCircle(viewer, target, scope)) return "CIRCLE_MEMBER";
+    if (await this.hasLiveInvitation(viewer, target, scope)) return "REQUEST_PENDING";
     if (relationship?.state === "saved") return "SAVED_CONTACT";
     return "NONE";
   }
 
   /** A circle the viewer owns where the other is active, or one both are active in. */
-  private async sharesCircle(a: string, b: string): Promise<boolean> {
-    for (const circle of await this.repo.listCirclesFor(a)) {
-      const member = await this.repo.getMember(circle.circle_id, b);
+  private async sharesCircle(a: string, b: string, scope?: TransactionScope): Promise<boolean> {
+    for (const circle of await this.repo.listCirclesFor(a, scope)) {
+      const member = await this.repo.getMember(circle.circle_id, b, scope);
       if (member?.status === "active") return true;
     }
     return false;
@@ -138,7 +149,11 @@ export class TrustService {
    * was not meant to see (`hidden_from_member`) never counts at all: the
    * person who restricted the inviter must not observe the invitation arriving.
    */
-  private async hasLiveInvitation(viewer: string, target: string): Promise<boolean> {
+  private async hasLiveInvitation(
+    viewer: string,
+    target: string,
+    scope?: TransactionScope,
+  ): Promise<boolean> {
     const now = this.clock.now();
     const live = (member: CircleMember | undefined, hideIfHidden: boolean): boolean =>
       member !== undefined &&
@@ -147,11 +162,11 @@ export class TrustService {
       new Date(member.expires_at) > now &&
       !(hideIfHidden && member.hidden_from_member);
 
-    for (const circle of await this.repo.listCirclesFor(viewer)) {
-      if (live(await this.repo.getMember(circle.circle_id, target), false)) return true;
+    for (const circle of await this.repo.listCirclesFor(viewer, scope)) {
+      if (live(await this.repo.getMember(circle.circle_id, target, scope), false)) return true;
     }
-    for (const circle of await this.repo.listCirclesFor(target)) {
-      if (live(await this.repo.getMember(circle.circle_id, viewer), true)) return true;
+    for (const circle of await this.repo.listCirclesFor(target, scope)) {
+      if (live(await this.repo.getMember(circle.circle_id, viewer, scope), true)) return true;
     }
     return false;
   }
@@ -170,14 +185,18 @@ export class TrustService {
     return target;
   }
 
-  private async requireOwnedCircle(circle_id: string, owner: string): Promise<Circle> {
-    const circle = await this.repo.getCircle(circle_id);
+  private async requireOwnedCircle(
+    circle_id: string,
+    owner: string,
+    scope?: TransactionScope,
+  ): Promise<Circle> {
+    const circle = await this.repo.getCircle(circle_id, scope);
     if (!circle || circle.owner_identity_id !== owner) throw notFound("circle not found");
     return circle;
   }
 
-  private async requireCircle(circle_id: string): Promise<Circle> {
-    const circle = await this.repo.getCircle(circle_id);
+  private async requireCircle(circle_id: string, scope?: TransactionScope): Promise<Circle> {
+    const circle = await this.repo.getCircle(circle_id, scope);
     if (!circle) throw notFound("circle not found");
     return circle;
   }
@@ -207,6 +226,23 @@ export class TrustService {
         scope,
       ),
     );
+  }
+
+  /**
+   * Runs a command that decides something, holding the subjects it names.
+   *
+   * The keys are identity and circle keys, never a pair: a command that names
+   * two people takes both identity locks in sorted order, so blocking and being
+   * blocked serialise against each other instead of racing in opposite orders.
+   */
+  private async write<T>(
+    keys: readonly string[],
+    work: (uow: UnitOfWork, scope: TransactionScope) => Promise<T> | T,
+  ): Promise<T> {
+    return withTransaction(this.tx, async (uow, scope) => {
+      await this.repo.lock(scope, keys);
+      return work(uow, scope);
+    });
   }
 
   private refusalFor(reason: string): Error {
@@ -269,7 +305,7 @@ export class TrustService {
         return this.createCircle(actor, command.name);
       case "circle.delete": {
         const circle = await this.requireOwnedCircle(command.circle_id, actor.identity_id);
-        await withTransaction(this.tx, (uow) => {
+        await this.write([`circle:${circle.circle_id}`, `identity:${actor.identity_id}`], (uow) => {
           uow.stage((scope) => this.repo.deleteCircle(circle.circle_id, scope));
           this.stageConsent(uow, actor.identity_id, "circle.delete", circle.circle_id, null);
           this.auditChange(uow, actor, "trust.circle.deleted", "circle", circle.circle_id);
@@ -337,35 +373,36 @@ export class TrustService {
   ): Promise<TrustCommandResponse> {
     const userId = actor.identity_id;
     const counterpart = target.identity_id;
-    const existing = await this.repo.getRelationship(userId, counterpart);
+    const keys = [`identity:${userId}`, `identity:${counterpart}`];
 
     if (state === "none") {
-      if (existing) {
-        await withTransaction(this.tx, (uow) => {
-          uow.stage((scope) => this.repo.deleteRelationship(userId, counterpart, scope));
-          this.auditChange(uow, actor, "trust.relationship.cleared", "identity", counterpart);
-        });
-      }
+      await this.write(keys, async (uow, scope) => {
+        if (!(await this.repo.getRelationship(userId, counterpart, scope))) return;
+        uow.stage((s) => this.repo.deleteRelationship(userId, counterpart, s));
+        this.auditChange(uow, actor, "trust.relationship.cleared", "identity", counterpart);
+      });
       return { ok: true, level: await this.level(userId, counterpart) };
     }
 
-    const now = this.clock.now().toISOString();
-    const relationship: Relationship = {
-      owner_identity_id: userId,
-      counterpart_identity_id: counterpart,
-      state,
-      created_at: existing?.created_at ?? now,
-      updated_at: now,
-    };
-
-    await withTransaction(this.tx, (uow) => {
-      uow.stage((scope) => this.repo.putRelationship(relationship, scope));
+    await this.write(keys, async (uow, scope) => {
+      // Read under the pair's locks: a block and an invitation must not each
+      // see the world from before the other one changed it.
+      const existing = await this.repo.getRelationship(userId, counterpart, scope);
+      const now = this.clock.now().toISOString();
+      const relationship: Relationship = {
+        owner_identity_id: userId,
+        counterpart_identity_id: counterpart,
+        state,
+        created_at: existing?.created_at ?? now,
+        updated_at: now,
+      };
+      uow.stage((s) => this.repo.putRelationship(relationship, s));
       this.auditChange(uow, actor, `trust.relationship.${state}`, "identity", counterpart);
       if (state === "blocked") {
-        uow.stage((scope) => this.sever(userId, counterpart, scope));
+        uow.stage((s) => this.sever(userId, counterpart, s));
       }
       if (state === "restricted") {
-        uow.stage((scope) => this.hideInvitationsFrom(userId, counterpart, scope));
+        uow.stage((s) => this.hideInvitationsFrom(userId, counterpart, s));
       }
     });
     return { ok: true, level: await this.level(userId, counterpart) };
@@ -386,15 +423,15 @@ export class TrustService {
     // recipient. `listCirclesFor` is not enough: a third party's circle that
     // holds an invitation to either person is not in either list.
     const rows = new Map<string, { mine: boolean; theirs: boolean; owner?: string }>();
-    for (const member of await this.repo.listMembershipsFor(userId)) {
+    for (const member of await this.repo.listMembershipsFor(userId, scope)) {
       rows.set(member.circle_id, { mine: true, theirs: false });
     }
-    for (const member of await this.repo.listMembershipsFor(counterpart)) {
+    for (const member of await this.repo.listMembershipsFor(counterpart, scope)) {
       const seen = rows.get(member.circle_id) ?? { mine: false, theirs: false };
       rows.set(member.circle_id, { ...seen, theirs: true });
     }
     for (const [circle_id, row] of rows) {
-      const circle = await this.repo.getCircle(circle_id);
+      const circle = await this.repo.getCircle(circle_id, scope);
       // An owner holds no membership row; a circle is not severed from itself.
       if (row.mine && circle?.owner_identity_id !== userId) {
         await this.repo.deleteMember(circle_id, userId, scope);
@@ -413,8 +450,8 @@ export class TrustService {
     counterpart: string,
     scope: TransactionScope,
   ): Promise<void> {
-    for (const circle of await this.repo.listCirclesFor(counterpart)) {
-      const invite = await this.repo.getMember(circle.circle_id, userId);
+    for (const circle of await this.repo.listCirclesFor(counterpart, scope)) {
+      const invite = await this.repo.getMember(circle.circle_id, userId, scope);
       if (invite?.status !== "invited" || invite.hidden_from_member) continue;
       await this.repo.putMember({ ...invite, hidden_from_member: true }, scope);
     }
@@ -422,9 +459,6 @@ export class TrustService {
 
   private async createCircle(actor: TrustActor, name: string): Promise<TrustCommandResponse> {
     const userId = actor.identity_id;
-    if ((await this.repo.countCirclesOwned(userId)) >= TRUST_LIMITS.circlesPerOwner) {
-      throw refuse("CIRCLE_LIMIT");
-    }
     const circle: Circle = {
       circle_id: newId(),
       owner_identity_id: userId,
@@ -432,8 +466,13 @@ export class TrustService {
       circle_type: "personal_group",
       created_at: this.clock.now().toISOString(),
     };
-    await withTransaction(this.tx, (uow) => {
-      uow.stage((scope) => this.repo.insertCircle(circle, scope));
+    await this.write([`identity:${userId}`], async (uow, scope) => {
+      // Counted under the owner's own lock: two creations that arrive together
+      // are two creations this person made, and the second must see the first.
+      if ((await this.repo.countCirclesOwned(userId, scope)) >= TRUST_LIMITS.circlesPerOwner) {
+        throw refuse("CIRCLE_LIMIT");
+      }
+      uow.stage((s) => this.repo.insertCircle(circle, s));
       this.stageConsent(uow, userId, "circle.create", circle.circle_id, null);
       this.auditChange(uow, actor, "trust.circle.created", "circle", circle.circle_id);
     });
@@ -447,54 +486,73 @@ export class TrustService {
     note: string | null,
   ): Promise<TrustCommandResponse> {
     const userId = actor.identity_id;
-    const circle = await this.requireOwnedCircle(circle_id, userId);
-    const level = await this.level(userId, target.identity_id);
-    if (level === "BLOCKED" || level === "RESTRICTED") throw refuse("NOT_ELIGIBLE");
+    // The inviter, the invitee and the circle are all named by this command, so
+    // all three are held: a block arriving now waits for this invitation, and
+    // this invitation cannot be sent into a circle a block has just changed.
+    await this.write(
+      [`circle:${circle_id}`, `identity:${userId}`, `identity:${target.identity_id}`],
+      async (uow, scope) => {
+        const circle = await this.requireOwnedCircle(circle_id, userId, scope);
+        const level = await this.level(userId, target.identity_id, scope);
+        // The target was resolved before this transaction, and a block may have
+        // arrived since. Re-read it here, under both identity locks: a block
+        // that landed first must make the invitation answer exactly like a code
+        // nobody holds, and one that lands afterwards finds the invitation to
+        // sever.
+        const theirView = await this.repo.getRelationship(target.identity_id, userId, scope);
+        if (theirView?.state === "blocked") throw refuse("NOT_FOUND");
+        if (level === "BLOCKED" || level === "RESTRICTED") throw refuse("NOT_ELIGIBLE");
 
-    const now = this.clock.now();
-    const existing = await this.repo.getMember(circle.circle_id, target.identity_id);
-    if (existing?.status === "active") throw refuse("ALREADY_MEMBER");
-    if (
-      existing?.status === "invited" &&
-      existing.expires_at !== null &&
-      new Date(existing.expires_at) > now
-    ) {
-      throw refuse("ALREADY_INVITED");
-    }
-    if ((await this.repo.countSeats(circle.circle_id, now)) >= TRUST_LIMITS.membersPerCircle) {
-      throw refuse("MEMBER_LIMIT");
-    }
-    if (
-      (await this.repo.countInvitationsSince(userId, new Date(now.getTime() - DAY_MS))) >=
-      TRUST_LIMITS.invitesPerDay
-    ) {
-      throw refuse("DAILY_INVITE_LIMIT");
-    }
+        const now = this.clock.now();
+        const existing = await this.repo.getMember(circle.circle_id, target.identity_id, scope);
+        if (existing?.status === "active") throw refuse("ALREADY_MEMBER");
+        if (
+          existing?.status === "invited" &&
+          existing.expires_at !== null &&
+          new Date(existing.expires_at) > now
+        ) {
+          throw refuse("ALREADY_INVITED");
+        }
+        if (
+          (await this.repo.countSeats(circle.circle_id, now, scope)) >=
+          TRUST_LIMITS.membersPerCircle
+        ) {
+          throw refuse("MEMBER_LIMIT");
+        }
+        if (
+          (await this.repo.countInvitationsSince(
+            userId,
+            new Date(now.getTime() - DAY_MS),
+            scope,
+          )) >= TRUST_LIMITS.invitesPerDay
+        ) {
+          throw refuse("DAILY_INVITE_LIMIT");
+        }
 
-    // Someone who restricted the inviter must not observe the invitation; the
-    // inviter is told nothing either, so the restriction stays invisible both
-    // ways. The row still exists, which is why the flag is on the row.
-    const theirView = await this.repo.getRelationship(target.identity_id, userId);
-    const member: CircleMember = {
-      circle_id: circle.circle_id,
-      member_identity_id: target.identity_id,
-      status: "invited",
-      invited_by_identity_id: userId,
-      note,
-      hidden_from_member: theirView?.state === "restricted",
-      invited_at: now.toISOString(),
-      expires_at: new Date(now.getTime() + TRUST_LIMITS.inviteTtlDays * DAY_MS).toISOString(),
-      joined_at: null,
-      notification_policy: "all",
-    };
-    await withTransaction(this.tx, (uow) => {
-      // A fresh invitation replaces a lapsed one, and both are the same row: the
-      // seat count reads `invited` as occupied while it is live, so a lapsed row
-      // is not holding the seat it appears to hold.
-      uow.stage((scope) => this.repo.putMember(member, scope));
-      this.stageConsent(uow, userId, "circle.invite", circle.circle_id, target.identity_id);
-      this.auditChange(uow, actor, "trust.circle.invited", "circle", circle.circle_id);
-    });
+        // Someone who restricted the inviter must not observe the invitation;
+        // the inviter is told nothing either, so the restriction stays
+        // invisible both ways. The row still exists, which is why the flag is
+        // on the row.
+        const member: CircleMember = {
+          circle_id: circle.circle_id,
+          member_identity_id: target.identity_id,
+          status: "invited",
+          invited_by_identity_id: userId,
+          note,
+          hidden_from_member: theirView?.state === "restricted",
+          invited_at: now.toISOString(),
+          expires_at: new Date(now.getTime() + TRUST_LIMITS.inviteTtlDays * DAY_MS).toISOString(),
+          joined_at: null,
+          notification_policy: "all",
+        };
+        // A fresh invitation replaces a lapsed one, and both are the same row:
+        // the seat count reads `invited` as occupied while it is live, so a
+        // lapsed row is not holding the seat it appears to hold.
+        uow.stage((s) => this.repo.putMember(member, s));
+        this.stageConsent(uow, userId, "circle.invite", circle.circle_id, target.identity_id);
+        this.auditChange(uow, actor, "trust.circle.invited", "circle", circle.circle_id);
+      },
+    );
     return { ok: true };
   }
 
@@ -504,20 +562,21 @@ export class TrustService {
     action: "accept" | "decline",
   ): Promise<TrustCommandResponse> {
     const userId = actor.identity_id;
-    await this.requireCircle(circle_id);
-    const invite = await this.repo.getMember(circle_id, userId);
-    const now = this.clock.now();
-    const live =
-      invite !== undefined &&
-      invite.status === "invited" &&
-      !invite.hidden_from_member &&
-      invite.expires_at !== null &&
-      new Date(invite.expires_at) > now;
-    // An invitation the invitee was not allowed to see is answered exactly like
-    // one that does not exist: the response must not confirm it was ever sent.
-    if (!live) throw refuse("CIRCLE_NOT_FOUND");
+    await this.write([`circle:${circle_id}`, `identity:${userId}`], async (uow, scope) => {
+      await this.requireCircle(circle_id, scope);
+      const invite = await this.repo.getMember(circle_id, userId, scope);
+      const now = this.clock.now();
+      const live =
+        invite !== undefined &&
+        invite.status === "invited" &&
+        !invite.hidden_from_member &&
+        invite.expires_at !== null &&
+        new Date(invite.expires_at) > now;
+      // An invitation the invitee was not allowed to see is answered exactly
+      // like one that does not exist: the response must not confirm it was ever
+      // sent.
+      if (!live) throw refuse("CIRCLE_NOT_FOUND");
 
-    await withTransaction(this.tx, (uow) => {
       if (action === "accept") {
         const active: CircleMember = {
           ...invite,
@@ -525,9 +584,9 @@ export class TrustService {
           joined_at: now.toISOString(),
           expires_at: null,
         };
-        uow.stage((scope) => this.repo.putMember(active, scope));
+        uow.stage((s) => this.repo.putMember(active, s));
       } else {
-        uow.stage((scope) => this.repo.deleteMember(circle_id, userId, scope));
+        uow.stage((s) => this.repo.deleteMember(circle_id, userId, s));
       }
       this.stageConsent(uow, userId, `circle.respond.${action}`, circle_id, null);
       this.auditChange(
@@ -543,11 +602,11 @@ export class TrustService {
 
   private async leave(actor: TrustActor, circle_id: string): Promise<TrustCommandResponse> {
     const userId = actor.identity_id;
-    await this.requireCircle(circle_id);
-    const mine = await this.repo.getMember(circle_id, userId);
-    if (mine?.status !== "active") throw refuse("CIRCLE_NOT_FOUND");
-    await withTransaction(this.tx, (uow) => {
-      uow.stage((scope) => this.repo.deleteMember(circle_id, userId, scope));
+    await this.write([`circle:${circle_id}`, `identity:${userId}`], async (uow, scope) => {
+      await this.requireCircle(circle_id, scope);
+      const mine = await this.repo.getMember(circle_id, userId, scope);
+      if (mine?.status !== "active") throw refuse("CIRCLE_NOT_FOUND");
+      uow.stage((s) => this.repo.deleteMember(circle_id, userId, s));
       this.stageConsent(uow, userId, "circle.leave", circle_id, null);
       this.auditChange(uow, actor, "trust.circle.left", "circle", circle_id);
     });
@@ -560,14 +619,17 @@ export class TrustService {
     target: TrustIdentity,
   ): Promise<TrustCommandResponse> {
     const userId = actor.identity_id;
-    const circle = await this.requireOwnedCircle(circle_id, userId);
-    const member = await this.repo.getMember(circle.circle_id, target.identity_id);
-    if (!member) throw refuse("NOT_A_MEMBER");
-    await withTransaction(this.tx, (uow) => {
-      uow.stage((scope) => this.repo.deleteMember(circle.circle_id, target.identity_id, scope));
-      this.stageConsent(uow, userId, "circle.remove_member", circle.circle_id, target.identity_id);
-      this.auditChange(uow, actor, "trust.circle.member_removed", "circle", circle.circle_id);
-    });
+    await this.write(
+      [`circle:${circle_id}`, `identity:${userId}`, `identity:${target.identity_id}`],
+      async (uow, scope) => {
+        const circle = await this.requireOwnedCircle(circle_id, userId, scope);
+        const member = await this.repo.getMember(circle.circle_id, target.identity_id, scope);
+        if (!member) throw refuse("NOT_A_MEMBER");
+        uow.stage((s) => this.repo.deleteMember(circle.circle_id, target.identity_id, s));
+        this.stageConsent(uow, userId, "circle.remove_member", circle.circle_id, target.identity_id);
+        this.auditChange(uow, actor, "trust.circle.member_removed", "circle", circle.circle_id);
+      },
+    );
     return { ok: true };
   }
 
@@ -577,11 +639,11 @@ export class TrustService {
     policy: "all" | "important" | "none",
   ): Promise<TrustCommandResponse> {
     const userId = actor.identity_id;
-    await this.requireCircle(circle_id);
-    const mine = await this.repo.getMember(circle_id, userId);
-    if (mine?.status !== "active") throw refuse("CIRCLE_NOT_FOUND");
-    await withTransaction(this.tx, (uow) => {
-      uow.stage((scope) => this.repo.putMember({ ...mine, notification_policy: policy }, scope));
+    await this.write([`circle:${circle_id}`, `identity:${userId}`], async (uow, scope) => {
+      await this.requireCircle(circle_id, scope);
+      const mine = await this.repo.getMember(circle_id, userId, scope);
+      if (mine?.status !== "active") throw refuse("CIRCLE_NOT_FOUND");
+      uow.stage((s) => this.repo.putMember({ ...mine, notification_policy: policy }, s));
       this.auditChange(uow, actor, "trust.circle.notification_policy", "circle", circle_id, {
         policy,
       });
@@ -601,53 +663,60 @@ export class TrustService {
     const userId = actor.identity_id;
     const counterpart = target.identity_id;
     const now = this.clock.now().toISOString();
-    const existing = await this.repo.getEndorsement(userId, counterpart);
+    // Both sides are held, because this writes a row that belongs to both and
+    // reads the other person's restriction in the same breath.
+    await this.write(
+      [`identity:${userId}`, `identity:${counterpart}`],
+      async (uow, scope) => {
+        const existing = await this.repo.getEndorsement(userId, counterpart, scope);
 
-    if (!give) {
-      if (existing && existing.endorser_revoked_at === null) {
-        await withTransaction(this.tx, (uow) => {
-          uow.stage((scope) =>
-            this.repo.putEndorsement(
-              { ...existing, endorser_revoked_at: now, updated_at: now },
-              scope,
-            ),
-          );
-          this.auditChange(uow, actor, "trust.endorsement.revoked", "identity", counterpart);
-        });
-      }
-      return { ok: true };
-    }
+        if (!give) {
+          if (existing && existing.endorser_revoked_at === null) {
+            uow.stage((s) =>
+              this.repo.putEndorsement(
+                { ...existing, endorser_revoked_at: now, updated_at: now },
+                s,
+              ),
+            );
+            this.auditChange(uow, actor, "trust.endorsement.revoked", "identity", counterpart);
+          }
+          return;
+        }
 
-    const level = await this.level(userId, counterpart);
-    if (!ENDORSABLE_LEVELS.includes(level)) {
-      // A block here is not a refusal the endorser can see: they already cannot
-      // see the person, so "not eligible" is the whole answer.
-      throw refuse("NOT_ELIGIBLE");
-    }
-    const theirView = await this.repo.getRelationship(counterpart, userId);
-    if (theirView?.state === "restricted") {
-      // Accepted and dropped: telling the endorser would reveal the restriction
-      // the other person chose to keep.
-      return { ok: true };
-    }
+        const level = await this.level(userId, counterpart, scope);
+        if (!ENDORSABLE_LEVELS.includes(level)) {
+          // A block here is not a refusal the endorser can see: they already
+          // cannot see the person, so "not eligible" is the whole answer.
+          throw refuse("NOT_ELIGIBLE");
+        }
+        const theirView = await this.repo.getRelationship(counterpart, userId, scope);
+        // A block that landed between the resolution outside this transaction
+        // and the lock inside it has to win: it severs endorsements, so writing
+        // one now would leave a row the block already swept past.
+        if (theirView?.state === "blocked") throw refuse("NOT_ELIGIBLE");
+        if (theirView?.state === "restricted") {
+          // Accepted and dropped: telling the endorser would reveal the
+          // restriction the other person chose to keep.
+          return;
+        }
 
-    // Giving again after a withdrawal is a new endorsement: the old consent
-    // time would claim the endorser had been saying this continuously, which
-    // was not true while it was withdrawn.
-    const fresh = existing === undefined || existing.endorser_revoked_at !== null;
-    const endorsement = {
-      endorser_identity_id: userId,
-      subject_identity_id: counterpart,
-      endorser_consented_at: fresh ? now : existing.endorser_consented_at,
-      subject_consented_at: fresh ? null : existing.subject_consented_at,
-      subject_revoked_at: fresh ? null : existing.subject_revoked_at,
-      endorser_revoked_at: null,
-      updated_at: now,
-    };
-    await withTransaction(this.tx, (uow) => {
-      uow.stage((scope) => this.repo.putEndorsement(endorsement, scope));
-      this.auditChange(uow, actor, "trust.endorsement.given", "identity", counterpart);
-    });
+        // Giving again after a withdrawal is a new endorsement: the old consent
+        // time would claim the endorser had been saying this continuously, which
+        // was not true while it was withdrawn.
+        const fresh = existing === undefined || existing.endorser_revoked_at !== null;
+        const endorsement = {
+          endorser_identity_id: userId,
+          subject_identity_id: counterpart,
+          endorser_consented_at: fresh ? now : existing.endorser_consented_at,
+          subject_consented_at: fresh ? null : existing.subject_consented_at,
+          subject_revoked_at: fresh ? null : existing.subject_revoked_at,
+          endorser_revoked_at: null,
+          updated_at: now,
+        };
+        uow.stage((s) => this.repo.putEndorsement(endorsement, s));
+        this.auditChange(uow, actor, "trust.endorsement.given", "identity", counterpart);
+      },
+    );
     return { ok: true };
   }
 
@@ -661,31 +730,38 @@ export class TrustService {
     endorser: TrustIdentity,
     display: boolean,
   ): Promise<TrustCommandResponse> {
-    const existing = await this.repo.getEndorsement(endorser.identity_id, actor.identity_id);
-    if (!existing || existing.endorser_revoked_at !== null) {
-      throw refuse("ENDORSEMENT_NOT_FOUND");
-    }
     const now = this.clock.now().toISOString();
-    await withTransaction(this.tx, (uow) => {
-      uow.stage((scope) =>
-        this.repo.putEndorsement(
-          {
-            ...existing,
-            subject_consented_at: display ? now : existing.subject_consented_at,
-            subject_revoked_at: display ? null : now,
-            updated_at: now,
-          },
+    await this.write(
+      [`identity:${actor.identity_id}`, `identity:${endorser.identity_id}`],
+      async (uow, scope) => {
+        const existing = await this.repo.getEndorsement(
+          endorser.identity_id,
+          actor.identity_id,
           scope,
-        ),
-      );
-      this.auditChange(
-        uow,
-        actor,
-        display ? "trust.endorsement.displayed" : "trust.endorsement.hidden",
-        "identity",
-        endorser.identity_id,
-      );
-    });
+        );
+        if (!existing || existing.endorser_revoked_at !== null) {
+          throw refuse("ENDORSEMENT_NOT_FOUND");
+        }
+        uow.stage((s) =>
+          this.repo.putEndorsement(
+            {
+              ...existing,
+              subject_consented_at: display ? now : existing.subject_consented_at,
+              subject_revoked_at: display ? null : now,
+              updated_at: now,
+            },
+            s,
+          ),
+        );
+        this.auditChange(
+          uow,
+          actor,
+          display ? "trust.endorsement.displayed" : "trust.endorsement.hidden",
+          "identity",
+          endorser.identity_id,
+        );
+      },
+    );
     return { ok: true };
   }
 
