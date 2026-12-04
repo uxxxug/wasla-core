@@ -1,0 +1,110 @@
+# WASLA CORE — independent host (ADR 0022 §5: never on MOVE's server).
+#
+# One VM runs: PostgreSQL (CORE's own database, no other system's), a one-shot
+# migration job, the API, the relay (all four queue workers), a TLS reverse
+# proxy that exposes the API only, and a nightly backup job.
+#
+#   cp deploy/core.env.example deploy/core.env   # fill in on the host, never commit
+#   docker compose -f deploy/compose.yaml --env-file deploy/core.env up -d --build
+#
+# Exercised end to end by the `container` job in .github/workflows/ci.yml:
+# build, migrate, TLS, probe hiding, restart, database restart, backup and an
+# isolated restore drill whose row counts must match.
+name: wasla-core
+
+x-core: &core
+  build:
+    context: ..
+  image: ${CORE_IMAGE:-wasla-core:local}
+  restart: unless-stopped
+  environment: &core-env
+    NODE_ENV: production
+    DATABASE_URL: postgresql://${CORE_DB_USER:-wasla_core}:${CORE_DB_PASSWORD:?set CORE_DB_PASSWORD}@postgres:5432/${CORE_DB_NAME:-wasla_core}
+  depends_on:
+    migrate:
+      condition: service_completed_successfully
+
+services:
+  postgres:
+    image: postgres:17
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${CORE_DB_USER:-wasla_core}
+      POSTGRES_PASSWORD: ${CORE_DB_PASSWORD:?set CORE_DB_PASSWORD}
+      POSTGRES_DB: ${CORE_DB_NAME:-wasla_core}
+    command: ["postgres", "-c", "shared_buffers=${CORE_PG_SHARED_BUFFERS:-1GB}", "-c", "max_connections=100"]
+    volumes:
+      - core-pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${CORE_DB_USER:-wasla_core} -d ${CORE_DB_NAME:-wasla_core}"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+    # No published port: only the containers on this network reach the database.
+
+  migrate:
+    <<: *core
+    restart: "no"
+    command: ["node", "scripts/db-migrate.mjs", "up"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  api:
+    <<: *core
+    command: ["node", "dist/server.js"]
+    environment:
+      <<: *core-env
+      PORT: "8080"
+      PGAPPNAME: wasla-core-http
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8080/ready').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+    # Reachable on the host loopback only, for operators and the restore drill.
+    ports:
+      - "127.0.0.1:${CORE_LOOPBACK_PORT:-8080}:8080"
+
+  relay:
+    <<: *core
+    command: ["node", "dist/relay.js"]
+    environment:
+      <<: *core-env
+      PGAPPNAME: wasla-core-relay
+      OUTBOX_RELAY_INTERVAL_MS: ${OUTBOX_RELAY_INTERVAL_MS:-1000}
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
+
+  proxy:
+    image: caddy:2
+    restart: unless-stopped
+    environment:
+      CORE_DOMAIN: ${CORE_DOMAIN:?set CORE_DOMAIN}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - core-caddy-data:/data
+    ports:
+      - "80:80"
+      - "443:443"
+    depends_on:
+      api:
+        condition: service_healthy
+
+  backup:
+    image: postgres:17
+    restart: "no"
+    profiles: ["backup"]
+    environment:
+      PGHOST: postgres
+      PGUSER: ${CORE_DB_USER:-wasla_core}
+      PGPASSWORD: ${CORE_DB_PASSWORD:?set CORE_DB_PASSWORD}
+      PGDATABASE: ${CORE_DB_NAME:-wasla_core}
+      AGE_RECIPIENT: ${CORE_BACKUP_AGE_RECIPIENT:-}
+    volumes:
+      - ./backup.sh:/backup.sh:ro
+      - ${CORE_BACKUP_DIR:-./backups}:/backups
+    entrypoint: ["bash", "/backup.sh"]
+
+volumes:
+  core-pgdata:
+  core-caddy-data:
