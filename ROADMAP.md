@@ -7672,3 +7672,26 @@ No migration, no route, no event, no producer.
   artefact; H-4 the outbox relay shares the HTTP process.
 - Server spec (2 vCPU / 4 GB), cost estimate and a step-by-step plan D-0…D-8,
   each with its check. Nothing deployed.
+
+## 2026-12-04 — close hosting blockers H-1…H-4
+
+- **H-1.** `src/platform/runtime/persistence.ts` opens `postgresPersistence` from
+  `DATABASE_URL`. `NODE_ENV=production` without it throws
+  `ProductionWithoutDatabaseError` and the entry exits. Memory remains the
+  default only when that variable is unset and the process is not production,
+  so the dependency-free suite is unchanged.
+- **H-2.** `pg` moved from devDependencies to dependencies. A production
+  install (`npm ci --omit=dev`) contains the driver. Modules still import types
+  only; the process entries construct the pool.
+- **H-3.** `tsconfig.build.json`, `npm run build`, `npm start`,
+  `npm run start:relay`, and a two-stage `Dockerfile` whose runtime stage omits
+  devDependencies. `dist/` stays gitignored.
+- **H-4.** `src/relay.ts` is the only process that calls `publisher.drainOnce`.
+  `src/server.ts` listens and runs the depth sampler. The two share a database
+  and nothing else.
+- Check: `tests/hosting-entry.test.ts`. The Postgres case is skipped without
+  `DATABASE_URL` and is the D-0 probe (`/ready` → `"persistence":"postgres"`).
+
+No migration, no route, no event, no contract change. No server ordered. D-1
+onward in `docs/hosting-readiness.md` is untouched.
+

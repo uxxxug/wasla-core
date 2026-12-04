@@ -13,8 +13,8 @@
  *   ... down            roll back the newest applied migration only
  *   ... down --all      roll back everything, newest first
  *
- * `pg` is a devDependency: the application itself still has no runtime
- * dependencies. This runner is tooling, not part of the served code.
+ * `pg` is a runtime dependency (H-2), shared with the API and the relay.
+ * This runner is still operator tooling: it is not served.
  */
 import { readFileSync, readdirSync, existsSync } from "node:fs";
 import { dirname, join } from "node:path";

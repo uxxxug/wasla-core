@@ -12,27 +12,32 @@ Nothing here is deployed; no server has been ordered.
 | Runtime | Node.js ≥ 20 (`engines.node`) | `package.json` |
 | Database | PostgreSQL; CI runs 16, the suite also passes on 17 (measured below) | `.github/workflows/ci.yml` |
 | Schema | 22 migrations, applied with `npm run db:up` (`scripts/db-migrate.mjs`) | `db/migrations/` |
-| Process config | `PORT` (8080), `OUTBOX_RELAY_INTERVAL_MS` (1000), `SAMPLE_INTERVAL_MS` (15000) | `src/server.ts` |
+| Process config | `PORT` (8080), `DATABASE_URL`, `NODE_ENV`, `SAMPLE_INTERVAL_MS` (15000) on the API; `OUTBOX_RELAY_INTERVAL_MS` (1000) on the relay | `src/server.ts`, `src/relay.ts` |
 | Network | `/ready` and `/metrics` must stay off the public internet (B-5); only the API routes are exposed | `src/app.ts` |
 | Outbound | No channel adapter ships; notifications end `failed` with `channel_adapter_not_configured` until one is wired | `createCoreApp` |
 | Operator CLIs | `bootstrap:credential`, `replay`, `revive` need `DATABASE_URL` | `src/platform/*/cli.ts` |
 
-## 2. Blockers found — a deployment today would not be a real one
+## 2. Blockers H-1…H-4 — closed in code, not deployed
 
-- **H-1 — the entry point is in-memory.** `src/server.ts` calls `createCoreApp()`
-  with no persistence, so it falls back to `memoryPersistence`; every restart
-  loses all state. A production entry must build a `pg.Pool` and pass
-  `postgresPersistence(pool, systemClock)` (the CLIs already do this).
-- **H-2 — `pg` is a devDependency.** A production install (`npm ci --omit=dev`)
-  would not contain the driver.
-- **H-3 — no build or start artefact.** There is no `build`/`start` script, no
-  compiled output and no container image. `tsc` emits cleanly to an out dir
-  (verified), so the gap is packaging, not code.
-- **H-4 — the outbox relay runs in the HTTP process.** `server.ts` itself says
-  production runs it as a separate process; there is no entry for that yet.
+These were the reasons a deployment would not have been a real one. The code
+change closes them. No server has been ordered; D-1 onward is unchanged.
 
-H-1 to H-4 are code work in this repository, to be done in reviewable PRs before
-any server is ordered. They do not block contract or integration work.
+- **H-1 — closed.** `src/server.ts` and `src/relay.ts` open `postgresPersistence`
+  from `DATABASE_URL`. `NODE_ENV=production` without that variable exits. Memory
+  remains only for local runs and the dependency-free test pass.
+- **H-2 — closed.** `pg` is a `dependency`. `npm ci --omit=dev` installs the
+  driver. Modules still import only its types; the process entries construct
+  the pool.
+- **H-3 — closed.** `npm run build` emits `dist/` via `tsconfig.build.json`.
+  `npm start` and `npm run start:relay` run the compiled entries. `Dockerfile`
+  is a two-stage image whose runtime stage omits devDependencies.
+- **H-4 — closed.** The outbox drain is `src/relay.ts` only. The API process
+  listens and samples depth for `/metrics`; it does not call `drainOnce`.
+
+The check named by D-0 is `tests/hosting-entry.test.ts`: production without a
+database is refused, and with `DATABASE_URL` `/ready` reports
+`"persistence":"postgres"`. D-0 itself stays open until that test is green on
+the reviewed commit. Nothing here orders a machine.
 
 ## 3. Measured resource use (sandbox, 2 vCPU / 8 GB, PostgreSQL 17)
 
@@ -84,7 +89,7 @@ of ordering. Expected total with backups and an IPv4 address: about €21 a mont
 
 | Step | Action | Check that proves it |
 |---|---|---|
-| D-0 | Close H-1…H-4 in reviewed PRs | CI green; a test starts the production entry against Postgres and `/ready` reports `"persistence":"postgres"` |
+| D-0 | H-1…H-4 code is in review | CI green on that commit; `tests/hosting-entry.test.ts` starts the API against Postgres and `/ready` reports `"persistence":"postgres"` |
 | D-1 | Owner orders the VM and adds a fresh SSH key from their own device | Host-key fingerprint read by the owner matches the first connection |
 | D-2 | Install Node 20+, PostgreSQL, create role and database | `psql -c 'select version()'` as the CORE role |
 | D-3 | Deploy the built artefact, run `npm run db:up` | `npm run db:status` shows 22 applied, 0 pending |
