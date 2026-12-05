@@ -13,7 +13,35 @@
 | C-5 | **لا عقدَ بلا كتالوج** | كلُّ ملفِّ schema يجبُ أن يُشارَ إليه في `docs/event-catalog.md` — مفروضٌ بـ`check-governance.mjs` |
 | C-6 | **لا عقدَ بلا مالكٍ مُسمّى** | عقدٌ بلا مالكٍ في هذه الوثيقةِ = فجوةٌ مُسجَّلة، لا ملكيّةٌ ضمنيّة |
 
-## ٢. كتالوجُ العقود: 27 ملفَّ schema و9 مُستهلَكة
+## ٢. كتالوجُ العقود: 27 ملفَّ schema و7 عقودٍ مستهلَكة
+
+**ثلاثُ فئاتٍ لا تُخلَط، ولكلٍّ عددُها وطريقةُ عدِّها:**
+
+| الفئة | العدد | ما تعنيه بالضبط | كيفَ عُدَّت |
+| --- | --- | --- | --- |
+| ملفّاتُ schema في `contracts/events` | **27** | 26 عقدَ حدثٍ + `envelope.schema.json` (مغلَّفٌ لا حدث) | `ls contracts/events \| wc -l` = 27 |
+| عقودٌ يُصدِرُها Core | **19** | أنواعُ أحداثٍ لها مُنتِجٌ في `src/modules/*` | جدولُ `docs/event-catalog.md` (19 صفّاً مصدَّراً) |
+| عقودٌ يستهلكُها Core | **7** | أنواعُ أحداثٍ يُشترِكُ فيها Core عبرَ `bus.subscribe` — أي حدثٌ له مستهلكٌ مُسجَّلٌ في الكود | `grep -rn "bus.subscribe" src \| wc -l` = 7، ومطابقتُه بجدولِ «Consumed by CORE» (7 صفوف) |
+
+**السبعةُ المستهلَكة، عنصراً عنصراً:**
+
+| # | الحدثُ المستهلَك | اسمُ المستهلكِ في الكود | المُنتِجُ المُعلَن | المُنتِجُ موجودٌ في الكود؟ | الموضع |
+| --- | --- | --- | --- | --- | --- |
+| 1 | `market.order.created` | `core.fulfillment.market-order` | Market | ⚠️ مبنيٌّ، جسرُ التسليمِ غيرُ منشور | `src/app.ts:277` |
+| 2 | `move.job.accepted` | `core.fulfillment.move-acceptance` | Move | ⚠️ الشاحنُ مشروطٌ بمتغيّرَين | `src/app.ts:280` |
+| 3 | `move.job.rejected` | `core.fulfillment.move-rejection` | Move | ⚠️ نفسُ الشرط | `src/app.ts:283` |
+| 4 | `move.job.completed` | `core.fulfillment.move-completion` | Move | ⚠️ نفسُ الشرط | `src/app.ts:286` |
+| 5 | `move.identity.linked` | `core.identity.move-link` | Move | ❌ لا مُناديَ لدالّةِ الربطِ في مسارِ التطبيق | `src/app.ts:293` |
+| 6 | `market.review.rated` | `core.reputation.market-review` | Market | ❌ `no producer yet` في الكتالوج | `src/app.ts:311` |
+| 7 | `market.review.retracted` | `core.reputation.market-review-retraction` | Market | ❌ `no producer yet` | `src/app.ts:314` |
+
+**لماذا 7 وليسَ 9:** لا يوجدُ في الشجرةِ إلّا سبعةُ اشتراكات. الرقمُ 9 كانَ خطأً في عنوانِ
+نسخةٍ سابقةٍ من هذه الوثيقة، وصُحِّحَ هنا؛ وليسَ في المستودعِ تسعةُ مستهلكين. الفرقُ ليسَ
+«عقوداً مستهلَكةً إضافيّةً» بل عدٌّ خاطئ.
+
+**ما هوَ ليسَ عقداً مستهلَكاً:** `core.*` التي يستهلكُها Core داخليّاً في اختباراتِه ليستَ
+عقوداً مُتبادَلةً مع نظامٍ آخر؛ و`envelope.schema.json` ليسَ حدثاً؛ و`contracts/openapi/core-v1.yaml`
+عقدُ HTTP لا حدث.
 
 | العقد | المُصدِرُ المالك | المُنتِجُ في الكود | المستهلكون | النسخة | الحالة |
 | --- | --- | --- | --- | --- | --- |
@@ -82,7 +110,7 @@ Stage 0 **لا يُنشئُ ولا يُعدِّلُ عقداً**. كلُّ ما 
 | # | الادّعاء | الدليل | SHA | الثقة |
 | --- | --- | --- | --- | --- |
 | K-1 | 27 ملفَّ schema | `ls contracts/events` (26 + envelope) | `73f1467` | HIGH |
-| K-2 | 7 عقودٍ مستهلَكة | `docs/event-catalog.md` + `src/app.ts` | `73f1467` | HIGH |
+| K-2 | 7 عقودٍ مستهلَكة (لا 9) | `grep -rn "bus.subscribe" src \| wc -l` = 7 + جدولُ «Consumed by CORE» في `docs/event-catalog.md` (7 صفوف) | `73f1467` | HIGH |
 | K-3 | `core.fulfillment.failed` غيرُ موجود | `ls contracts/events` + `grep -r "fulfillment.failed"` → ذكرٌ واحدٌ في `tests/http-selection-parity.test.ts` كسلسلةٍ فقط | `73f1467` | HIGH |
 | K-4 | لا `operationId` | `grep -c operationId contracts/openapi/core-v1.yaml` = 0 | `73f1467` | HIGH |
 | K-5 | لا تأكيدَ تطبيقٍ من المستهلك | `delivery.ts` — لا حقلَ `applied` | `73f1467` | HIGH |
