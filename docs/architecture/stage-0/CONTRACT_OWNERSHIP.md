@@ -1,0 +1,88 @@
+# ملكيّةُ العقود (Contract Ownership)
+
+> **الحالة:** مسوّدةٌ للمراجعة · **آخرُ تحقّق:** 2026-12-05 · **القاعدة:** العقدُ يملكُه مُصدِرُه، والنسخةُ لا تُكسَرُ صامتةً
+
+## ١. مبادئُ الملكيّةِ والنسخ
+
+| # | المبدأ | المعنى العمليّ |
+| --- | --- | --- |
+| C-1 | **المُصدِرُ يملك** | من يُنتِجُ الرسالةَ يملكُ شكلَها؛ المستهلكُ يطلبُ ولا يفرض |
+| C-2 | **النسخةُ في الاسم** | كلُّ حدثٍ ينتهي بـ`.v1`؛ تغييرٌ كاسرٌ = `.v2` جديدٌ يبقى `.v1` يعملُ حتى يُهجَرَ معلَناً |
+| C-3 | **الإضافةُ ليست كسراً** | حقلٌ اختياريٌّ جديدٌ لا يستدعي نسخةً جديدة؛ حذفُ حقلٍ أو تغييرُ معناه يستدعي |
+| C-4 | **المغلَّفُ واحد** | `envelope.schema.json` يُحيطُ بكلِّ حدثٍ: `event_id`, `type`, `occurred_at`, `correlation_id`, `producer` |
+| C-5 | **لا عقدَ بلا كتالوج** | كلُّ ملفِّ schema يجبُ أن يُشارَ إليه في `docs/event-catalog.md` — مفروضٌ بـ`check-governance.mjs` |
+| C-6 | **لا عقدَ بلا مالكٍ مُسمّى** | عقدٌ بلا مالكٍ في هذه الوثيقةِ = فجوةٌ مُسجَّلة، لا ملكيّةٌ ضمنيّة |
+
+## ٢. كتالوجُ العقود: 27 ملفَّ schema و9 مُستهلَكة
+
+| العقد | المُصدِرُ المالك | المُنتِجُ في الكود | المستهلكون | النسخة | الحالة |
+| --- | --- | --- | --- | --- | --- |
+| `core.identity.verified.v1` | Core | `identity-access` | — | v1 | مبنيّ، بلا مستهلك |
+| `core.money.credited.v1` | Core | `money` | — | v1 | مبنيّ |
+| `core.payment.{authorized,captured,refunded,voided}.v1` | Core | `money` | — | v1 | مبنيّ |
+| `core.fulfillment.{created,dispatched,completed,cancelled,executed_after_cancellation}.v1` | Core | `fulfillment` | Move؟ (لا مستهلكَ مُسجَّل) | v1 | **مبنيّ، لا مُنتِجَ حقيقيّ** (المُنتِجُ يحتاجُ Market) |
+| `core.subscription.{created,renewed,expired,cancelled,past_due,period_settled}.v1` | Core | `subscription` | — | v1 | مبنيّ |
+| `core.reputation.{signal_recorded,signal_retracted}.v1` | Core | `reputation` | — | v1 | مبنيّ |
+| `market.order.created.v1` | **Market** | `delivery`/`orders` | Core (`fulfillment`) | v1 | **مُنتِجٌ مبنيٌّ، جسرٌ غيرُ منشور** |
+| `market.review.{rated,retracted}.v1` | **Market** | `reputation` | Core (`reputation`) | v1 | مبنيّ |
+| `move.job.{accepted,rejected,completed}.v1` | **Move** | تطبيقُ Move | Core (`fulfillment`) | v1 | **الشاحنُ مشروطٌ بمتغيّرَين** |
+| `move.identity.linked.v1` | **Move** | `core-event-shipper` (عبرَ outbox) | Core (`identity-access`) | v1 | **بلا مُنادٍ في مسارِ التطبيق** |
+| `envelope.schema.json` | Core | — | الجميع | — | مغلَّفٌ مشترك |
+| `notifications/notification-message.v1` | Core | `notification` | — | v1 | مبنيّ |
+
+**العددُ الدقيق:** 26 عقدَ حدثٍ + مغلَّف = 27 ملفّاً في `contracts/events` (وفحصُ `check:contracts` يطبعُ «27 event schemas» لأنّه يعدُّ المغلَّفَ معها)، منها 3 لـMarket و4 لـMove
+و19 لـCore. المستهلَكُ في Core: **7** (السطرُ في `docs/event-catalog.md` يذكرُ `move.identity.linked`
+بحالة «no producer yet»).
+
+## ٣. العقودُ الغائبةُ والمزعومة
+
+| # | الحالة | التفصيل | ما يلزمُ |
+| --- | --- | --- | --- |
+| X-1 | **`core.identity.linked` غيرُ موجود** | لا ملفَّ schema ولا إشارةً في أيِّ مستودع. نتيجة: `core_identity_id` لا يُملأُ أبداً، والهويّةُ الموحَّدةُ اتجاهٌ واحدٌ فقط | قرارُ مالكٍ على الشكلِ (يحملُ `core_identity_id`؟) قبلَ الكتابة |
+| X-2 | **`core.fulfillment.failed` مذكورٌ في `docs/settlement.md` ولا وجودَ له** | الجدولُ عندَ السطرِ ~391 يُدرِجُه لحالةِ (completed(failed)) ولرفض Move؛ البحثُ في `contracts/` و`docs/event-catalog.md` لا يجده. العقدُ الحقيقيُّ `core.fulfillment.completed` مع `outcome: failed` | تصحيحُ الوثيقةِ لا إنشاءُ عقد |
+| X-3 | **`shared mutable table`** | لا يوجدُ اليوم — وهذا إنجازٌ يجبُ الحفاظُ عليه | فحصٌ آليٌّ يمنعُ ظهورَه |
+| X-4 | عقدُ HTTP بينَ المنتجاتِ وCore غيرُ مُصدَّرٍ كـOpenAPI مُقسَّمٍ بحسبِ المستهلك | `contracts/openapi/core-v1.yaml` واحدٌ لكلِّ المستهلكين، `version: 1.0.0`، بلا `operationId` | التقسيمُ المنطقيُّ غيرُ مطلوبٍ الآن؛ لكن غيابَ `operationId` يُصعِّبُ توليدَ عملاء |
+| X-5 | لا نسخةَ ثانيةً لأيِّ عقد | كلُّها `.v1` — جيّدٌ اليومَ، ويعني أنّ **قاعدةَ الترقيةِ لم تُختَبَرْ قَطّ** | تمرينُ ترقيةٍ واحدٌ عندَ أوّلِ تغييرٍ كاسر |
+
+## ٤. عقدُ الـwebhook (Core → المشتركين)
+
+| البند | القيمةُ المُقاسة | الدليل |
+| --- | --- | --- |
+| الترويسة | `x-wasla-signature` | `src/platform/eventing/delivery.ts:571` |
+| الخوارزم | HMAC على البايتاتِ الخام (constant-time compare) | `verifyBody` سطر 588 |
+| السرّ | لكلِّ مشتركٍ على حدة (`event_subscription`) | `db/migrations` |
+| إعادةُ المحاولة | مهلٌ متزايدةٌ + سقفُ محاولاتٍ + `dead` + إحياءٌ يدويّ بـCLI | `delivery.ts`، `revival.ts` |
+| التسليمُ مرّةً واحدة | **لا** — at-least-once | تصميمٌ صريح |
+| تأكيدُ المستهلك | لا يوجدُ — لا حقلَ `applied` | **فجوة**: لا يمكنُ معرفةُ هل طُبِّقَ الأثر |
+
+## ٥. ملكيّةُ سطحِ HTTP
+
+| السطح | المالك | الشكل | ما ينقص |
+| --- | --- | --- | --- |
+| `contracts/openapi/core-v1.yaml` | Core | 49 مساراً، 9 وسوم | `operationId`، أمثلةٌ، حدودُ أخطاءٍ موثَّقة |
+| `@wasla/core-client` | Market (عميلٌ) | 8 دوالَّ (resolveIdentity, issueSession, currentSession, revokeSession, checkAccess, submitEvent, getReputation, trustOverview) | نشرٌ + اختبارُ تعاقدٍ ضدَّ Core حيّ |
+| شاحنُ Move | Move (عميلٌ) | `POST /v1/events` | حدثُ عودةِ الهويّة |
+
+## ٦. تعديلاتٌ مطلوبةٌ في هذه المرحلة: **لا شيء**
+
+Stage 0 **لا يُنشئُ ولا يُعدِّلُ عقداً**. كلُّ ما في القسمِ ٣ هوَ **سجلُّ فجواتٍ** ينتظرُ
+قراراً. من يقرأُ X-1 كأنّه «عقدٌ جديدٌ اقتُرِح» فقد قرأَ عكسَ المقصود: الشكلُ لم يُقرَّرْ بعد،
+وكتابتُه الآنَ ستُكرِّسُ ملكيّةً بالحدسِ لا بالقرار.
+
+## ٧. ما لا تُثبِتُه هذه الوثيقة
+
+- لا تُثبِتُ أنّ أيَّ مستهلكٍ خارجيٍّ يعتمدُ على أيِّ عقد: كلُّ المستهلكينَ اختباراتٌ داخلية.
+- لا تُثبِتُ أنّ الـ27 schema صحيحةُ الدلالة: التحقّقُ الشكليُّ (`Contract validation` في CI) يفحصُ
+  JSON Schema، لا المعنى.
+- لا تُثبِتُ أنّ `docs/event-catalog.md` مُحدَّث: هوَ مُتَّسِقٌ مع الملفاتِ آليّاً، لكن قد يوصفُ
+  عقدٌ بأنّه «no producer» بعدَ أن يصيرَ له مُنتِج.
+
+## ٨. الأدلّة
+
+| # | الادّعاء | الدليل | SHA | الثقة |
+| --- | --- | --- | --- | --- |
+| K-1 | 27 ملفَّ schema | `ls contracts/events` (26 + envelope) | `73f1467` | HIGH |
+| K-2 | 7 عقودٍ مستهلَكة | `docs/event-catalog.md` + `src/app.ts` | `73f1467` | HIGH |
+| K-3 | `core.fulfillment.failed` غيرُ موجود | `ls contracts/events` + `grep -r "fulfillment.failed"` → ذكرٌ واحدٌ في `tests/http-selection-parity.test.ts` كسلسلةٍ فقط | `73f1467` | HIGH |
+| K-4 | لا `operationId` | `grep -c operationId contracts/openapi/core-v1.yaml` = 0 | `73f1467` | HIGH |
+| K-5 | لا تأكيدَ تطبيقٍ من المستهلك | `delivery.ts` — لا حقلَ `applied` | `73f1467` | HIGH |
