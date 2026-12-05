@@ -39,7 +39,23 @@
 نسخةٍ سابقةٍ من هذه الوثيقة، وصُحِّحَ هنا؛ وليسَ في المستودعِ تسعةُ مستهلكين. الفرقُ ليسَ
 «عقوداً مستهلَكةً إضافيّةً» بل عدٌّ خاطئ.
 
-**ما هوَ ليسَ عقداً مستهلَكاً:** `core.*` التي يستهلكُها Core داخليّاً في اختباراتِه ليستَ
+**أربعةُ مستوياتٍ لا تُخلَط** — وهذا هوَ التمييزُ الذي يمنعُ قراءةَ الاشتراكِ كأنّه اعتمادٌ خارجيّ:
+
+| المستوى | معناه | الحالةُ اليوم | الدليل |
+| --- | --- | --- | --- |
+| 1. **تعريفُ العقد** | ملفُّ JSON Schema في `contracts/events` | 27 ملفّاً (26 حدثاً + مغلَّف) | `ls contracts/events \| wc -l`، و`check:contracts` |
+| 2. **اشتراكٌ داخليٌّ في التطبيق** | `bus.subscribe` مسجَّلٌ في مسارِ تطبيقِ Core (ليسَ اختباراً) | **7** اشتراكاتٍ فعّالةٍ في `src/app.ts` | `grep -rn "bus.subscribe" src` = 7، وكلُّها في `src/app.ts` |
+| 3. **مستهلكٌ خارجيٌّ في الكود** | نظامٌ آخرُ يقرأُ العقودَ ويُطابِقُها في شيفرتِه | **موجودٌ لـCore، وغيرُ مُشغَّل**: Market `packages/core-client` (يبني ويُصدِّق على مخططاتِ Core) و`services/delivery/src/core-bridge/handlers.ts` (يستقبلُ `core.fulfillment.*`) | `market/packages/core-client/src/envelopes.ts`، `market/services/delivery/src/core-bridge/*` (ADR-077 · CLM-0704) · `MEDIUM` |
+| 4. **استخدامٌ فعليٌّ في بيئةٍ منشورة** | أحداثٌ جرت بينَ نظامَين في بيئةٍ منشورة | **صفرُ دليل** | جسرُ Market غيرُ مُدرَجٍ في نشرِه (`core-bridge` عمليّةٌ منفصلة)، وCore غيرُ منشور |
+
+**الصياغةُ الدقيقة:** «لا يوجدُ دليلٌ متاحٌ على اعتمادِ مستهلكٍ خارجيٍّ مستقلٍّ **مُشغَّلٍ** على هذه
+العقود. الاشتراكاتُ السبعةُ المسجَّلةُ حاليّاً هيَ مستهلكونَ داخليّونَ في تطبيقِ Core عبرَ الحافلةِ
+المحلّيّة.» والاشتراكُ الداخليُّ **ليسَ اختباراً داخليّاً**: هوَ تسجيلٌ في مسارِ التطبيقِ
+(`createCoreApp`) يُنفَّذُ عندَ وصولِ الحدث. لكنّه لا يُثبتُ — وحدَه — وجودَ طرفٍ ثالثٍ يعتمدُ على
+العقد؛ والدليلُ على طرفٍ ثالثٍ يجبُ أن يأتيَ من ذلك الطرفِ نفسِه: مستهلكُ Market موجودٌ في الكودِ
+(`core-client` + `core-bridge`) لكنّه **غيرُ مُثبَتِ التشغيل**.
+
+**ما هوَ ليسَ عقداً مستهلَكاً بهذا المعنى:** عقودُ `core.*` التي تُستهلكُ داخلَ Core نفسِه ليستَ
 عقوداً مُتبادَلةً مع نظامٍ آخر؛ و`envelope.schema.json` ليسَ حدثاً؛ و`contracts/openapi/core-v1.yaml`
 عقدُ HTTP لا حدث.
 
@@ -48,7 +64,7 @@
 | `core.identity.verified.v1` | Core | `identity-access` | — | v1 | مبنيّ، بلا مستهلك |
 | `core.money.credited.v1` | Core | `money` | — | v1 | مبنيّ |
 | `core.payment.{authorized,captured,refunded,voided}.v1` | Core | `money` | — | v1 | مبنيّ |
-| `core.fulfillment.{created,dispatched,completed,cancelled,executed_after_cancellation}.v1` | Core | `fulfillment` | Move؟ (لا مستهلكَ مُسجَّل) | v1 | **مبنيّ، لا مُنتِجَ حقيقيّ** (المُنتِجُ يحتاجُ Market) |
+| `core.fulfillment.{created,dispatched,completed,cancelled,executed_after_cancellation}.v1` | Core | `fulfillment` | Market (`delivery/core-bridge` — غيرُ مُشغَّل)؛ Move: لا مستهلكَ | v1 | **مبنيّ، لا مُنتِجَ حقيقيّ** (المُنتِجُ يحتاجُ Market) |
 | `core.subscription.{created,renewed,expired,cancelled,past_due,period_settled}.v1` | Core | `subscription` | — | v1 | مبنيّ |
 | `core.reputation.{signal_recorded,signal_retracted}.v1` | Core | `reputation` | — | v1 | مبنيّ |
 | `market.order.created.v1` | **Market** | `delivery`/`orders` | Core (`fulfillment`) | v1 | **مُنتِجٌ مبنيٌّ، جسرٌ غيرُ منشور** |
@@ -99,7 +115,9 @@ Stage 0 **لا يُنشئُ ولا يُعدِّلُ عقداً**. كلُّ ما 
 
 ## ٧. ما لا تُثبِتُه هذه الوثيقة
 
-- لا تُثبِتُ أنّ أيَّ مستهلكٍ خارجيٍّ يعتمدُ على أيِّ عقد: كلُّ المستهلكينَ اختباراتٌ داخلية.
+- لا تُثبِتُ أنّ أيَّ مستهلكٍ خارجيٍّ **مُشغَّل** يعتمدُ على أيِّ عقد: الاشتراكاتُ السبعةُ مستهلكونَ
+  داخليّونَ في تطبيقِ Core عبرَ الحافلةِ المحلّيّة؛ ومستهلكُ Market موجودٌ في الكودِ (`core-client`
+  و`core-bridge`) لكنّه غيرُ مُدرَجٍ في نشرِه؛ ولا دليلَ على استخدامٍ فعليٍّ في بيئةٍ منشورة.
 - لا تُثبِتُ أنّ الـ27 schema صحيحةُ الدلالة: التحقّقُ الشكليُّ (`Contract validation` في CI) يفحصُ
   JSON Schema، لا المعنى.
 - لا تُثبِتُ أنّ `docs/event-catalog.md` مُحدَّث: هوَ مُتَّسِقٌ مع الملفاتِ آليّاً، لكن قد يوصفُ
@@ -110,7 +128,8 @@ Stage 0 **لا يُنشئُ ولا يُعدِّلُ عقداً**. كلُّ ما 
 | # | الادّعاء | الدليل | SHA | الثقة |
 | --- | --- | --- | --- | --- |
 | K-1 | 27 ملفَّ schema | `ls contracts/events` (26 + envelope) | `73f1467` | HIGH |
-| K-2 | 7 عقودٍ مستهلَكة (لا 9) | `grep -rn "bus.subscribe" src \| wc -l` = 7 + جدولُ «Consumed by CORE» في `docs/event-catalog.md` (7 صفوف) | `73f1467` | HIGH |
+| K-2 | 7 اشتراكاتٍ داخليّةٍ (لا 9) | `grep -rn "bus.subscribe" src \| wc -l` = 7، كلُّها في `src/app.ts` + جدولُ «Consumed by CORE» في `docs/event-catalog.md` (7 صفوف) | `73f1467` | HIGH |
+| K-2أ | مستهلكٌ خارجيٌّ موجودٌ في الكودِ وغيرُ مُشغَّل | `market/packages/core-client/src/envelopes.ts:1-8` (يُصدِّق على مخططاتِ Core) + `market/services/delivery/src/core-bridge/handlers.ts:67-71` | `80bb3ba` | MEDIUM |
 | K-3 | `core.fulfillment.failed` غيرُ موجود | `ls contracts/events` + `grep -r "fulfillment.failed"` → ذكرٌ واحدٌ في `tests/http-selection-parity.test.ts` كسلسلةٍ فقط | `73f1467` | HIGH |
 | K-4 | لا `operationId` | `grep -c operationId contracts/openapi/core-v1.yaml` = 0 | `73f1467` | HIGH |
 | K-5 | لا تأكيدَ تطبيقٍ من المستهلك | `delivery.ts` — لا حقلَ `applied` | `73f1467` | HIGH |
