@@ -47,6 +47,7 @@ Stage 0 تُنتِجُ **مرجعاً واحداً** يُقرأُ منفرداً
 | `LOW` | إشارةٌ غيرُ مباشرة (اسمُ جدولٍ في سياسةِ استبقاء، تعليقٌ قديم) |
 | `UNKNOWN` | لا دليل؛ أو لا وصلَ موثّقاً إلى البيئةِ التي تحسمُه |
 | `NOT VERIFIED` | وردَ في تقريرٍ سابقٍ أو توجيهٍ ولم أُعِدْ فحصَه على SHA |
+| `UNVERIFIED` | ادّعاءٌ **لا يمكنُ التحقّقُ منه من خارجِ جهةٍ تملكُ الوصول** (مستودعٌ خاصّ، أو قاعدةٌ حيّةٌ لم تُفتَح) — يُبقى موسوماً ولا يُرفَعُ بالتكرار |
 
 **ثلاثُ حالاتٍ لا تُخلَطُ أبداً:** «موجودٌ في الكود» ≠ «موصولٌ بمسارِ التطبيق» ≠
 «مُثبَتٌ في الإنتاج». كلُّ جدولٍ في هذه الوثائق يفصلُ بينها بأعمدةٍ مستقلّة.
@@ -59,7 +60,7 @@ Stage 0 تُنتِجُ **مرجعاً واحداً** يُقرأُ منفرداً
 | `uxxxug/wasla-market` | `80bb3ba3` (2026-12-04) | `packages/core-client` · `services/delivery/src/core-bridge/*` · `services/delivery/drizzle/0007_core_fulfillment_bridge.sql` · `services/delivery/src/infrastructure/store-order-store.ts` · `docs/02-architecture/CORE_INTEGRATION.md` · `docs/12-testing/*` · `docs/16-progress/*` · `docs/15-decisions/ADR-076/077` · قائمةُ `services/` و`packages/` · سيرُ عملِ CI ونتائجُه |
 | `uxxxug/wasla-move-pro` | `df30358` (2026-12-05) | `deferred/core-integration/` (٧ هجرات) · `packages/domain/identity/core-link.ts` · `packages/domain/wasla/event-envelope.ts` · `packages/infrastructure/wasla/core-event-shipper.ts` · `apps/workers/src/container.ts` · `docs/wasla-pro/*` (منها `11-adr.md` ADR-W09، `13-roadmap.md`، `19-identity-link.md`) · تشغيلُ `bun test` كاملاً |
 | `uxxxug/waslah-move` | `0b0bc807` (2026-12-04) | **قراءةٌ فقط**: `docs/adr/0339` · `docs/wasla/integration/source-of-truth-map.md` · هجراتُ الدفع والاشتراك · هجراتُ `deferred/core-integration/` · عمودُ `core_identity_id` · محادثةُ الطلب والمحادثةُ المباشرة |
-| `uxxxug/wasla-trust` | `9b9083e` (2026-12-04) | الشجرةُ كاملةً: 11 ملفَّ TypeScript، هجرةٌ واحدة، `docs/PROVENANCE.md`، `package.json`، غيابُ CI |
+| `uxxxug/wasla-trust` | `9b9083e` (2026-12-04) | **مستودعٌ خاصّ**: 11 ملفَّ TypeScript، هجرةٌ واحدة، `docs/PROVENANCE.md`، `package.json`، غيابُ CI — **وكلُّ ما فيه موسومٌ `UNVERIFIED` للمراجعِ الخارجيّ** لأنّه لا يملكُ وصولاً؛ والمقيسُ المتاحُ لمالكِ المستودعِ وحدَه (مرجعٌ: الالتزامُ `9b9083e`) |
 | `uxxxug/wasla-copy` | `406de5f` (2026-11-28) | `README.md` · `docs/12-testing/BASELINE.json` · الفروعُ والالتزاماتُ (اثنان بلا فروعٍ أخرى) |
 
 ## ٥. ما لم تفعلْه هذه المرحلة — صريحاً

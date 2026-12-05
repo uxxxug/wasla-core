@@ -21,7 +21,7 @@
 | 0002 | حدُّ ملكيّةِ Core | enforced | `check-governance.mjs`, `governance.test.ts` | `DATA_OWNERSHIP_MAP` |
 | 0003 | Core مصدرُ حقيقةِ الهويّة | implemented | `identity-access`, هجرة `0001` | `DATA_OWNERSHIP_MAP §3` (الواقعُ يخالفه) |
 | 0004 | التنظيمُ = مستأجرٌ مسطَّح | implemented | لا عمودَ هرميّة | — |
-| 0005 | المالُ كلُّه في Core | implemented | `money`, هجرة `0002` | `DATA_OWNERSHIP_MAP §3-أ` (Move يخالفه) |
+| 0005 | المالُ كلُّه في Core | implemented | `money`, هجرة `0002` | `DATA_OWNERSHIP_MAP §3-أ` (سجلاتُ Move انتقاليّةٌ تحتاجُ تسوية — الملكيّةُ لا تُعادُ فتحاً) |
 | 0006 | فصلُ الطلبِ/التنفيذ/المهمّة | implemented on local bus | `fulfillment` | `INTEGRATION_CONTEXT` |
 | 0007 | لا تواصلَ مباشرَ Move ↔ Market | enforced (بشريّاً) | لا عميلَ في Core | `SERVICE_BOUNDARIES §5` (G-12) |
 | 0008 | قائمةٌ مُغلَقةٌ للمساراتِ المتزامنةِ بينَ الأنظمة | enforced | لا مسارَ عابرٌ غيرُ المذكور | `CONTRACT_OWNERSHIP §5` |
@@ -38,7 +38,7 @@
 | 0019 | استقلالُ النشر | implemented | CI ومخطّطاتٌ خاصّة | `IMPLEMENTATION_STATUS §6` |
 | 0020 | بوّابةُ ما قبلَ التنفيذ | partial | — | — |
 | 0021 | المعرّفُ العامُّ (Wasla ID) | schema/domain only | هجرة `0022`, `public-handle.ts` | `PRODUCT_CAPABILITY_MAP §1-ب` |
-| 0022 | التكاملُ عبرَ Core؛ الشبكةُ ملكُ Core ووصايةُ Move | accepted, documentation only | `docs/data-ownership.md` | `SYSTEM_CONTEXT §5`، `DATA_OWNERSHIP_MAP` |
+| 0022 | التكاملُ عبرَ Core؛ الشبكةُ ملكُ Core ووصايةُ Move | accepted, documentation only | `docs/data-ownership.md` | `SYSTEM_CONTEXT §5`، `DATA_OWNERSHIP_MAP`؛ واستقلالُ Trust كمنتجٍ حكمٌ منفصلٌ (`PRODUCT_CAPABILITY_MAP §1-ب`) |
 
 **النصوصُ المتاحةُ للقراءةِ:** `0021` و`0022` فقط. العشرونَ الأخرى مُلخَّصةٌ في `docs/adr/README.md`
 بلا نصٍّ في المستودع — الفجوةُ G-14.
@@ -48,7 +48,7 @@
 | # | العنوانُ المقترَح | الشرطُ الذي يجعلهُ ADRاً | ما يمنعُ كتابتَه اليوم |
 | --- | --- | --- | --- |
 | A-01 | عقدُ عودةِ الهويّةِ وملكيّةُ `WSL-` | قرارٌ على D-2 | لا شكلَ مُعتمَد؛ كتابتُه الآنَ تُكرِّسُ اختياراً لم يُتَّخَذ |
-| A-02 | مالكُ المالِ التشغيليِّ مقابل دفترِ Core | قرارٌ على D-1 | يمسُّ بياناتٍ حيّة |
+| A-02 | تسويةُ السجلاتِ الماليّةِ الانتقاليّةِ في Move (مطابقةٌ وخطّةُ انتقال) | قرارٌ على D-1 — **الملكيّةُ محسومةٌ لـCore (0005)** فالبندُ إجرائيّ | يمسُّ بياناتٍ حيّة |
 | A-03 | مالكُ المحادثة | قرارٌ على D-4 | ثلاثةُ أنظمةٍ حيّة |
 | A-04 | مصيرُ حزمةِ لوجستيّاتِ Market | قرارٌ على D-3 | قد تحملُ بيانات |
 | A-05 | إغلاقُ تعدُّدِ نسخِ الثقة | قرارٌ على D-5 | يمسُّ ثلاثةَ أماكن |

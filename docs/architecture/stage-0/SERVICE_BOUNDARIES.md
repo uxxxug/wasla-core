@@ -40,14 +40,18 @@
 | --- | --- | --- |
 | تجارة | `marketplace`, `orders`, `search`, `negotiations`, `delivery` | تملكُ الكتالوجَ والطلبَ التجاريَّ والحجز |
 | هويّةٌ ووصول | `auth`, `identity`, `customers` | **تتقاطعُ مع `identity-access` في Core** — تقاطعٌ مفتوحٌ (G-06) |
-| لوجستيّات | `drivers`, `dispatch`, `matching`, `rides` | **تتقاطعُ كليّاً مع Move** — أخطرُ تقاطعٍ في المنظومة (G-01) |
+| لوجستيّات | `drivers`, `dispatch`, `matching`, `rides` | **تقاطُعٌ كياناً بكيانٍ مع Move** يحتاجُ مطابقةً قبلَ أيِّ حكم (G-01، §٢-أ في سجلِّ الفجوات) |
 | مالٌ وسمعة | `billing`, `subscriptions`, `reputation`, `referrals` | تتقاطعُ مع `money`/`subscription`/`reputation` في Core |
 | تشغيلٌ ودعم | `analytics`, `audit`, `compliance`, `fraud`, `observability`, `support`, `notifications`, `chat`, `translation`, `partners`, `geography` | `chat` و`notifications` تتقاطعان مع ملكيّةٍ مُدَّعاةٍ في Core |
 
-**الحكمُ الصريح:** وجودُ حزمةِ لوجستيّاتٍ كاملةٍ داخلَ Market يعني أنّ **الحدَّ بينَ Market
-وMove لم يُنفَّذْ فعلاً**، بل نُفِّذَ فقط بينَهما وبينَ Core. هذا ليسَ رأياً: الخدماتُ منشورةٌ
-وتُجيبُ `/health` (دليلٌ `render-singapore.targets`)، فالازدواجُ قائمٌ في الكودِ والنشرِ لا في
-الوثائق. **ولا يثبتُ فحصُ الصحةِ أنّ فيها بياناتِ مستخدمين.**
+**التوصيفُ الدقيق، بلا زيادة:** مخطّطاتُ Market تُعرِّفُ كياناتٍ لوجستيّةً (49 تعريفاً في ستّةِ
+نطاقاتٍ ذاتِ مخططات: `delivery` 16، `drivers` 9، `negotiations` 8، `matching` 6، `orders` 5، `dispatch` 5؛
+و`rides` بلا تعريفٍ) لها نظائرُ في Move، والخدماتُ المقابلةُ مُنشَرةٌ في بيئةِ اختبارٍ وتُجيبُ `/health`
+(`render-singapore.targets`). **هذا يُثبِتُ تقاطُعاً معمارياً في التعريفِ والنشر، ولا يُثبِتُ
+مصدرَ حقيقةٍ منافساً في الإنتاج، ولا يُثبِتُ أنّ فيها بياناتِ مستخدمين.** ولا يُستدَلُّ على حجمِ
+التقاطُعِ بعددِ مجلّداتِ الخدماتِ ولا بمخطّطاتِ Drizzle: هذانِ مقياسا سطحِ تعريفٍ لا حجمِ معاملات.
+والمطلوبُ مطابقةٌ كياناً بكيانٍ (`EXISTING_ARCHITECTURE_GAPS §٢-أ`)، ثمَّ قرارٌ على نتيجتِها؛ ولا
+إغلاقَ ولا حذفَ قبلَ خطةِ انتقالٍ معتمدة.
 
 ## ٤. Move: تطبيقٌ حيٌّ + حزمٌ داخليّة
 
@@ -76,11 +80,11 @@
 
 | # | التعدّي | الدليل | الخطورة | ما يلزمُ له |
 | --- | --- | --- | --- | --- |
-| G-01 | Market يملكُ حزمةَ لوجستيّاتٍ كاملة | `services/{drivers,dispatch,matching,rides,orders}` — مخططاتُ Drizzle، وبعضُها منشورٌ يستجيبُ لفحصِ الصحة (لا دليلَ بياناتٍ فعليّة) | **حرجة** | قرارُ مالكٍ: إمّا تُغلَقُ أو تُعلَنُ تجربةً مؤرشفة |
+| G-01 | تقاطُعٌ لوجستيٌّ بين مخطّطاتِ Market وMove | `services/{drivers,dispatch,matching,rides,orders}` — مخططاتُ Drizzle، وبعضُها منشورٌ يستجيبُ لفحصِ الصحة (لا دليلَ بياناتٍ فعليّة) | **حرجة** | مطابقةٌ كياناً بكيانٍ ثمَّ قرارُ مالك |
 | G-06 | ثلاثُ هويّات: Core `identity-access`، Market `{auth,identity,customers}`، Move | مساراتُ تسجيلِ دخولٍ في المنتجَين | عالية | مصدرُ حقيقةٍ واحدٌ + ربطٌ معلَن |
 | G-04 | `Message`/chat في ثلاثة أماكن | Core يدّعي ملكيّةَ `Message` بلا جدولٍ ولا مسار؛ Move يملكُ محادثةً حيّة؛ Market لديه `services/chat` | عالية | حسمُ الملكيّةِ في ADR (مقترحٌ في `DECISION_TRACEABILITY`) |
 | G-17 | `notification`: Core يملكُ السجلَّ ولا محوّلَ قناة | `createCoreApp` — كلُّ إشعارٍ ينتهي `channel_adapter_not_configured`؛ ولا منتجَ يقرأُ `/v1/notifications` | متوسّطة | تعريفُ من يُرسِلُ فعلاً |
-| G-05 | `Trust` بثلاثِ نسخ | Core + Move + `wasla-trust` | عالية | T-0 في خريطةِ القدرات |
+| G-05 | `Trust` بثلاثِ نسخ | Core + Move + `wasla-trust` | عالية | رحلةُ Trust الأولى في `PRODUCT_CAPABILITY_MAP` |
 | G-21 | Market `notifications` مقابل Core `notification` | خدمتان بحالتِ إنتاجٍ مختلفة | متوسّطة | حسمُ الملكيّة |
 
 ## ٧. الحدودُ المستهدفة (مقترحٌ للاعتماد)
