@@ -97,6 +97,49 @@ partly applied link that at-least-once delivery would then re-enter.
    Out-of-order safety follows from set-once: no ordering between two answers
    for one `legacy_id` can change the stored value.
 
+## Amendment 1 (2026-12-06) — what a lost race may report
+
+Item 7 above described the retry loop as if a bounded count decided the
+outcome. It does not, and the PostgreSQL suite proved it: three deliveries of
+one new link could each lose a key to one another, retry instantly, collide
+again while the winner was still uncommitted, and on the last attempt the
+service converted the *key it happened to lose* into a semantic refusal —
+`409 wasla_code already belongs to another identity` for a code that belonged to
+the person the same link had just created. Reproduced locally on PostgreSQL 17:
+1 rejection in 12 rounds before the change.
+
+A second, quieter race produced the same false conflict without any unique key.
+The checks read on separate pooled connections: a delivery that saw no channel
+link looked up `wasla_code` on another connection and found it owned by the
+twin's identity. Judged against the stale read that looks like a merge attempt;
+judged against the world it is one link arriving twice.
+
+The rule this ADR now states:
+
+1. **A refusal must be observed, not inferred.** A unique key proves that a row
+   exists, never whose row it is. Exhausting the retries therefore reads the
+   committed channel link and applies the payload over it: an identical link
+   resolves (`identity_created: false`) and answers again; a row that really
+   disagrees still refuses with `409` from the same checks that decide the
+   happy path.
+2. **A conflict seen across two reads is re-read before it is believed.** When a
+   delivery that created the person finds the code owned by another identity, it
+   re-reads its own channel: if that channel now points at the code's owner, the
+   delivery lost a race to its twin and retries instead of refusing.
+3. **Waits are part of the protocol.** Attempts are separated by 2/5/10/20/40 ms
+   so a winner can commit without holding a connection, and the bound rose from
+   3 to 6. Neither weakens the test: nothing is retried that is not a race.
+4. **Exhaustion with nothing committed is reported as it is** — the last database
+   error, not a fabricated `409`. A conflict invented to explain a slow commit is
+   a wrong answer to MOVE, and MOVE would escalate it as an owner case.
+
+Measured after the change: `tests/identity-link-return.test.ts` green 12
+consecutive runs on PostgreSQL 17 (24 cases), including five concurrent
+deliveries carrying five different `event_id`s (one person, one link, one
+handle, five answers, exactly one creation) and a genuine foreign-code conflict
+that still refuses all three concurrent deliveries with `409` and publishes
+nothing.
+
 ## Consequences
 
 - MOVE can fill `core_identity_id`; the identity bridge is closed in both
