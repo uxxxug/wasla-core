@@ -16,9 +16,12 @@ in `docs/event-catalog.md`, and requires a truthful declaration block in the PR 
 `.github/workflows/doc-gate.yml` runs it on `pull_request` with the engine and policy read from the base
 branch, as the required check `doc-gate` (amended the same day: `pull_request_target` is blocked by GitHub
 in public repositories, see ADR 0023 amendment); `doc-gate-selftest` runs its 32 tests and the engine checksum on every PR.
-**Not yet proven:** rulesets requiring `doc-gate` are active on Core and Move Pro (ids 28844743, 28844745),
-but the first enforcing run (wasla-core#64) hit `startup_failure` under `pull_request_target`; the switch to
-`pull_request` must be proven by a rejected probe PR before `DOCUMENTATION_RULE.md §7` records enforcement.
+**Proven (2026-12-06):** rulesets with no bypass actors require `doc-gate` on all three repositories —
+Core 28844743, Move Pro 28844745, Market 28847702. A probe PR on each (wasla-core#64, wasla-move-pro#12,
+wasla-market#7) was rejected twice — code without a declaration block, then a formal-gaming attempt —
+with the engine loaded from the base branch, and stayed `BLOCKED`; all three were closed unmerged.
+Evidence: `docs/governance/DOCUMENTATION_RULE.md §٧`. Handover audit: `docs/governance/HANDOVER_AUDIT-20261206.md`.
+Admin bypass is prevented by configuration (empty bypass list), not by an attempted merge.
 **Verification:** `node --test tools/doc-gate/` → 32 passed, 0 failed.
 
 **Last updated:** 2026-09-13

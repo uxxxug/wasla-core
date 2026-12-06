@@ -77,9 +77,15 @@
 
 | المستودع | Ruleset | الحالات المطلوبة | تاريخ التحقق | الدليل |
 | --- | --- | --- | --- | --- |
-| `wasla-core` | — | — | — | يُملأ في الطلب الذي يفعّل الحماية |
-| `wasla-market` | — | — | — | يُملأ في الطلب الذي يفعّل الحماية |
-| `wasla-move-pro` | — | — | — | يُملأ في الطلب الذي يفعّل الحماية |
+| `wasla-core` | 28844743 «Documentation gate (ADR 0023)»، نشط، `bypass_actors: []`، يشترط PR | `doc-gate`، `doc-gate-selftest`، `Verify without a database`، `Verify against PostgreSQL` | 2026-12-06 | wasla-core#64 أُغلق دون دمج: (1) كود بلا كتلة إعلان → فشل، run 47598473424؛ (2) تحايل شكلي (README تافه + «TODO: document later» + Rationale قصير) → فشل بثلاثة أسباب، run 47598581543؛ الحالة `BLOCKED` |
+| `wasla-move-pro` | 28844745، نشط، `bypass_actors: []`، يشترط PR | `doc-gate`، `doc-gate-selftest`، `verify`، `execution-roadmap` | 2026-12-06 | wasla-move-pro#12 أُغلق دون دمج: (1) run 47599158078 فشل؛ (2) run 47599265116 فشل بثلاثة أسباب؛ `BLOCKED`؛ المحرّك من فرع الأساس (`engine: base (main)`) |
+| `wasla-market` | 28847702، نشط، `bypass_actors: []`، يشترط PR، يمنع الحذف والدفع القسري | `doc-gate`، `doc-gate-selftest`، `roadmap` | 2026-12-06 | wasla-market#7 أُغلق دون دمج: (1) run 47601220402 فشل؛ (2) run 47601281314 فشل بثلاثة أسباب؛ `BLOCKED` |
+
+**حدود ما ثبت:**
+
+- منعُ تجاوز المدير مُثبَت بالإعداد (قائمة التجاوز فارغة)، لا بمحاولة دمجٍ فعليّة.
+- في Market لا تُشترط `governance-guard` و`verify` و`image-supply-chain` لأنها فاشلة على `main` قبل الاستلام (run 47377674877). لو اشتُرطت لما أمكن دمج أيّ طلب، بما فيه إصلاحها. تُضاف إلى الـRuleset في الطلب الذي يُعيدها خضراء على `main`.
+- طلبٌ يعدّل `.github/workflows/doc-gate.yml` نفسه يشغّل نسخته (قيد `pull_request`، انظر تعديل ADR 0023)، لكن المحرّك والسياسة يُقرآن من فرع الأساس، وتعديل الـworkflow يقع في فئة `gates` التي تشترط وثائقها.
 
 لا يُدّعى أن الحماية نافذة قبل أن يُسجَّل هنا دليل التحقق منها (طلب تجريبي رُفض).
 
