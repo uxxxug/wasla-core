@@ -220,3 +220,4 @@ export function isFinanciallyConsistent(fulfillment: Fulfillment): boolean {
  * than anything this module owns — and because two declarations of one contract
  * is one too many.
  */
+// doc-gate negative test: code change with no documentation
