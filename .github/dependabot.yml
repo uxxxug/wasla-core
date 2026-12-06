@@ -1,0 +1,58 @@
+# Dependabot — تحديثات الاعتماديات (سياسة: docs/governance/DEPENDENCY_POLICY.md)
+#
+# * طلبات Dependabot لا تُدمج آلياً أبداً: لا auto-merge ولا `@dependabot merge`. يراجعها إنسان
+#   ويضيف بنفسه كتلة doc-gate وسطراً في docs/governance/DEPENDENCY_LOG.md وسطر ROADMAP.md
+#   (DEPENDENCY_POLICY §٦). لا يوجد استثناء من بوابة التوثيق لتغييرات الاعتماديات.
+# * التجميع: كل الإصدارات الصغرى والترقيعية لكل منظومة في طلب أسبوعي واحد؛ الإصدارات الكبرى
+#   منفردة (لكل منها مراجعة كسر وقرار)؛ تحديثات الأمان في مجموعة منفصلة لا تنتظر الموعد الأسبوعي.
+# * `.github/workflows/doc-gate.yml` و`doc-gate-integrity.yml` مثبّتان ببصمة في
+#   tools/doc-gate/WORKFLOW_PINS.json: طلب Dependabot يمسّهما يفشل `doc-gate-integrity` عمداً،
+#   ويُعالَج بطلبين بشريين (اعتماد البصمة ثم التعديل) — DEPENDENCY_POLICY §٥.
+version: 2
+
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: Asia/Riyadh
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: chore(deps)
+    groups:
+      npm-security:
+        applies-to: security-updates
+        patterns: ["*"]
+      npm-minor-patch:
+        applies-to: version-updates
+        update-types: [minor, patch]
+        patterns: ["*"]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: Asia/Riyadh
+    open-pull-requests-limit: 3
+    commit-message:
+      prefix: chore(ci-deps)
+    groups:
+      actions-minor-patch:
+        applies-to: version-updates
+        update-types: [minor, patch]
+        patterns: ["*"]
+
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: Asia/Riyadh
+    open-pull-requests-limit: 2
+    commit-message:
+      prefix: chore(docker-deps)

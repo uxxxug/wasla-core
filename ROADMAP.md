@@ -45,6 +45,17 @@ outbox append fails, three concurrent deliveries → one person); `event-payload
 and validates the new event. **Not yet proven:** the MOVE consumer and the measured round trip
 MOVE → CORE → MOVE (O-8, tracked in Move Pro) — P-1.7 is not complete.
 
+## 2026-12-06 — Dependency review and merge policy (Dependabot)
+
+**What:** `docs/governance/DEPENDENCY_POLICY.md` (canonical for Core, Move Pro and Market): the owner reviews
+and merges, never auto-merge; severity SLAs (critical 24 h triage / 72 h fix … low 30 d / 90 d); weekly
+grouping of minor+patch per ecosystem, majors alone, security updates in their own group; how a Dependabot PR
+passes `doc-gate` (the reviewer edits the PR body and pushes a real `DEPENDENCY_LOG.md` row — no exemption).
+`tools/doc-gate/policy.json`: the `dependencies` category now requires `docs/governance/DEPENDENCY_LOG.md`
+(it required nothing before, so a lockfile bump passed with only a ROADMAP line); 3 new policy examples.
+New `.github/dependabot.yml` (npm, github-actions, docker) and Dependabot security updates enabled.
+**Verification:** `node --test tools/doc-gate/` → 56 passed, 0 failed.
+
 ## 2026-12-06 — Documentation gate hardening: independent verifier (G-1)
 
 **What:** `.github/workflows/doc-gate-integrity.yml` + `tools/doc-gate/integrity.mjs` — a verifier started by

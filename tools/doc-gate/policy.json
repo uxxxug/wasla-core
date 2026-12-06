@@ -220,7 +220,14 @@
         "gates",
         "ops-deploy"
       ],
-      "requires": []
+      "requires": [
+        {
+          "label": "سجل الاعتماديات (DEPENDENCY_POLICY §٦)",
+          "paths": [
+            "docs/governance/DEPENDENCY_LOG.md"
+          ]
+        }
+      ]
     },
     {
       "id": "gates",
@@ -405,6 +412,66 @@
           "docs/trust-network.md",
           "ROADMAP.md"
         ]
+      }
+    },
+    {
+      "name": "dependency bump (Dependabot-style) with only ROADMAP → fail (no blanket exemption)",
+      "expect": "fail",
+      "match": "سجل الاعتماديات",
+      "change": {
+        "package-lock.json": "{}",
+        "ROADMAP.md": {
+          "append": "- يشرح هذا الإدخال أثر التغيير على سلوك النظام وعقوده وطريقة التحقق منه بالتفصيل."
+        }
+      },
+      "declaration": {
+        "types": [
+          "dependencies"
+        ],
+        "docs": [
+          "ROADMAP.md"
+        ]
+      }
+    },
+    {
+      "name": "dependency bump with a DEPENDENCY_LOG row + ROADMAP → pass",
+      "expect": "pass",
+      "base": {
+        "docs/governance/DEPENDENCY_LOG.md": "# log\n"
+      },
+      "change": {
+        "package-lock.json": "{}",
+        "docs/governance/DEPENDENCY_LOG.md": {
+          "append": "| 2026-12-06 | vitest | 3.2.4 → 3.2.6 | npm · dev | GHSA-xxxx | دمج بعد مراجعة سجل التغييرات وأخضر CI كاملاً |"
+        },
+        "ROADMAP.md": {
+          "append": "- يشرح هذا الإدخال أثر التغيير على سلوك النظام وعقوده وطريقة التحقق منه بالتفصيل."
+        }
+      },
+      "declaration": {
+        "types": [
+          "dependencies"
+        ],
+        "docs": [
+          "docs/governance/DEPENDENCY_LOG.md",
+          "ROADMAP.md"
+        ]
+      }
+    },
+    {
+      "name": "dependency bump declared with Doc-Exempt → fail (dependencies is not exemptable)",
+      "expect": "fail",
+      "change": {
+        "package-lock.json": "{}",
+        "ROADMAP.md": {
+          "append": "- يشرح هذا الإدخال أثر التغيير على سلوك النظام وعقوده وطريقة التحقق منه بالتفصيل."
+        }
+      },
+      "declaration": {
+        "types": [
+          "dependencies"
+        ],
+        "exempt": "Routine Dependabot bump of a development-only tool with no runtime effect at all on users."
       }
     }
   ]
