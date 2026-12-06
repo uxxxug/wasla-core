@@ -13,14 +13,14 @@
 | C-5 | **لا عقدَ بلا كتالوج** | كلُّ ملفِّ schema يجبُ أن يُشارَ إليه في `docs/event-catalog.md` — مفروضٌ بـ`check-governance.mjs` |
 | C-6 | **لا عقدَ بلا مالكٍ مُسمّى** | عقدٌ بلا مالكٍ في هذه الوثيقةِ = فجوةٌ مُسجَّلة، لا ملكيّةٌ ضمنيّة |
 
-## ٢. كتالوجُ العقود: 27 ملفَّ schema و7 عقودٍ مستهلَكة
+## ٢. كتالوجُ العقود: 28 ملفَّ schema و7 عقودٍ مستهلَكة
 
 **ثلاثُ فئاتٍ لا تُخلَط، ولكلٍّ عددُها وطريقةُ عدِّها:**
 
 | الفئة | العدد | ما تعنيه بالضبط | كيفَ عُدَّت |
 | --- | --- | --- | --- |
-| ملفّاتُ schema في `contracts/events` | **27** | 26 عقدَ حدثٍ + `envelope.schema.json` (مغلَّفٌ لا حدث) | `ls contracts/events \| wc -l` = 27 |
-| عقودٌ يُصدِرُها Core | **19** | أنواعُ أحداثٍ لها مُنتِجٌ في `src/modules/*` | جدولُ `docs/event-catalog.md` (19 صفّاً مصدَّراً) |
+| ملفّاتُ schema في `contracts/events` | **28** | 27 عقدَ حدثٍ + `envelope.schema.json` (مغلَّفٌ لا حدث) | `ls contracts/events \| wc -l` = 28 |
+| عقودٌ يُصدِرُها Core | **20** | أنواعُ أحداثٍ لها مُنتِجٌ في `src/modules/*` | جدولُ `docs/event-catalog.md` (20 صفّاً مصدَّراً) |
 | عقودٌ يستهلكُها Core | **7** | أنواعُ أحداثٍ يُشترِكُ فيها Core عبرَ `bus.subscribe` — أي حدثٌ له مستهلكٌ مُسجَّلٌ في الكود | `grep -rn "bus.subscribe" src \| wc -l` = 7، ومطابقتُه بجدولِ «Consumed by CORE» (7 صفوف) |
 
 **السبعةُ المستهلَكة، عنصراً عنصراً:**
@@ -45,8 +45,8 @@
 
 | الحالة | المعنى | أمثلةٌ هنا |
 | --- | --- | --- |
-| **قائمٌ في الكتالوج** | ملفُّ schema موجودٌ في `contracts/events/` ويُعدُّه `check:contracts` | `move.identity.linked.v1` (موسومٌ «no producer yet»)، `market.order.created.v1`، `move.job.*.v1` |
-| **مقترح** | اسمٌ لم يُكتَبْ عقدُه بعد، ويُذكَرُ كخيارٍ للقرار | `core.identity.linked` — **مقترحٌ**، لا وجودَ له في أيِّ مستودع |
+| **قائمٌ في الكتالوج** | ملفُّ schema موجودٌ في `contracts/events/` ويُعدُّه `check:contracts` | `core.identity.linked.v1` (ADR 0024)، `move.identity.linked.v1`، `market.order.created.v1`، `move.job.*.v1` |
+| **مقترح** | اسمٌ لم يُكتَبْ عقدُه بعد، ويُذكَرُ كخيارٍ للقرار | — (كانَ `core.identity.linked` هنا حتّى 2026-12-06؛ صارَ **قائماً** بـADR 0024 بعدَ قرارِ D-2 = أ) |
 | **غيرُ متحقَّق** | اسمٌ يُتناقَلُ في وثيقةٍ ولا أصلَ له في الكتالوج | `core.fulfillment.failed` (X-2) |
 
 **فلا يُكتَبُ اسمٌ كأنّه موجود.** و«مستهلكٌ بلا مُنتِج» حالةٌ مشروعةٌ مُعلَنة، لا عقدٌ ناقصٌ يُخفى.
@@ -63,9 +63,11 @@
 4. **ولا ينشأُ ربطٌ لمجرّدِ إصدارِ رمزٍ أو فتحِ جلسةِ دخول.**
 5. ويُضمَنُ `idempotency` ومعالجةُ التكرارِ والتزامنِ وإعادةِ المحاولة.
 
-المتبقّي **عملٌ مفتوحٌ واحد**: عقدُ العودةِ من Core إلى Move (`core.identity.linked` — اسمٌ
-**مقترح**، وتحديثُ `core_identity_id` بعدَ تحقّقِ Move). ويُكتَبُ في ADRٍ مستقلٍّ (O-8) لا في
-هذه الوثيقة.
+عقدُ العودةِ من Core إلى Move **كُتِب** (2026-12-06): قرارُ المالكِ D-2 = أ (حدثٌ غيرُ متزامن)،
+والعقدُ `core.identity.linked.v1` في `contracts/events/core.identity.linked.v1.schema.json` وADR 0024.
+يُصدِرُه Core عبرَ Outbox **في المعاملةِ نفسِها** التي يُثبِّتُ فيها الربطَ داخلَ
+`consumeIdentityLinked`، ولا يُصدِرُه أبداً لرفضٍ (409/400). المتبقّي في O-8: مستهلكُ Move الذي
+يملأُ `core_identity_id`، وموضعُ النداءِ في Move Pro، وإثباتُ الرحلةِ الكاملةِ قياساً.
 
 **وحدُّ العقد:** العقدُ يُحدِّدُ **آليةَ إيصالِ معرّفِ Core وإثباتَ نجاحِ الربطِ وتوقيتَ تحديثِ
 `core_identity_id`** — ولا يُحدِّدُ **ملكيّةَ الهويّة**، فهيَ محسومةٌ لـCore (ADR 0003)؛ ولا يُثبِتُ
@@ -75,7 +77,7 @@
 
 | المستوى | معناه | الحالةُ اليوم | الدليل |
 | --- | --- | --- | --- |
-| 1. **تعريفُ العقد** | ملفُّ JSON Schema في `contracts/events` | 27 ملفّاً (26 حدثاً + مغلَّف) | `ls contracts/events \| wc -l`، و`check:contracts` |
+| 1. **تعريفُ العقد** | ملفُّ JSON Schema في `contracts/events` | 28 ملفّاً (27 حدثاً + مغلَّف) | `ls contracts/events \| wc -l`، و`check:contracts` |
 | 2. **اشتراكٌ داخليٌّ في التطبيق** | `bus.subscribe` مسجَّلٌ في مسارِ تطبيقِ Core (ليسَ اختباراً) | **7** اشتراكاتٍ فعّالةٍ في `src/app.ts` | `grep -rn "bus.subscribe" src` = 7، وكلُّها في `src/app.ts` |
 | 3. **مستهلكٌ خارجيٌّ في الكود** | نظامٌ آخرُ يقرأُ العقودَ ويُطابِقُها في شيفرتِه | **موجودٌ لـCore، وغيرُ مُشغَّل**: Market `packages/core-client` (يبني ويُصدِّق على مخططاتِ Core) و`services/delivery/src/core-bridge/handlers.ts` (يستقبلُ `core.fulfillment.*`) | `market/packages/core-client/src/envelopes.ts`، `market/services/delivery/src/core-bridge/*` (ADR-077 · CLM-0704) · `MEDIUM` |
 | 4. **استخدامٌ فعليٌّ في بيئةٍ منشورة** | أحداثٌ جرت بينَ نظامَين في بيئةٍ منشورة | **صفرُ دليل** | جسرُ Market غيرُ مُدرَجٍ في نشرِه (`core-bridge` عمليّةٌ منفصلة)، وCore غيرُ منشور |
@@ -94,6 +96,7 @@
 | العقد | المُصدِرُ المالك | المُنتِجُ في الكود | المستهلكون | النسخة | الحالة |
 | --- | --- | --- | --- | --- | --- |
 | `core.identity.verified.v1` | Core | `identity-access` | — | v1 | مبنيّ، بلا مستهلك |
+| `core.identity.linked.v1` | Core | `identity-access` (`consumeIdentityLinked`، معاملةٌ واحدة) | Move (`wasla_identities.core_identity_id`) | v1 | **مبنيٌّ في Core** (ADR 0024)؛ المستهلكُ في Move ضمنَ O-8 |
 | `core.money.credited.v1` | Core | `money` | — | v1 | مبنيّ |
 | `core.payment.{authorized,captured,refunded,voided}.v1` | Core | `money` | — | v1 | مبنيّ |
 | `core.fulfillment.{created,dispatched,completed,cancelled,executed_after_cancellation}.v1` | Core | `fulfillment` | Market (`delivery/core-bridge` — غيرُ مُشغَّل)؛ Move: لا مستهلكَ | v1 | **مبنيّ، لا مُنتِجَ حقيقيّ** (المُنتِجُ يحتاجُ Market) |
@@ -106,15 +109,15 @@
 | `envelope.schema.json` | Core | — | الجميع | — | مغلَّفٌ مشترك |
 | `notifications/notification-message.v1` | Core | `notification` | — | v1 | مبنيّ |
 
-**العددُ الدقيق:** 26 عقدَ حدثٍ + مغلَّف = 27 ملفّاً في `contracts/events` (وفحصُ `check:contracts` يطبعُ «27 event schemas» لأنّه يعدُّ المغلَّفَ معها)، منها 3 لـMarket و4 لـMove
-و19 لـCore. المستهلَكُ في Core: **7** (السطرُ في `docs/event-catalog.md` يذكرُ `move.identity.linked`
-بحالة «no producer yet»).
+**العددُ الدقيق:** 27 عقدَ حدثٍ + مغلَّف = 28 ملفّاً في `contracts/events` (وفحصُ `check:contracts` يطبعُ «28 event schemas» لأنّه يعدُّ المغلَّفَ معها)، منها 3 لـMarket و4 لـMove
+و20 لـCore (أُضيفَ `core.identity.linked.v1` في 2026-12-06). المستهلَكُ في Core: **7** (السطرُ في `docs/event-catalog.md` يذكرُ `move.identity.linked`
+بمُنتِجٍ مكتوبٍ في Move، وموضعُ ندائِه يُوصَلُ ضمنَ P-1.7).
 
 ## ٣. العقودُ الغائبةُ والمزعومة
 
 | # | الحالة | التفصيل | ما يلزمُ |
 | --- | --- | --- | --- |
-| X-1 | **`core.identity.linked` غيرُ موجود** (اسمٌ **مقترح**، لا قائم) | لا ملفَّ schema ولا إشارةً في أيِّ مستودع. نتيجة: `core_identity_id` لا يُملأُ أبداً، والهويّةُ الموحَّدةُ اتجاهٌ واحدٌ فقط | عقدُ العودةِ في ADR (O-8) — **وموضعُ النداءِ محسومٌ سلفاً** (§٢-ب) فلا يُعادُ سؤالُه |
+| X-1 | ~~**`core.identity.linked` غيرُ موجود**~~ — **أُغلِقَ في Core 2026-12-06** | العقدُ قائمٌ (ADR 0024، D-2 = أ) ويُصدِرُه Core ذرّياً مع الربط. ما بقيَ: مستهلكُ Move وإثباتُ الرحلةِ الكاملة — `core_identity_id` لا يُعَدُّ مملوءاً قبلَ القياس | O-8 في Move Pro — **وموضعُ النداءِ محسومٌ سلفاً** (§٢-ب) |
 | X-2 | **`core.fulfillment.failed` مذكورٌ في `docs/settlement.md` ولا وجودَ له** | الجدولُ عندَ السطرِ ~391 يُدرِجُه لحالةِ (completed(failed)) ولرفض Move؛ البحثُ في `contracts/` و`docs/event-catalog.md` لا يجده. العقدُ الحقيقيُّ `core.fulfillment.completed` مع `outcome: failed` | تصحيحُ الوثيقةِ لا إنشاءُ عقد |
 | X-3 | **`shared mutable table`** | لا يوجدُ اليوم — وهذا إنجازٌ يجبُ الحفاظُ عليه | فحصٌ آليٌّ يمنعُ ظهورَه |
 | X-4 | عقدُ HTTP بينَ المنتجاتِ وCore غيرُ مُصدَّرٍ كـOpenAPI مُقسَّمٍ بحسبِ المستهلك | `contracts/openapi/core-v1.yaml` واحدٌ لكلِّ المستهلكين، `version: 1.0.0`، بلا `operationId` | التقسيمُ المنطقيُّ غيرُ مطلوبٍ الآن؛ لكن غيابَ `operationId` يُصعِّبُ توليدَ عملاء |
@@ -150,7 +153,7 @@ Stage 0 **لا يُنشئُ ولا يُعدِّلُ عقداً**. كلُّ ما 
 - لا تُثبِتُ أنّ أيَّ مستهلكٍ خارجيٍّ **مُشغَّل** يعتمدُ على أيِّ عقد: الاشتراكاتُ السبعةُ مستهلكونَ
   داخليّونَ في تطبيقِ Core عبرَ الحافلةِ المحلّيّة؛ ومستهلكُ Market موجودٌ في الكودِ (`core-client`
   و`core-bridge`) لكنّه غيرُ مُدرَجٍ في نشرِه؛ ولا دليلَ على استخدامٍ فعليٍّ في بيئةٍ منشورة.
-- لا تُثبِتُ أنّ الـ27 schema صحيحةُ الدلالة: التحقّقُ الشكليُّ (`Contract validation` في CI) يفحصُ
+- لا تُثبِتُ أنّ الـ28 schema صحيحةُ الدلالة: التحقّقُ الشكليُّ (`Contract validation` في CI) يفحصُ
   JSON Schema، لا المعنى.
 - لا تُثبِتُ أنّ `docs/event-catalog.md` مُحدَّث: هوَ مُتَّسِقٌ مع الملفاتِ آليّاً، لكن قد يوصفُ
   عقدٌ بأنّه «no producer» بعدَ أن يصيرَ له مُنتِج.

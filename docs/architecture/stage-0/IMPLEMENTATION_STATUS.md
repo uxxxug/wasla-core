@@ -110,13 +110,14 @@
 
 | الحالة | العدد | التفصيل |
 | --- | --- | --- |
-| عقودٌ مُصدَّرةٌ في المستودع | 26 + مغلَّف | 19 Core، 3 Market، 4 Move |
+| عقودٌ مُصدَّرةٌ في المستودع | 27 + مغلَّف | 20 Core (أُضيفَ `core.identity.linked` 2026-12-06)، 3 Market، 4 Move |
 | عقودٌ لها **مستهلكٌ** في الكود (اشتراكُ `bus.subscribe`) | **7** | `market.order.created`، `move.job.{accepted,rejected,completed}`، `market.review.{rated,retracted}`، `move.identity.linked` — كلُّها عبرَ حافلةٍ محلّيةٍ في Core |
 | منها لها **مُنتِجٌ** في الكودِ أيضاً | 4 | `market.order.created` (جسرُ التسليم) + `move.job.*` (شاحنُ Move) — وكلاهما مشروطٌ بالنشر |
 | منها **بلا مُنتِج** | 3 | `market.review.rated`، `market.review.retracted`، `move.identity.linked` |
 | عقودٌ عبرت حدَّ نظامَين حقيقةً | **0** | لا رابطَ حيّاً بينَ أيِّ نظامَين |
 | عقودٌ مُستهلَكةٌ بلا مُنتِجٍ في مسارِ التطبيق | 1 | `move.identity.linked` |
 | عقودٌ مذكورةٌ في وثيقةٍ ولا وجودَ لها | 1 | `core.fulfillment.failed` (في `docs/settlement.md`) |
+| حدثُ عودةِ الهويّة `core.identity.linked` v1 (ADR 0024، D-2 = أ) | 1 | **مبنيٌّ ومُختبَرٌ في Core** (2026-12-06): يُصدَرُ عبرَ Outbox في معاملةِ الربطِ نفسِها؛ الرفضُ (409/400) لا يُصدِرُ شيئاً؛ التكرارُ بنفسِ `event_id` لا يُعيدُه، و`event_id` جديدٌ يُعيدُه بنفسِ `identity_id`؛ ثلاثةُ تسليماتٍ متزامنةٍ ← هويّةٌ واحدة (`tests/identity-link-return.test.ts`، ذاكرةٌ وPostgreSQL). **غيرُ مُثبَتٍ بعدُ:** استهلاكُه في Move وملءُ `core_identity_id` (O-8) |
 
 ## ٥. انحرافُ التوثيقِ عن الواقع (مُقاسٌ بالتاريخ)
 
