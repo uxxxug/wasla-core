@@ -45,6 +45,21 @@ outbox append fails, three concurrent deliveries → one person); `event-payload
 and validates the new event. **Not yet proven:** the MOVE consumer and the measured round trip
 MOVE → CORE → MOVE (O-8, tracked in Move Pro) — P-1.7 is not complete.
 
+## 2026-12-06 — Dev-dependency tree bumped to patched versions (16 alerts closed)
+
+**What:** `vitest` `2.1.8 → 4.1.12`, which also moves `vite` to `8.4.1`, `@vitest/mocker` to `4.1.12`, and
+pulls `tinypool`/`esbuild` past their advisories. This closes **all 16 open Dependabot alerts** on the default
+branch (3 critical, 2 high, 10 medium, 1 low) instead of waiting for one security PR per alert; they all sat in
+the single vitest tree, all in `development` scope (no shipped code, no `Dockerfile` change).
+`npm audit` after the bump: **0 vulnerabilities**. No file in `src/` and no test file changed — the major jump
+needed no migration.
+**Verification:** `npm run typecheck` clean; `npm test` exit 0 — suite pass 971 passed / 179 skipped, cluster pass
+1 file skipped; the skips are the intentional `WASLA_TEST_PASS` split (each file runs in one pass, is skipped in
+the other), not silent failures; `npm ls vitest vite tinypool esbuild source-map-js` shows one deduped `vite@8.4.1`.
+**Also recorded:** `DEPENDENCY_POLICY.md §١` claimed security updates were enabled on all repos; the measured
+state was `enabled: false` on all four. Fixed by `PUT` and verified by read-back `enabled: true`
+(`DEPENDENCY_LOG.md` § Measurements).
+
 ## 2026-12-06 — Dependency review and merge policy (Dependabot)
 
 **What:** `docs/governance/DEPENDENCY_POLICY.md` (canonical for Core, Move Pro and Market): the owner reviews
