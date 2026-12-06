@@ -1,0 +1,411 @@
+{
+  "engineVersion": "1.0.0",
+  "repository": "uxxxug/wasla-core",
+  "documentation": [
+    "**/*.md"
+  ],
+  "notDocumentation": [],
+  "ignore": [],
+  "minimumWords": 8,
+  "rationaleMinimumWords": 6,
+  "defaultCategory": "code",
+  "ledger": {
+    "label": "سجل التنفيذ (قاعدة ROADMAP في Core)",
+    "paths": [
+      "ROADMAP.md",
+      "docs/architecture/stage-0/OPEN_WORK_REGISTER.md",
+      "docs/architecture/stage-0/IMPLEMENTATION_STATUS.md"
+    ],
+    "skipWhenExempt": false
+  },
+  "exemption": {
+    "minimumWords": 12,
+    "maxFiles": 10,
+    "maxLines": 300
+  },
+  "override": {
+    "label": "doc-gate-override",
+    "approvers": [
+      "uxxxug"
+    ],
+    "ledger": "docs/governance/DOC_GATE_OVERRIDES.md"
+  },
+  "categories": [
+    {
+      "id": "contract-api",
+      "title": "تغيير واجهة أو عقد HTTP",
+      "paths": [
+        "contracts/openapi/**"
+      ],
+      "requires": [
+        {
+          "label": "وثائق واجهة HTTP أو سجل العقود",
+          "paths": [
+            "docs/http-*.md",
+            "docs/error-vocabulary.md",
+            "docs/identifiers.md",
+            "docs/refusal-retryability.md",
+            "docs/documented-refusals.md",
+            "docs/architecture/stage-0/CONTRACT_OWNERSHIP.md"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "contract-event",
+      "title": "تغيير حدث أو عقد حدث",
+      "paths": [
+        "contracts/events/**",
+        "contracts/notifications/**"
+      ],
+      "requires": [
+        {
+          "label": "كتالوج الأحداث",
+          "paths": [
+            "docs/event-catalog.md",
+            "docs/notifications.md"
+          ]
+        },
+        {
+          "label": "ملكية العقود أو سياق التكامل",
+          "paths": [
+            "docs/architecture/stage-0/CONTRACT_OWNERSHIP.md",
+            "docs/architecture/stage-0/INTEGRATION_CONTEXT.md",
+            "docs/envelope-declaration.md",
+            "docs/event-payload-declaration.md"
+          ]
+        }
+      ],
+      "mentions": [
+        {
+          "when": "^contracts/events/(?<name>[a-z]+\\.[a-z_]+\\.[a-z_]+)\\.v\\d+\\.schema\\.json$",
+          "in": [
+            "docs/event-catalog.md"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "data-migration",
+      "title": "تغيير بيانات أو migrations",
+      "paths": [
+        "db/**",
+        "src/platform/persistence/**",
+        "scripts/db-migrate.mjs",
+        "scripts/check-migrations.mjs"
+      ],
+      "requires": [
+        {
+          "label": "نموذج البيانات وملكيتها",
+          "paths": [
+            "docs/data-ownership.md",
+            "docs/architecture/stage-0/DATA_OWNERSHIP_MAP.md",
+            "docs/*-parity.md",
+            "docs/hosting-readiness.md"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "integration",
+      "title": "تغيير تكامل أو ناقل أحداث",
+      "paths": [
+        "src/platform/eventing/**",
+        "src/platform/replay/**",
+        "src/relay.ts",
+        "src/modules/notification/**"
+      ],
+      "resolvesTo": [
+        "integration",
+        "contract-event",
+        "internal"
+      ],
+      "requires": [
+        {
+          "label": "وثائق التكامل",
+          "paths": [
+            "docs/event-catalog.md",
+            "docs/outbound-delivery.md",
+            "docs/replay.md",
+            "docs/queue-revival.md",
+            "docs/retry-*.md",
+            "docs/notifications.md",
+            "docs/architecture/stage-0/INTEGRATION_CONTEXT.md"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "security",
+      "title": "تغيير أمان أو صلاحيات",
+      "paths": [
+        "src/modules/identity-access/**",
+        "src/platform/http/auth*",
+        "src/platform/audit/**"
+      ],
+      "resolvesTo": [
+        "security",
+        "internal"
+      ],
+      "requires": [
+        {
+          "label": "نموذج الصلاحيات والتهديدات",
+          "paths": [
+            "docs/architecture/stage-0/THREAT_MODEL.md",
+            "docs/session-entitlement.md",
+            "docs/authentication-ordering.md",
+            "docs/anonymous-privilege-escalation.md",
+            "docs/adr/*.md"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "architecture",
+      "title": "تغيير بنية أو ملكية",
+      "paths": [
+        "src/app.ts",
+        "src/server.ts",
+        "src/modules/*/index.ts"
+      ],
+      "resolvesTo": [
+        "architecture",
+        "product-behavior",
+        "internal"
+      ],
+      "requires": [
+        {
+          "label": "حدود الخدمات أو ملكية البيانات أو ADR",
+          "paths": [
+            "docs/architecture/stage-0/SERVICE_BOUNDARIES.md",
+            "docs/architecture/stage-0/DATA_OWNERSHIP_MAP.md",
+            "docs/architecture/stage-0/ADR_INDEX.md",
+            "docs/adr/*.md",
+            "ECOSYSTEM_OWNERSHIP.md"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ops-deploy",
+      "title": "تغيير تشغيل ونشر",
+      "paths": [
+        "deploy/**",
+        "Dockerfile",
+        "src/platform/runtime/**",
+        "src/platform/observability/**",
+        "src/platform/bootstrap/**"
+      ],
+      "requires": [
+        {
+          "label": "دليل التشغيل والاستضافة",
+          "paths": [
+            "docs/hosting-readiness.md",
+            "docs/observability.md",
+            "docs/operations-state-counts.md",
+            "deploy/**/*.md"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "dependencies",
+      "title": "تغيير اعتماديات",
+      "paths": [
+        "package.json",
+        "package-lock.json"
+      ],
+      "resolvesTo": [
+        "dependencies",
+        "gates",
+        "ops-deploy"
+      ],
+      "requires": []
+    },
+    {
+      "id": "gates",
+      "title": "تغيير اختبارات أو بوابات CI",
+      "paths": [
+        ".github/**",
+        "scripts/check-*.mjs",
+        "scripts/test-partition*",
+        "tools/**",
+        "vitest.config.ts",
+        "tsconfig*.json"
+      ],
+      "requires": [
+        {
+          "label": "وثائق البوابات أو سياسة الاختبار",
+          "paths": [
+            "tools/doc-gate/README.md",
+            "docs/governance/*.md",
+            "docs/test-partition.md",
+            "docs/roadmap-status.md"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "tests",
+      "title": "إضافة أو تعديل اختبارات",
+      "paths": [
+        "tests/**",
+        "src/**/*.test.ts"
+      ],
+      "resolvesTo": [
+        "tests",
+        "product-behavior",
+        "contract-api",
+        "contract-event",
+        "integration",
+        "security",
+        "data-migration",
+        "internal"
+      ],
+      "exemptable": true,
+      "requires": [
+        {
+          "label": "سياسة الاختبار أو سجل التجاوزات",
+          "paths": [
+            "docs/test-partition.md",
+            "docs/documented-conflicts.md",
+            "docs/governance/*.md"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "code",
+      "title": "شيفرة تنفيذية (يجب إعلان طبيعتها)",
+      "paths": [
+        "src/**",
+        "scripts/**",
+        "dashboard/**"
+      ],
+      "resolvesTo": [
+        "product-behavior",
+        "contract-api",
+        "contract-event",
+        "integration",
+        "security",
+        "architecture",
+        "data-migration",
+        "ops-deploy",
+        "gates",
+        "internal"
+      ],
+      "declarable": false
+    },
+    {
+      "id": "product-behavior",
+      "title": "تغيير سلوك منتج أو قدرة",
+      "requires": [
+        {
+          "label": "وثيقة القدرة أو حالة التنفيذ",
+          "paths": [
+            "docs/*.md",
+            "docs/architecture/stage-0/IMPLEMENTATION_STATUS.md",
+            "docs/architecture/stage-0/PRODUCT_CAPABILITY_MAP.md"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "internal",
+      "title": "إصلاح داخلي لا يغيّر السلوك أو العقود",
+      "exemptable": true,
+      "requiresExemption": true,
+      "requires": []
+    }
+  ],
+  "examples": [
+    {
+      "name": "event schema + catalog row naming it + contract ownership + ROADMAP → pass",
+      "expect": "pass",
+      "base": {
+        "docs/architecture/stage-0/CONTRACT_OWNERSHIP.md": "# C\n"
+      },
+      "change": {
+        "contracts/events/core.identity.linked.v1.schema.json": "{}",
+        "docs/event-catalog.md": {
+          "append": "| `core.identity.linked` | 1 | CORE | return event after the Move link is verified |"
+        },
+        "docs/architecture/stage-0/CONTRACT_OWNERSHIP.md": {
+          "append": "يشرح هذا الإدخال أثر التغيير على سلوك النظام وعقوده وطريقة التحقق منه بالتفصيل."
+        },
+        "ROADMAP.md": {
+          "append": "- يشرح هذا الإدخال أثر التغيير على سلوك النظام وعقوده وطريقة التحقق منه بالتفصيل."
+        }
+      },
+      "declaration": {
+        "types": [
+          "contract-event"
+        ],
+        "docs": [
+          "docs/event-catalog.md",
+          "docs/architecture/stage-0/CONTRACT_OWNERSHIP.md",
+          "ROADMAP.md"
+        ]
+      }
+    },
+    {
+      "name": "migration with only ROADMAP updated → fail",
+      "expect": "fail",
+      "match": "نموذج البيانات",
+      "change": {
+        "db/migrations/0024_x.sql": "select 1;",
+        "ROADMAP.md": {
+          "append": "- يشرح هذا الإدخال أثر التغيير على سلوك النظام وعقوده وطريقة التحقق منه بالتفصيل."
+        }
+      },
+      "declaration": {
+        "types": [
+          "data-migration"
+        ],
+        "docs": [
+          "ROADMAP.md"
+        ]
+      }
+    },
+    {
+      "name": "src change declared internal with exemption still needs ROADMAP (Core law) → fail",
+      "expect": "fail",
+      "match": "ROADMAP",
+      "change": {
+        "src/modules/trust/x.ts": "export {}"
+      },
+      "declaration": {
+        "types": [
+          "internal"
+        ],
+        "exempt": "Renames a private helper inside the trust module; no exported symbol, route, event, schema or behaviour changes."
+      }
+    },
+    {
+      "name": "security path declared as product-behavior only → fail",
+      "expect": "fail",
+      "match": "security",
+      "change": {
+        "src/modules/identity-access/x.ts": "export {}",
+        "docs/trust-network.md": {
+          "append": "يشرح هذا الإدخال أثر التغيير على سلوك النظام وعقوده وطريقة التحقق منه بالتفصيل."
+        },
+        "ROADMAP.md": {
+          "append": "- يشرح هذا الإدخال أثر التغيير على سلوك النظام وعقوده وطريقة التحقق منه بالتفصيل."
+        }
+      },
+      "base": {
+        "docs/trust-network.md": "# T\n"
+      },
+      "declaration": {
+        "types": [
+          "product-behavior"
+        ],
+        "docs": [
+          "docs/trust-network.md",
+          "ROADMAP.md"
+        ]
+      }
+    }
+  ]
+}

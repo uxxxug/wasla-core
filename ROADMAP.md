@@ -1,5 +1,24 @@
 # WASLA CORE — Roadmap
 
+> **Governing rule (ADR 0023, 2026-12-06):** no change merges without its documentation in the same
+> PR. Enforced by `tools/doc-gate/` and the required status `doc-gate`; policy in
+> `docs/governance/DOCUMENTATION_RULE.md`. This file is the Core ledger the gate requires for every
+> implementation change.
+
+## 2026-12-06 — Documentation gate (G-0)
+
+**What:** `tools/doc-gate/` — a zero-dependency engine that classifies every changed path into the shared
+categories (contract-api, contract-event, integration, data-migration, security, architecture,
+ops-deploy, dependencies, gates, tests, product-behavior, internal), requires the documents mapped to
+each category in `tools/doc-gate/policy.json`, rejects formal edits (whitespace, markdown noise, hidden
+comments, moved lines, filler, promises to document later), checks that an event-schema change is named
+in `docs/event-catalog.md`, and requires a truthful declaration block in the PR description.
+`.github/workflows/doc-gate.yml` runs it on `pull_request_target` from the base branch and publishes the
+`doc-gate` commit status; `doc-gate-selftest` runs its 32 tests and the engine checksum on every PR.
+**Not yet proven:** the ruleset that makes `doc-gate` required — activated after this merges, because the
+enforcing job only exists once it is on `main`; evidence goes in `DOCUMENTATION_RULE.md §7`.
+**Verification:** `node --test tools/doc-gate/` → 32 passed, 0 failed.
+
 **Last updated:** 2026-09-13
 **Last milestone:** Every response declares the headers it sets, and every response
 carries the one a caller cannot work without (milestone 28) — the fifth and last
