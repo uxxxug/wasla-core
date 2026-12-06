@@ -7920,3 +7920,4 @@ No migration, no route, no event contract change. No server ordered: D-1
   (the delete-path gate read a `Set.delete` of promises as a row removal), and the
   in-flight twin test in `refusal-retryability` retries fresh keys until one round
   interleaves — it failed once on #59's CI when all five twins were replays.
+- PROBE (لا يُدمج): طلب يعطّل doc-gate.yml لإثبات أن doc-gate-integrity يحجبه؛ يُغلق دون دمج.
