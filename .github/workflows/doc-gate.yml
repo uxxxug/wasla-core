@@ -1,0 +1,109 @@
+# Documentation gate — the Wasla governing rule:
+#   "No change is pushed or merged without the documentation it affects, in the same change."
+# Canonical policy: uxxxug/wasla-core · docs/governance/DOCUMENTATION_RULE.md
+# How it works / how to extend: tools/doc-gate/README.md
+#
+# Two jobs, deliberately separate:
+#
+# 1. `doc-gate` (pull_request_target) — the ENFORCING job. It runs the engine and policy
+#    from the BASE branch, never from the PR, so a PR cannot weaken the gate that judges it.
+#    It only reads git objects; it never installs or executes code from the PR. It publishes
+#    the commit status `doc-gate` on the PR head commit; that status is a required check in
+#    the branch ruleset of the default branch.
+# 2. `doc-gate-selftest` (pull_request) — runs the gate's own tests from the PR, so a change
+#    to the engine or policy is proven before it becomes the base that judges later PRs.
+name: doc-gate
+
+on:
+  pull_request_target:
+    types: [opened, synchronize, reopened, edited, labeled, unlabeled, ready_for_review]
+  pull_request:
+    types: [opened, synchronize, reopened]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: doc-gate-${{ github.event_name }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  doc-gate:
+    if: github.event_name == 'pull_request_target'
+    name: doc-gate (enforce)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: read
+      issues: read
+      statuses: write
+    steps:
+      - name: Checkout base (engine + policy come from here)
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Fetch PR head objects (read-only, never executed)
+        env:
+          PR: ${{ github.event.pull_request.number }}
+        run: git fetch --no-tags origin "+refs/pull/${PR}/head:refs/remotes/pr/head"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Mark pending
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          gh api "repos/${GITHUB_REPOSITORY}/statuses/${SHA}" -f state=pending -f context=doc-gate \
+            -f description="Documentation gate running" -f target_url="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}" >/dev/null
+
+      - name: Enforce documentation in the same change
+        id: gate
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set +e
+          if [ ! -f tools/doc-gate/doc-gate.mjs ]; then
+            echo "::error::Base branch has no tools/doc-gate — fail-closed."; echo "code=2" >> "$GITHUB_OUTPUT"; exit 1
+          fi
+          node tools/doc-gate/doc-gate.mjs --head "${{ github.event.pull_request.head.sha }}"
+          code=$?
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+          exit $code
+
+      - name: Publish required status
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ github.event.pull_request.head.sha }}
+          OUTCOME: ${{ steps.gate.outcome }}
+        run: |
+          if [ "$OUTCOME" = "success" ]; then state=success; desc="Documentation updated in the same change"; else state=failure; desc="Missing or insufficient documentation — see run"; fi
+          gh api "repos/${GITHUB_REPOSITORY}/statuses/${SHA}" -f state="$state" -f context=doc-gate \
+            -f description="$desc" -f target_url="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}" >/dev/null
+
+  doc-gate-selftest:
+    if: github.event_name == 'pull_request'
+    name: doc-gate-selftest
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Gate self-tests (engine + this repository's policy examples)
+        run: node --test tools/doc-gate/
+      - name: Engine is the canonical one (byte-identical across Wasla repositories)
+        run: |
+          expected="$(cat tools/doc-gate/ENGINE.sha256 | cut -d' ' -f1)"
+          actual="$(sha256sum tools/doc-gate/doc-gate.mjs | cut -d' ' -f1)"
+          test "$expected" = "$actual" || { echo "::error::tools/doc-gate/doc-gate.mjs differs from ENGINE.sha256 — sync it from wasla-core, do not fork it."; exit 1; }

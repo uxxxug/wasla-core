@@ -1,0 +1,42 @@
+# ADR 0023 — Documentation in the same change is a merge gate
+
+- **Status:** accepted (owner instruction, 2026-12-06)
+- **Date:** 2026-12-06
+- **Applies to:** `wasla-core`, `wasla-market`, `wasla-move-pro`, and every Wasla development
+  repository added later. **Not** `waslah-move` (read-only original system).
+- **Policy text:** [`docs/governance/DOCUMENTATION_RULE.md`](../governance/DOCUMENTATION_RULE.md)
+- **Mechanism:** `tools/doc-gate/` (engine byte-identical across repositories; policy local)
+
+## Context
+
+Each repository already had a partial ledger rule: Core's `check-roadmap.mjs` (push only, any
+`ROADMAP.md` edit satisfies it), Market's `require-doc-update.sh` (TASK_LOG + board), Move Pro's
+`check-execution-roadmap.ts` (a STATUS row per declared item). None of them classifies a change, none
+checks that the *relevant* document changed, and any markdown edit — including whitespace — satisfied
+them. A contract, migration or security change could merge with only a roadmap line.
+
+## Decision
+
+1. The governing rule in `DOCUMENTATION_RULE.md` is binding on every contributor and agent.
+2. Every development repository carries `tools/doc-gate/`: an engine that classifies changed paths
+   into the shared categories, requires the documents mapped to each category, rejects formal edits
+   (whitespace, markdown noise, hidden comments, moved lines, filler, deferral promises), checks
+   relevance where a name is derivable (an event schema requires a catalog line naming the event),
+   and requires a truthful declaration block in the PR description.
+3. Exemptions exist only for `internal` and `tests`, with a specific, size-bounded justification.
+   Owner overrides require a label applied by a named approver **and** an entry in
+   `docs/governance/DOC_GATE_OVERRIDES.md` in the same PR.
+4. The enforcing job runs on `pull_request_target` with engine and policy from the base branch, and
+   publishes the commit status `doc-gate`, required by the default-branch ruleset with no bypass actors
+   and with pull requests mandatory.
+5. The engine changes in Core first, then is copied verbatim; `ENGINE.sha256` proves it.
+
+## Consequences
+
+- Every PR — including Dependabot's — must carry its documentation; automated dependency PRs need a
+  human to add the supply-chain record before merge.
+- A defect in the gate blocks merges until fixed through a PR judged by the existing gate, or until the
+  owner edits the ruleset (an audited settings change). This is accepted: fail-closed is the point.
+- Residual risk, stated: a contributor with write access could add another workflow that publishes a
+  status named `doc-gate`. That change is itself visible as `gates` in the diff; personal-account
+  repositories have no "required workflows" to prevent it technically.
