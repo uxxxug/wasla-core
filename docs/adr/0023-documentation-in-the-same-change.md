@@ -40,3 +40,14 @@ them. A contract, migration or security change could merge with only a roadmap l
 - Residual risk, stated: a contributor with write access could add another workflow that publishes a
   status named `doc-gate`. That change is itself visible as `gates` in the diff; personal-account
   repositories have no "required workflows" to prevent it technically.
+
+## Amendment — 2026-12-06: `pull_request`, not `pull_request_target`
+
+Point 4 of the decision is superseded. The first enforcing run on wasla-core#64 ended in
+`startup_failure`: GitHub blocks `pull_request_target` by default in public repositories since
+2026-12-02 unless an Actions event policy allows it, and Market's workflow supply-chain guard forbids
+the trigger outright. Rather than open an event-policy exception, the enforcing job now runs on
+`pull_request` with read-only permissions and no secrets, loads the engine and policy from the base
+branch with `git show`, and is itself the required check `doc-gate` in the default-branch ruleset
+(no bypass actors, pull requests mandatory). The stated residual risk becomes: a PR that edits the
+workflow file runs its edited copy; it is classified `gates` and visible in review.

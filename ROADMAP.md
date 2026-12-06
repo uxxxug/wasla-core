@@ -1,7 +1,7 @@
 # WASLA CORE — Roadmap
 
 > **Governing rule (ADR 0023, 2026-12-06):** no change merges without its documentation in the same
-> PR. Enforced by `tools/doc-gate/` and the required status `doc-gate`; policy in
+> PR. Enforced by `tools/doc-gate/` and the required check `doc-gate`; policy in
 > `docs/governance/DOCUMENTATION_RULE.md`. This file is the Core ledger the gate requires for every
 > implementation change.
 
@@ -13,10 +13,12 @@ ops-deploy, dependencies, gates, tests, product-behavior, internal), requires th
 each category in `tools/doc-gate/policy.json`, rejects formal edits (whitespace, markdown noise, hidden
 comments, moved lines, filler, promises to document later), checks that an event-schema change is named
 in `docs/event-catalog.md`, and requires a truthful declaration block in the PR description.
-`.github/workflows/doc-gate.yml` runs it on `pull_request_target` from the base branch and publishes the
-`doc-gate` commit status; `doc-gate-selftest` runs its 32 tests and the engine checksum on every PR.
-**Not yet proven:** the ruleset that makes `doc-gate` required — activated after this merges, because the
-enforcing job only exists once it is on `main`; evidence goes in `DOCUMENTATION_RULE.md §7`.
+`.github/workflows/doc-gate.yml` runs it on `pull_request` with the engine and policy read from the base
+branch, as the required check `doc-gate` (amended the same day: `pull_request_target` is blocked by GitHub
+in public repositories, see ADR 0023 amendment); `doc-gate-selftest` runs its 32 tests and the engine checksum on every PR.
+**Not yet proven:** rulesets requiring `doc-gate` are active on Core and Move Pro (ids 28844743, 28844745),
+but the first enforcing run (wasla-core#64) hit `startup_failure` under `pull_request_target`; the switch to
+`pull_request` must be proven by a rejected probe PR before `DOCUMENTATION_RULE.md §7` records enforcement.
 **Verification:** `node --test tools/doc-gate/` → 32 passed, 0 failed.
 
 **Last updated:** 2026-09-13
