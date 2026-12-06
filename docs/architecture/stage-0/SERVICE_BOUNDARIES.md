@@ -90,7 +90,7 @@
 | G-06 | ثلاثُ هويّات: Core `identity-access`، Market `{auth,identity,customers}`، Move | مساراتُ تسجيلِ دخولٍ في المنتجَين | عالية | مصدرُ حقيقةٍ واحدٌ + ربطٌ معلَن |
 | G-04 | `Message`/chat في ثلاثة أماكن | Core يدّعي ملكيّةَ `Message` بلا جدولٍ ولا مسار؛ Move يملكُ محادثةً حيّة؛ Market لديه `services/chat` | عالية | حسمُ الملكيّةِ في ADR (مقترحٌ في `DECISION_TRACEABILITY`) |
 | G-17 | `notification`: Core يملكُ السجلَّ ولا محوّلَ قناة | `createCoreApp` — كلُّ إشعارٍ ينتهي `channel_adapter_not_configured`؛ ولا منتجَ يقرأُ `/v1/notifications` | متوسّطة | تعريفُ من يُرسِلُ فعلاً |
-| G-05 | `Trust` بثلاثِ نسخ | Core + Move + `wasla-trust` | عالية | رحلةُ Trust الأولى في `PRODUCT_CAPABILITY_MAP` |
+| G-05 | `Trust` بثلاثِ نسخ | Core + Move + `wasla-trust` | عالية | [`G-05_TRUST_SCHEMA_STUDY.md`](G-05_TRUST_SCHEMA_STUDY.md) — 5/5/8 جداولَ مقيسةً؛ المرحلةُ 2 (فحصُ التباعُدِ في CI) جاهزةٌ ولا تمسُّ بيانات |
 | G-21 | Market `notifications` مقابل Core `notification` | خدمتان بحالتِ إنتاجٍ مختلفة | متوسّطة | حسمُ الملكيّة |
 
 ## ٧. الحدودُ المستهدفة (مقترحٌ للاعتماد)
