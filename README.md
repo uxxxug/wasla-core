@@ -169,3 +169,7 @@ scripts/            governance, contract and roadmap gates run in CI
 - No committed secrets.
 - Every emitted event type has a published schema and a catalog entry.
 - `ROADMAP.md` is updated in the same push as any implementation change.
+
+
+<!-- docs -->
+TODO: document later
