@@ -5,6 +5,27 @@
 > `docs/governance/DOCUMENTATION_RULE.md`. This file is the Core ledger the gate requires for every
 > implementation change.
 
+## 2026-12-06 — Identity link: a lost race is resolved, never invented (P-1.7 blocker)
+
+**What:** `IdentityService.consumeIdentityLinked` no longer turns the unique key a delivery happened to
+lose into a semantic refusal. On PostgreSQL 17 the concurrent case failed reproducibly (~1 in 12 runs of
+`tests/identity-link-return.test.ts`): three deliveries of one new link each lost a key to one another,
+retried instantly and collided again, and the exhausted attempt reported `409 wasla_code already belongs
+to another identity` — for a code owned by the person that same link had just created. A second race had
+no key at all: the checks read on separate pooled connections, so a delivery that saw no channel link
+found the code owned by its twin's identity and refused. Fix: attempts are separated by 2/5/10/20/40 ms
+(bound 3 → 6); a `409` observed across two reads re-reads the channel and retries if the channel now
+points at the code's owner; and exhaustion reads the committed link and applies the payload over it —
+identical link resolves and answers (`identity_created: false`), a row that really disagrees still refuses
+from the same checks as the happy path, and nothing committed is reported as the real database error.
+ADR 0024 amendment 1 records the rule; the test was not relaxed, it was extended.
+**Verification:** `tests/identity-link-return.test.ts` — 24 cases (was 20) on both backends, green 12
+consecutive PostgreSQL 17 runs, plus new cases for five concurrent deliveries with five different
+`event_id`s (one person, one link, one handle, five answers, exactly one creation) and for a genuine
+foreign-code conflict under the same concurrency (all three refused `409`, nothing published).
+**Not yet proven:** the MOVE consumer and the measured MOVE → CORE → MOVE round trip (P-1.7 remains open
+in Move Pro); no production effect.
+
 ## 2026-12-06 — Identity link return event (P-1.7, D-2 = option A)
 
 **What:** owner decision D-2 approved option (A): CORE answers every identity link it applies with

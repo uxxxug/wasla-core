@@ -43,6 +43,22 @@ function violates(error: unknown, constraint: string): boolean {
   const message = (error as { message?: unknown }).message;
   return typeof message === "string" && message.includes(`"${constraint}"`);
 }
+/**
+ * A refusal one delivery observed that a competing delivery made true.
+ *
+ * Not every race is settled by the database. This one is decided by two reads
+ * on two connections: a delivery that saw no channel link looked up the code and
+ * found it owned by the person a twin had just committed. The refusal is real
+ * against the stale read and false against the world, so it is retried like a
+ * lost unique key rather than reported as a merge conflict (policy B-2).
+ */
+class LinkRacedError extends Error {
+  constructor() {
+    super("the link was applied by a concurrent delivery while this one read");
+    this.name = "LinkRacedError";
+  }
+}
+
 /** Unique keys a concurrent delivery of the same link can win first. */
 const RACE_KEYS = [
   "identity_link_channel_type_external_id_key",
@@ -51,8 +67,37 @@ const RACE_KEYS = [
   "identity_public_handle_pkey",
   "identity_public_handle_wasla_code_key",
 ] as const;
-/** Attempts of one link before a run of lost races is reported, not looped on. */
-const IDENTITY_LINK_MAX_ATTEMPTS = 3;
+/**
+ * Attempts of one link before the losing delivery stops competing and reads.
+ *
+ * A bounded count alone is not enough: three deliveries of one new link can
+ * each lose a unique key to one another, retry instantly, and collide again
+ * while the winner is still uncommitted. The waits below give the winner the
+ * window it needs to commit, and `settleIdentityLink` makes the outcome a read
+ * rather than a lucky attempt.
+ */
+const IDENTITY_LINK_MAX_ATTEMPTS = 6;
+/** Waits between attempts, in order; the last value repeats. */
+const IDENTITY_LINK_BACKOFF_MS = [2, 5, 10, 20, 40] as const;
+/** Reads of the committed link before a delivery that lost every race gives up. */
+const IDENTITY_LINK_SETTLE_READS = 4;
+
+/** Whether `error` is a lost race, by unique key or by a stale read. */
+function isRace(error: unknown): boolean {
+  return error instanceof LinkRacedError || RACE_KEYS.some((key) => violates(error, key));
+}
+
+/** Waits `ms` without holding a connection, so the winner's transaction can commit. */
+function pause(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+/** The wait before attempt `n` (1-based), capped at the last configured step. */
+function backoffFor(attempt: number): number {
+  return IDENTITY_LINK_BACKOFF_MS[
+    Math.min(Math.max(attempt, 1), IDENTITY_LINK_BACKOFF_MS.length) - 1
+  ]!;
+}
 const SESSION_TTL_MS = 12 * 60 * 60 * 1000;
 
 export interface AuthenticatedPrincipal {
@@ -288,24 +333,53 @@ export class IdentityService {
         // of one new person collide on identity_legacy_idx before the channel
         // key). A retry re-reads the winner's committed rows, and the checks in
         // applyIdentityLink then either resolve to it or refuse with a 409.
-        const raced = RACE_KEYS.some((key) => violates(error, key));
+        const raced = isRace(error);
         if (!raced) throw error;
-        if (attempt < IDENTITY_LINK_MAX_ATTEMPTS) continue;
-        if (violates(error, "identity_public_handle_wasla_code_key")) {
-          throw conflict("wasla_code already belongs to another identity", {
-            wasla_code: payload.wasla_code,
-          });
+        if (attempt < IDENTITY_LINK_MAX_ATTEMPTS) {
+          await pause(backoffFor(attempt));
+          continue;
         }
-        if (violates(error, "identity_legacy_idx")) {
-          // Another CORE identity already carries this MOVE key. Two people
-          // would then answer to one MOVE user: refused, never merged (B-2).
-          throw conflict("legacy_id already belongs to another identity", {
-            legacy_id: payload.legacy_id,
-          });
-        }
-        throw error;
+        // Out of attempts. The key that was lost names a row, but not *whose*
+        // row it is: three deliveries of one new link can each lose a key to one
+        // another and never see the winner commit. Reporting that as "the code
+        // belongs to another identity" invents a merge conflict out of a
+        // scheduling accident — the answer is to read the committed link, not to
+        // name a culprit. Only a row that actually disagrees with this payload
+        // may still be refused, and that refusal comes from applyIdentityLink.
+        return await this.settleIdentityLink(event, payload, error);
       }
     }
+  }
+
+  /**
+   * Decides a link whose delivery ran out of retries, by reading instead of
+   * guessing.
+   *
+   * A committed link for this channel is the winner's work, so applying the same
+   * payload over it resolves to that person, answers once more (MOVE's
+   * reconciliation path is the same read), and writes nothing new. No row means
+   * the races were never decided, and the last database error is the honest
+   * outcome — never a fabricated conflict.
+   */
+  private async settleIdentityLink(
+    event: EventEnvelope,
+    payload: MoveIdentityLinkedPayload,
+    lastError: unknown,
+  ): Promise<{ identity_id: string; principal_id: string; created: boolean; wasla_code: string | null }> {
+    for (let attempt = 1; attempt <= IDENTITY_LINK_SETTLE_READS; attempt += 1) {
+      const link = await this.repo.findLink(payload.channel_type, payload.external_id);
+      if (link) {
+        try {
+          return await this.applyIdentityLink(event, payload);
+        } catch (error) {
+          // The winner can commit between this read and the next write, or a
+          // third delivery can still be settling; read again rather than fail.
+          if (!isRace(error)) throw error;
+        }
+      }
+      await pause(backoffFor(attempt));
+    }
+    throw lastError;
   }
 
   /**
@@ -380,6 +454,14 @@ export class IdentityService {
     if (code !== null) {
       const owner = await this.repo.findPublicHandleByCode(code);
       if (owner && owner.identity_id !== identity.identity_id) {
+        // A delivery that saw no channel link looked the code up on a different
+        // connection and found it owned by the person a twin just committed.
+        // That is its own link arriving late, not another identity: re-read the
+        // channel and retry instead of refusing the delivery that would agree.
+        if (created) {
+          const twin = await this.repo.findLink(payload.channel_type, payload.external_id);
+          if (twin && twin.identity_id === owner.identity_id) throw new LinkRacedError();
+        }
         // The code names someone else. Merging two people is an explicit,
         // audited operation (policy B-2) and is never done from an event.
         throw conflict("wasla_code already belongs to another identity", { wasla_code: code });

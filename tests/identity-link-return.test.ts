@@ -23,6 +23,7 @@ import {
   postgresPersistence,
   type Persistence,
 } from "../src/platform/persistence/backends.js";
+import { NO_SCOPE } from "../src/platform/persistence/transaction.js";
 import { payloadErrors } from "./support/event-schemas.js";
 
 const url = process.env.DATABASE_URL;
@@ -296,6 +297,76 @@ for (const backend of backends) {
       }
       // Exactly one of them created the person.
       expect(sent.filter((a) => (a.payload as { identity_created: boolean }).identity_created)).toHaveLength(1);
+    });
+
+    it("answers concurrent re-deliveries that carry different event_ids without a second person", async () => {
+      // At-least-once delivery does not promise one event_id per link: MOVE's
+      // reconciliation sends the same link under new ids. Five of them land at
+      // once, so the inbox cannot serialise them and every one of them competes
+      // for the same person, key and code.
+      const results = await Promise.allSettled([
+        core.identity.consumeIdentityLinked(linked({ event_id: "evt-a" })),
+        core.identity.consumeIdentityLinked(linked({ event_id: "evt-b" })),
+        core.identity.consumeIdentityLinked(linked({ event_id: "evt-c" })),
+        core.identity.consumeIdentityLinked(linked({ event_id: "evt-d" })),
+        core.identity.consumeIdentityLinked(linked({ event_id: "evt-e" })),
+      ]);
+      const rejected = results.filter((result) => result.status === "rejected");
+      expect(rejected.map((r) => (r as PromiseRejectedResult).reason)).toEqual([]);
+
+      const identities = await store.identity.listIdentities();
+      expect(identities).toHaveLength(1);
+      expect(await store.identity.listLinksForIdentity(identities[0]!.identity_id)).toHaveLength(1);
+      expect((await store.identity.getPublicHandle(identities[0]!.identity_id))?.wasla_code).toBe(CODE);
+      expect(await store.identity.findPublicHandleByCode(CODE)).toMatchObject({
+        identity_id: identities[0]!.identity_id,
+      });
+
+      // One answer per delivery, all naming the person that exists, one creation.
+      const sent = await answers(core);
+      expect(sent).toHaveLength(5);
+      for (const answer of sent) {
+        expect((answer.payload as { identity_id: string }).identity_id).toBe(identities[0]!.identity_id);
+        expect((answer.payload as { wasla_code: string }).wasla_code).toBe(CODE);
+      }
+      expect(sent.filter((a) => (a.payload as { identity_created: boolean }).identity_created)).toHaveLength(1);
+    });
+
+    it("still refuses a code that belongs to another person while a link is racing", async () => {
+      // The raced-link retry must not turn a real merge conflict into an answer:
+      // a different person already owns this code, so every concurrent delivery
+      // of the link is refused and none of them creates a second person.
+      await core.identity.registerIdentity({
+        channel_type: "phone",
+        external_id: "+966500000001",
+        correlation_id: "corr-owner",
+      });
+      const owner = (await store.identity.listIdentities())[0]!;
+      await store.identity.insertPublicHandle(
+        {
+          identity_id: owner.identity_id,
+          wasla_code: CODE,
+          qr_token_version: 1,
+          qr_rotated_at: null,
+          created_at: START.toISOString(),
+        },
+        NO_SCOPE,
+      );
+
+      const results = await Promise.allSettled([
+        core.identity.consumeIdentityLinked(linked()),
+        core.identity.consumeIdentityLinked(linked()),
+        core.identity.consumeIdentityLinked(linked()),
+      ]);
+      for (const result of results) {
+        expect(result.status).toBe("rejected");
+        expect((result as PromiseRejectedResult).reason).toMatchObject({ status: 409 });
+      }
+
+      // No second person, no link, and no answer to a refused link.
+      expect(await store.identity.listIdentities()).toHaveLength(1);
+      expect(await store.identity.findLink("telegram", "812345678")).toBeUndefined();
+      expect(await answers(core)).toHaveLength(0);
     });
   });
 }
