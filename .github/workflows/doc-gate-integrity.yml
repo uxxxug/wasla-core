@@ -1,0 +1,50 @@
+# Documentation gate — independent verifier (closes the "PR edits its own gate workflow" hole).
+# Canonical policy: uxxxug/wasla-core · docs/governance/DOCUMENTATION_RULE.md §4 · ADR 0023 (amendment 2)
+# How it works: tools/doc-gate/README.md §٤ · code: tools/doc-gate/integrity.mjs
+#
+# Design (identical in wasla-core, wasla-market, wasla-move-pro):
+#   * triggered by `workflow_run` when the workflow named `doc-gate` completes. GitHub runs a
+#     workflow_run workflow from the DEFAULT BRANCH, so no PR can change the verifier that judges it;
+#   * checks out the default branch only and reads the PR head as data (git show) — PR code is never run;
+#   * publishes the check run `doc-gate-integrity` on the PR head SHA; the default-branch ruleset
+#     requires it with the source app pinned to GitHub Actions (integration_id 15368);
+#   * this file and doc-gate.yml are pinned by SHA-256 in tools/doc-gate/WORKFLOW_PINS.json (base branch).
+#   * it is the ONLY workflow allowed to hold `checks: write`; the verifier rejects any other workflow
+#     that requests checks/statuses write or names a job like a protected check.
+name: doc-gate-integrity
+
+on:
+  workflow_run:
+    workflows: [doc-gate]
+    types: [completed]
+
+permissions:
+  contents: read
+  actions: read
+  checks: write
+  pull-requests: read
+
+concurrency:
+  group: doc-gate-integrity-${{ github.event.workflow_run.head_sha }}
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    name: verify gate integrity
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Verify the doc-gate result is genuine and the gate workflow is pinned
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node tools/doc-gate/integrity.mjs

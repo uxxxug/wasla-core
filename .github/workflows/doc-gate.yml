@@ -10,8 +10,12 @@
 #   * the ENGINE and POLICY are read from the BASE branch (git show origin/<base>:…), never from
 #     the PR, so a PR that edits tools/doc-gate/ cannot weaken the gate that judges it;
 #   * the required check in the default-branch ruleset is this job's name: `doc-gate`.
-# Residual risk (stated in tools/doc-gate/README.md §٤): a PR that edits THIS workflow file runs its
-# own edited copy. Such a PR is classified `gates` and the edit is visible in review.
+#   * a PR that edits THIS file runs its own edited copy (pull_request semantics). That is neutralised by
+#     the independent verifier .github/workflows/doc-gate-integrity.yml (workflow_run, default branch):
+#     this file is pinned by SHA-256 in tools/doc-gate/WORKFLOW_PINS.json on the base branch, and the
+#     required check `doc-gate-integrity` fails unless the version in effect is pinned and the
+#     `doc-gate` / `doc-gate-selftest` results come from this file. Changing this file therefore takes
+#     two PRs: (1) add the new hash to WORKFLOW_PINS.json, (2) change the file. See README §٤.
 name: doc-gate
 
 on:
@@ -85,3 +89,8 @@ jobs:
           expected="$(cut -d' ' -f1 tools/doc-gate/ENGINE.sha256)"
           actual="$(sha256sum tools/doc-gate/doc-gate.mjs | cut -d' ' -f1)"
           test "$expected" = "$actual" || { echo "::error::tools/doc-gate/doc-gate.mjs differs from ENGINE.sha256 — sync it from wasla-core, do not fork it."; exit 1; }
+      - name: Verifier is the canonical one (byte-identical across Wasla repositories)
+        run: |
+          expected="$(cut -d' ' -f1 tools/doc-gate/INTEGRITY.sha256)"
+          actual="$(sha256sum tools/doc-gate/integrity.mjs | cut -d' ' -f1)"
+          test "$expected" = "$actual" || { echo "::error::tools/doc-gate/integrity.mjs differs from INTEGRITY.sha256 — sync it from wasla-core, do not fork it."; exit 1; }
