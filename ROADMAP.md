@@ -24,6 +24,19 @@ outbox append fails, three concurrent deliveries → one person); `event-payload
 and validates the new event. **Not yet proven:** the MOVE consumer and the measured round trip
 MOVE → CORE → MOVE (O-8, tracked in Move Pro) — P-1.7 is not complete.
 
+## 2026-12-06 — Documentation gate hardening: independent verifier (G-1)
+
+**What:** `.github/workflows/doc-gate-integrity.yml` + `tools/doc-gate/integrity.mjs` — a verifier started by
+`workflow_run` (so it always runs from the default branch, never the PR's copy) that publishes the check
+run `doc-gate-integrity` on the PR head. It fails unless the gate workflow in effect is pinned by SHA-256 in
+`tools/doc-gate/WORKFLOW_PINS.json` on the base branch, no other workflow can impersonate a protected check
+name or holds `statuses`/`checks` write, and the latest `doc-gate`/`doc-gate-selftest` results really come
+from `.github/workflows/doc-gate.yml`. Closes the self-modification hole of ADR 0023 amendment 1 for the PR
+route (ADR 0023 amendment 2; options compared in `docs/governance/DOCUMENTATION_RULE.md` §4.1).
+**Not yet active:** the ruleset requirement is added only after this merges on all three repositories;
+before/after JSON and the probe evidence go to `docs/governance/RULESET_HISTORY.md`.
+**Verification:** `node --test tools/doc-gate/` → 53 passed, 0 failed (21 new verifier tests).
+
 ## 2026-12-06 — Documentation gate (G-0)
 
 **What:** `tools/doc-gate/` — a zero-dependency engine that classifies every changed path into the shared
