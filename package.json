@@ -29,7 +29,7 @@
     "test:cluster": "WASLA_TEST_PASS=cluster vitest run"
   },
   "dependencies": {
-    "pg": "^8.23.0"
+    "pg": "^8.23.1"
   },
   "devDependencies": {
     "@types/node": "^22.10.2",
