@@ -412,6 +412,28 @@ describe("event payload declaration", () => {
       // core.fulfillment.executed_after_cancellation emitted
     }
 
+    // ── identity link return (ADR 0024) ──
+    await core.bus.publish(
+      makeEvent({
+        event_type: "move.identity.linked",
+        version: 1,
+        producer: "wasla-move",
+        occurred_at: clock.now(),
+        correlation_id: CORR,
+        entity_type: "identity",
+        entity_id: "move-user-payload-gate",
+        payload: {
+          legacy_id: "move-user-payload-gate",
+          channel_type: "telegram",
+          external_id: "payload-gate-1",
+          display_name: null,
+          wasla_code: "WSL-7Q2M-9XKD-E",
+          linked_at: clock.now().toISOString(),
+        },
+      }),
+    );
+    // core.identity.linked emitted
+
     events = await emittedEvents(core);
   });
 

@@ -1,0 +1,71 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.wasla/events/core.identity.linked.v1.schema.json",
+  "title": "core.identity.linked v1",
+  "description": "The return half of the MOVE identity link (owner decision D-2 = option A, ADR 0024). Emitted by CORE through its outbox, in the same transaction that establishes the link, every time CORE successfully applies a move.identity.linked event: the identity resolved or created by (channel_type, external_id), MOVE's legacy_id recorded, and the Wasla ID recorded unchanged. Never emitted for a refused link (invalid code, a code or a legacy_id that belongs to another identity, a person carrying a different code): a refusal commits nothing, so it publishes nothing. A re-delivery of the same inbound event_id is absorbed by CORE's inbox and publishes nothing new; a new inbound event_id for a link that already exists (MOVE's reconciliation) publishes a fresh event with the same identity_id, so the consumer must treat identity_id as set-once state keyed by legacy_id, not as a stream of distinct facts. The envelope's causation_id is the event_id of the move.identity.linked event this answers. Owner: CORE. Consumer: MOVE (sets wasla_identities.core_identity_id). Delivery: CORE outbox → event_delivery, at-least-once, signed, retried on 5xx/408/429/no answer, dead-lettered on any other 4xx and revivable (docs/outbound-delivery.md). Idempotency key for the consumer: event_id in its inbox, plus the natural key (legacy_id → identity_id), which never changes once set.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "identity_id",
+    "legacy_id",
+    "channel_type",
+    "external_id",
+    "wasla_code",
+    "identity_created",
+    "linked_at"
+  ],
+  "properties": {
+    "identity_id": {
+      "type": "string",
+      "format": "uuid",
+      "description": "CORE's identity for this person. The value MOVE records as core_identity_id."
+    },
+    "legacy_id": {
+      "type": "string",
+      "minLength": 1,
+      "description": "MOVE's own key for the person, echoed from the move.identity.linked event this answers. CORE has recorded it as identity.legacy_id (source_system wasla-move) or, when the identity's single legacy slot is held by another system, links by channel only; it never answers a legacy_id that differs from the MOVE key the identity already carries — that is refused with 409 and nothing is emitted."
+    },
+    "channel_type": {
+      "type": "string",
+      "enum": [
+        "telegram",
+        "phone",
+        "email",
+        "web",
+        "partner_api"
+      ]
+    },
+    "external_id": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The channel account the identity was resolved by."
+    },
+    "wasla_code": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "The Wasla ID CORE holds for this identity after the link committed — the code MOVE sent, unchanged — or null when neither side holds one. A consumer that holds a different code for this legacy_id must refuse the event rather than overwrite either side."
+    },
+    "identity_created": {
+      "type": "boolean",
+      "description": "Whether this link created the CORE identity (true) or resolved one CORE already had (false). Informational: the consumer's effect is the same in both cases."
+    },
+    "linked_at": {
+      "type": "string",
+      "format": "date-time",
+      "description": "When CORE committed this link (CORE's clock)."
+    }
+  },
+  "examples": [
+    {
+      "identity_id": "3f1c2b64-8f2e-4f52-9d1a-1c6bb9f9d001",
+      "legacy_id": "8d1f8f7e-3d55-4c6e-9a40-2b1f0c9e7a11",
+      "channel_type": "telegram",
+      "external_id": "812345678",
+      "wasla_code": "WSL-7Q2M-9XKD-E",
+      "identity_created": true,
+      "linked_at": "2026-12-06T09:00:01.000Z"
+    }
+  ]
+}

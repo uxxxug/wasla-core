@@ -5,6 +5,25 @@
 > `docs/governance/DOCUMENTATION_RULE.md`. This file is the Core ledger the gate requires for every
 > implementation change.
 
+## 2026-12-06 — Identity link return event (P-1.7, D-2 = option A)
+
+**What:** owner decision D-2 approved option (A): CORE answers every identity link it applies with
+`core.identity.linked` v1 (ADR 0024, `contracts/events/core.identity.linked.v1.schema.json`; owner CORE,
+consumer MOVE, which sets `wasla_identities.core_identity_id`). `IdentityService.consumeIdentityLinked`
+now decides every refusal first and writes the person, MOVE's `legacy_id`, the Wasla ID, their audits and
+the answer's outbox row in one transaction, outbox last; it was up to three transactions before. A refusal
+(400/409) publishes nothing. New refusal: a channel already linked to a different MOVE `legacy_id` is a
+409 instead of a silent first-wins, because answering it would merge two MOVE users. Same inbound
+`event_id` → absorbed by the inbox, nothing re-emitted; new `event_id` for an existing link (MOVE's
+reconciliation) → no writes, answer re-emitted with the same `identity_id`. Lost unique-key races are
+re-attempted (at most 3) and resolve to the winner.
+**Verification:** `tests/identity-link-return.test.ts` — 10 cases on the reference store and the same 10
+on PostgreSQL (shape and causation, same-id re-delivery, new-id re-emission with no writes, three 409
+paths and the 400 path publish nothing, adoption of a person CORE met first, whole rollback when the
+outbox append fails, three concurrent deliveries → one person); `event-payload-declaration` now drives
+and validates the new event. **Not yet proven:** the MOVE consumer and the measured round trip
+MOVE → CORE → MOVE (O-8, tracked in Move Pro) — P-1.7 is not complete.
+
 ## 2026-12-06 — Documentation gate hardening: independent verifier (G-1)
 
 **What:** `.github/workflows/doc-gate-integrity.yml` + `tools/doc-gate/integrity.mjs` — a verifier started by
