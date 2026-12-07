@@ -8039,3 +8039,17 @@ No migration, no route, no event contract change. No server ordered: D-1
   (the delete-path gate read a `Set.delete` of promises as a row removal), and the
   in-flight twin test in `refusal-retryability` retries fresh keys until one round
   interleaves — it failed once on #59's CI when all five twins were replays.
+
+## Action pins — every remote action on a full SHA
+
+The eleven `uses:` references in this repository resolved through tags (`@v4`). A tag
+is a mutable pointer: a force-push on it changes the code that runs with this
+workflow's token, and no diff inside this repository would show it. All of them now
+pin the commit SHA, with the tag recorded in a trailing comment, and
+`scripts/action-pins-check.sh` runs in CI with an embedded negative test — a moving
+reference must fail, a pinned one must pass. The two doc-gate workflows follow in a
+separate stacked change, because their sha256 has to be whitelisted by the base branch
+first; a change that could whitelist itself would defeat the pin list it updates.
+
+No product behavior, no contract, no migration. Coverage of the guard is the whole
+change: it fails on `@v4` and passes on `@<40 hex>`, proven by `--self-test`.

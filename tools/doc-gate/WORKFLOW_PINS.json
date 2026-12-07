@@ -3,10 +3,12 @@
   "about": "Pinned gate workflows (DOCUMENTATION_RULE.md §4, ADR 0023 amendment 2). Read by tools/doc-gate/integrity.mjs from the BASE branch. To change a pinned workflow: PR 1 adds the new sha256 here (category gates, with docs); PR 2 changes the workflow. Remove superseded hashes in a later PR.",
   "pinned": {
     ".github/workflows/doc-gate.yml": [
-      "7dbfc9eeecff7034aaf5646a4c81f83d2b09a9afe8919e9351379b5672cd7937"
+      "7dbfc9eeecff7034aaf5646a4c81f83d2b09a9afe8919e9351379b5672cd7937",
+      "7709994ad6faaf5fdcfadf6dcb8347e81c81a26919cd47bd1a0c38487391b73b"
     ],
     ".github/workflows/doc-gate-integrity.yml": [
-      "0a3ea2a3456ac1ddec05c1fda481c466675c0740dfaf36243969c62fc9f3bfde"
+      "0a3ea2a3456ac1ddec05c1fda481c466675c0740dfaf36243969c62fc9f3bfde",
+      "1e1c4a3984ffdeb89c0d3a3caa8ede30f8526c9cbbea5bbf3fbd4799afc69162"
     ]
   },
   "genuine": {
