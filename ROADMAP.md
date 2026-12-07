@@ -8053,3 +8053,8 @@ first; a change that could whitelist itself would defeat the pin list it updates
 
 No product behavior, no contract, no migration. Coverage of the guard is the whole
 change: it fails on `@v4` and passes on `@<40 hex>`, proven by `--self-test`.
+
+صورةُ `postgres` في CI صارت بـ`@sha256:` لا بوسمٍ متحرّك، والفحصُ الرابعُ في `tools/doc-gate/integrity.mjs`
+1.1.0 يرفضُ أيَّ `uses:` بوسمٍ أو فرعٍ وأيَّ صورةٍ بلا digest، ويعملُ من فرعِ الأساسِ عبر `workflow_run`
+فلا يستطيعُ الطلبُ تعديلَ الفاحصِ ولا حذفَ نداءِه. الاختباراتُ السالبةُ الستّةُ المطلوبةُ مُغطّاةٌ في
+`tools/doc-gate/action-pins.mjs --self-test` وفي `integrity.test.mjs`.
