@@ -79,7 +79,7 @@ jobs:
         # Pinned to a major version rather than `latest`, so a server upgrade is a
         # commit somebody reviews instead of a Tuesday when the gate changes
         # meaning by itself.
-        image: postgres:17
+        image: "postgres:17@sha256:97fb53376be3e4fb1a8a61421daa69dcc3bf2fa39bda3259f5245f9a455af1a9"
         env:
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: postgres
