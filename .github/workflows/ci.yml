@@ -69,7 +69,26 @@ jobs:
   # every trigger, every check constraint and every live-schema assertion was
   # skipped in the only place that gates a merge: roughly 300 assertions passed
   # locally on whoever happened to run them and were never enforced. A test that
-  # never runs where it counts is documentation.
+  # never runs where it counts is documentation.  # Pin guard: every remote action must be referenced by a full 40-hex SHA.
+  # A tag is a mutable pointer one force-push away from running other code with
+  # this workflow's token; a SHA is not. The script carries its own negative test,
+  # so the guard is proven to fail on a moving reference rather than asserted to.
+  # It runs here, not in the previous change: the two gate workflows are only
+  # pinned by this change, and a guard that rejects files it has not converted
+  # yet would be red for the wrong reason.
+  action-pins:
+    name: Action pins (SHA)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Self-test the guard (moving ref must fail)
+        run: bash scripts/action-pins-check.sh --self-test
+
+      - name: Every remote action pinned to a full SHA
+        run: bash scripts/action-pins-check.sh
+
+
   database:
     name: Verify against PostgreSQL
     runs-on: ubuntu-latest

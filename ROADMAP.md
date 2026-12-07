@@ -8058,3 +8058,9 @@ change: it fails on `@v4` and passes on `@<40 hex>`, proven by `--self-test`.
 1.1.0 يرفضُ أيَّ `uses:` بوسمٍ أو فرعٍ وأيَّ صورةٍ بلا digest، ويعملُ من فرعِ الأساسِ عبر `workflow_run`
 فلا يستطيعُ الطلبُ تعديلَ الفاحصِ ولا حذفَ نداءِه. الاختباراتُ السالبةُ الستّةُ المطلوبةُ مُغطّاةٌ في
 `tools/doc-gate/action-pins.mjs --self-test` وفي `integrity.test.mjs`.
+The gate workflows themselves are now pinned too (`doc-gate.yml`, `doc-gate-integrity.yml`):
+every remote `uses:` there points at a full 40-hex SHA, and their new sha256 values were
+committed to `tools/doc-gate/WORKFLOW_PINS.json` by the preceding change, before these two
+files were touched. A single pull request therefore cannot whitelist a workflow it edited.
+The rule is written in `tools/doc-gate/README.md` §٤.١٠ and §٤.١١ and covers every file
+under `.github/workflows/**`, not just the gate pair.
