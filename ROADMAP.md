@@ -5,6 +5,24 @@
 > `docs/governance/DOCUMENTATION_RULE.md`. This file is the Core ledger the gate requires for every
 > implementation change.
 
+## 2026-12-07 — Dependency alerts: a register that separates "zero", "unmeasured" and "unavailable"
+
+**What:** `docs/governance/DEPENDENCY_ALERTS_REGISTER.md` — a timed read (`2026-12-07T08:59:10Z`) of all
+five repositories instead of the phrase "zero alerts". Open Dependabot alerts: core 0, market 0, move-pro 0,
+trust 0; `waslah-move` **unavailable** (`403 Dependabot alerts are disabled for this repository`) with
+`automated-security-fixes: disabled`, recorded as an open risk with an owner and a 2027-01-06 review date
+rather than counted as zero. Trust's `security_and_analysis` reads `null` because it is now private on an
+account without GitHub Pro — the same cause that disabled ruleset enforcement there.
+
+**Why it matters:** the register separates three different facts that "0 alerts" conflates — zero open
+alerts, an unmeasured repository, and a repository where the measurement is switched off. It also classifies
+each open Dependabot PR as either a gate-declaration failure (Trust #14/#15) or a genuine compatibility
+failure (Trust #16 `ERESOLVE` Node ≥ 22.12, #18 `TS5011 rootDir`), because confusing the two leads to the
+wrong fix.
+
+**Not claimed:** nothing here says the dependencies are safe; it says what was read, when, and what could not
+be read at all.
+
 ## 2026-12-06 — Identity link: a lost race is resolved, never invented (P-1.7 blocker)
 
 **What:** `IdentityService.consumeIdentityLinked` no longer turns the unique key a delivery happened to
