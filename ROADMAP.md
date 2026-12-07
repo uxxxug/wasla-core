@@ -5,6 +5,26 @@
 > `docs/governance/DOCUMENTATION_RULE.md`. This file is the Core ledger the gate requires for every
 > implementation change.
 
+## 2026-12-07 — Trust ownership boundaries: a classification, not a migration
+
+**What:** `docs/governance/TRUST_OWNERSHIP_BOUNDARIES.md` — the ownership matrix the owner's §5 asked for.
+Core owns the unified identity, identity linking, the public ID, the shared trust graph (six relationship
+levels, circles, consent log, endorsements per ADR 0326), and shared permissions/delegations — each row
+pointing at the actual module (`src/modules/trust/**`, `src/modules/identity-access/**`) rather than at an
+intention. Trust keeps its personal/group spaces, community content, tasks and calendar, work/study/life
+organisation, Trust-specific memberships and roles, and the personal control-centre UI.
+
+Every element that is not settled is marked `undecided` or `proposed` by name (`trust_person`,
+`trust_engagement`, `wasla_code_tombstones`, and the duplicated relationship/circle/endorsement tables),
+with the measured difference stated. **Rows moved: 0.** No table, row or ownership is transferred, no
+constraint is touched, and the existing duplication is recorded as measured debt rather than used as
+justification for either keeping or deleting a copy. Convergence requires an explicit owner decision, a
+parity proof on an isolated copy, and a timed rollback plan.
+
+Also in this change: the dependency alert register gained a same-batch re-read (`2026-12-07T09:27:40Z`)
+confirming the earlier snapshot unchanged, including `wasla-trust` `private: true` read directly from the
+API — the §2 proof the directive asked for rather than an inference.
+
 ## 2026-12-07 — Dependency alerts: a register that separates "zero", "unmeasured" and "unavailable"
 
 **What:** `docs/governance/DEPENDENCY_ALERTS_REGISTER.md` — a timed read (`2026-12-07T08:59:10Z`) of all
