@@ -5,6 +5,21 @@
 > `docs/governance/DOCUMENTATION_RULE.md`. This file is the Core ledger the gate requires for every
 > implementation change.
 
+## 2026-12-07 — Alert register: three categories, and the #19 that is not a Dependabot PR
+
+**What:** `docs/governance/DEPENDENCY_ALERTS_REGISTER.md` no longer collapses three different things into
+one number. Vulnerability alerts (0 in core, market, move-pro, trust; **unmeasured** in `waslah-move`),
+security-update PRs (none, because there is nothing to fix) and version-update PRs (the tables) are now
+separate sections. Trust's #14–#18 are recorded with the measured reason each was closed, and **#19 is
+recorded as a different class of change**: a human pins/approval PR whose premise was invalidated by the
+two-PR rule, not a version bump — so its absence from a "Dependabot PR" list is explained rather than
+silent. The register also records Trust returning to public (`private=false`, read at 10:42Z) and
+`secret_scanning` + `push_protection` reading `enabled` after the flip.
+
+Also in this change: `docs/governance/TRUST_OWNERSHIP_BOUNDARIES.md §٦` now states the counting rule —
+rows, not tables — and corrects the published `proposed: 5` to **4** (11 decided + 4 proposed + 3
+undecided = 18 classification rows). No ownership, table or migration changes.
+
 ## 2026-12-07 — Trust ownership boundaries: a classification, not a migration
 
 **What:** `docs/governance/TRUST_OWNERSHIP_BOUNDARIES.md` — the ownership matrix the owner's §5 asked for.
