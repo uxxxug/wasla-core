@@ -8083,3 +8083,4 @@ the new probe built a synthetic state for the gate workflows only, so it fell ov
 verifier asked for state about its own files. The fix feeds `VERIFIER_PATHS` into the state from the
 tree itself. An approved hash must describe a file that actually passes, so the hash is corrected here,
 in a change that touches no verifier file, and the next change moves the files to exactly these bytes.
+- 2026-12-08 · مرساةُ الثقةِ على مصدرِ الفاحص (الخطوة 2/2) · الفاحصُ 1.2.0 (`52492aee…`) يحملُ `VERIFIER_PATHS` ويقرأُ بصماتِ مصدرِه الخمسةِ من فرعِ الأساس، فيرفضُ تعديلَ نفسه أو حذفَ ملفٍّ منه أو أساساً غيرَ متّسقٍ؛ البصماتُ اعتُمدت سلفاً في الخطوةِ 1ب (#88) وهذه الخطوةُ تضعُ البايتاتَ وتُزيلُ القديمةَ، فلا يُصادِقُ طلبٌ على نفسِه. 28/28 اختباراً ومنها اختبارُ التلاعبِ الثلاثيّ. — لا تغييرَ سلوكِ منتج.

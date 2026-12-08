@@ -47,9 +47,24 @@ import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { readFileSync, existsSync, appendFileSync } from "node:fs";
 
-export const INTEGRITY_VERSION = "1.1.0";
+export const INTEGRITY_VERSION = "1.2.0";
 export const PINS_PATH = "tools/doc-gate/WORKFLOW_PINS.json";
 const GITHUB_ACTIONS_APP = "github-actions";
+
+// ─────────────────── the verifier's own source (verification 5) ───────────────────
+// The judge cannot be rewritten by the case it judges. Every file that decides a verdict is listed
+// in `verifier` in WORKFLOW_PINS.json, and this list is read from the BASE branch — the same anchor
+// the workflows use. A PR may change these files only if the base already approves the exact bytes;
+// so a PR that weakens a rule, updates the fingerprint and deletes the test together is refused.
+// Upgrading the verifier is the same two-step as upgrading a gate workflow: first approve the new
+// hashes, then change the files. There is no path where a single PR both writes and approves.
+export const VERIFIER_PATHS = [
+	"tools/doc-gate/integrity.mjs",
+	"tools/doc-gate/doc-gate.mjs",
+	"tools/doc-gate/policy.json",
+	"tools/doc-gate/integrity.test.mjs",
+	"tools/doc-gate/INTEGRITY.sha256",
+];
 
 // ───────────────────────────── pure helpers (unit-tested) ─────────────────────────────
 
@@ -231,6 +246,22 @@ export function validatePins(pins) {
 	for (const c of pins.genuine?.checks || [])
 		if (!pins.protectedNames?.includes(c))
 			errs.push(`genuine check ${c} must be in protectedNames`);
+	if (!pins.verifier || typeof pins.verifier !== "object")
+		errs.push(
+			"`verifier` is required: the judge's own source must be pinned, or a PR could rewrite it.",
+		);
+	else
+		for (const p of VERIFIER_PATHS) {
+			const list = pins.verifier[p];
+			if (
+				!Array.isArray(list) ||
+				!list.length ||
+				!list.every((h) => /^[0-9a-f]{64}$/.test(h))
+			)
+				errs.push(
+					`verifier[${p}] must be a non-empty list of sha256 hex digests`,
+				);
+		}
 	return errs;
 }
 
@@ -275,6 +306,41 @@ export function evaluateStatic({ pins, pinnedState, workflows }) {
 					`${path} on the base branch (sha256 ${h}) is not in ${PINS_PATH} — the base branch is inconsistent; fail-closed.`,
 				);
 			else notes.push(`${path} unchanged (base version, pinned)`);
+		}
+	}
+	for (const [path, allowed] of Object.entries(pins.verifier || {})) {
+		const st = pinnedState[path] || {};
+		if (st.touched) {
+			if (st.head == null) {
+				errors.push(
+					`${path} is deleted or renamed by this PR — the verifier's own source cannot be removed through a PR.`,
+				);
+				continue;
+			}
+			const h = sha256(st.head);
+			if (!allowed.includes(h))
+				errors.push(
+					`${path} is modified by this PR and its content (sha256 ${h}) is not pre-approved in ${PINS_PATH} on the base branch — the verifier's own source is not the judge's to rewrite. Changing it needs two PRs: first add the new hash, then change the file.`,
+				);
+			else
+				notes.push(
+					`${path} (verifier source) modified to a pre-approved version (sha256 ${h.slice(0, 12)}…)`,
+				);
+			if (st.base != null && st.mergeBase != null && st.base !== st.mergeBase)
+				errors.push(
+					`${path} (verifier source) changed on the base branch after this PR branched; rebase so the version that judges is the version that is checked.`,
+				);
+		} else {
+			if (st.base == null) {
+				errors.push(`${path} (verifier source) is missing on the base branch — fail-closed.`);
+				continue;
+			}
+			const h = sha256(st.base);
+			if (!allowed.includes(h))
+				errors.push(
+					`${path} (verifier source) on the base branch (sha256 ${h}) is not in ${PINS_PATH} — the base branch is inconsistent; fail-closed.`,
+				);
+			else notes.push(`${path} (verifier source) unchanged (base version, pinned)`);
 		}
 	}
 	for (const [path, content] of Object.entries(workflows)) {
@@ -577,7 +643,10 @@ export async function main(argv = process.argv.slice(2)) {
 			.filter(Boolean),
 	);
 	const pinnedState = {};
-	for (const p of Object.keys(pins.pinned)) {
+	for (const p of [
+		...Object.keys(pins.pinned),
+		...Object.keys(pins.verifier || {}),
+	]) {
 		pinnedState[p] = {
 			touched: changed.has(p),
 			head: gitShow(repoDir, headSha, p),
