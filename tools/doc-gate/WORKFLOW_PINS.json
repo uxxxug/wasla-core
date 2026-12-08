@@ -1,44 +1,37 @@
 {
-  "version": 1,
-  "about": "Pinned gate workflows (DOCUMENTATION_RULE.md §4, ADR 0023 amendment 2). Read by tools/doc-gate/integrity.mjs from the BASE branch. To change a pinned workflow: PR 1 adds the new sha256 here (category gates, with docs); PR 2 changes the workflow. Remove superseded hashes in a later PR. · `verifier` pins the judge's own source (integrity.mjs 1.2.0+); read from the base branch like `pinned`.",
-  "pinned": {
-    ".github/workflows/doc-gate.yml": [
-      "7dbfc9eeecff7034aaf5646a4c81f83d2b09a9afe8919e9351379b5672cd7937",
-      "7709994ad6faaf5fdcfadf6dcb8347e81c81a26919cd47bd1a0c38487391b73b"
-    ],
-    ".github/workflows/doc-gate-integrity.yml": [
-      "0a3ea2a3456ac1ddec05c1fda481c466675c0740dfaf36243969c62fc9f3bfde",
-      "1e1c4a3984ffdeb89c0d3a3caa8ede30f8526c9cbbea5bbf3fbd4799afc69162"
-    ]
-  },
-  "genuine": {
-    "workflow": ".github/workflows/doc-gate.yml",
-    "checks": [
-      "doc-gate",
-      "doc-gate-selftest"
-    ]
-  },
-  "protectedNames": [
-    "doc-gate",
-    "doc-gate-selftest",
-    "doc-gate-integrity"
-  ],
-  "verdictCheck": "doc-gate-integrity",
-  "verifier": {
-    "tools/doc-gate/integrity.mjs": [
-      "52492aeec9ca89ee9b1656b750721ba5855749a653317170eaaf13768093a30e"
-    ],
-    "tools/doc-gate/doc-gate.mjs": [
-      "64ded7582f437a74ee8848ba4990bf4d1ca4799656dea55779cb5a14b308f59b"
-    ],
-    "tools/doc-gate/policy.json": [
-      "c48577f1d9514d375dc16fbc7bd2d5570b534d5ca158a29c7ff49f3973458424"
-    ],
-    "tools/doc-gate/integrity.test.mjs": [
-      "a21bd1d9d7192a6aa7a17d3fc5ff97c9fb956e864455d1d7ea238da225f77733"
-    ],
-    "tools/doc-gate/INTEGRITY.sha256": [
-      "98311d131e734c1838a707ab3a806b89ff61db3eebb6895897b17208797d781a"
-    ]
-  }
+	"version": 1,
+	"about": "Pinned gate workflows (DOCUMENTATION_RULE.md §4, ADR 0023 amendment 2). Read by tools/doc-gate/integrity.mjs from the BASE branch. To change a pinned workflow: PR 1 adds the new sha256 here (category gates, with docs); PR 2 changes the workflow. Remove superseded hashes in a later PR. · `verifier` pins the judge's own source (integrity.mjs 1.2.0+); read from the base branch like `pinned`.",
+	"pinned": {
+		".github/workflows/doc-gate.yml": [
+			"7dbfc9eeecff7034aaf5646a4c81f83d2b09a9afe8919e9351379b5672cd7937",
+			"7709994ad6faaf5fdcfadf6dcb8347e81c81a26919cd47bd1a0c38487391b73b"
+		],
+		".github/workflows/doc-gate-integrity.yml": [
+			"0a3ea2a3456ac1ddec05c1fda481c466675c0740dfaf36243969c62fc9f3bfde",
+			"1e1c4a3984ffdeb89c0d3a3caa8ede30f8526c9cbbea5bbf3fbd4799afc69162"
+		]
+	},
+	"genuine": {
+		"workflow": ".github/workflows/doc-gate.yml",
+		"checks": ["doc-gate", "doc-gate-selftest"]
+	},
+	"protectedNames": ["doc-gate", "doc-gate-selftest", "doc-gate-integrity"],
+	"verdictCheck": "doc-gate-integrity",
+	"verifier": {
+		"tools/doc-gate/integrity.mjs": [
+			"52492aeec9ca89ee9b1656b750721ba5855749a653317170eaaf13768093a30e"
+		],
+		"tools/doc-gate/doc-gate.mjs": [
+			"64ded7582f437a74ee8848ba4990bf4d1ca4799656dea55779cb5a14b308f59b"
+		],
+		"tools/doc-gate/policy.json": [
+			"c48577f1d9514d375dc16fbc7bd2d5570b534d5ca158a29c7ff49f3973458424"
+		],
+		"tools/doc-gate/integrity.test.mjs": [
+			"93dc41c90e4c2e0a8f3fad52819d18db11d41eaa83522e1cd9e1b102aedd5904"
+		],
+		"tools/doc-gate/INTEGRITY.sha256": [
+			"98311d131e734c1838a707ab3a806b89ff61db3eebb6895897b17208797d781a"
+		]
+	}
 }
