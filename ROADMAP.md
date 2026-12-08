@@ -8064,3 +8064,14 @@ committed to `tools/doc-gate/WORKFLOW_PINS.json` by the preceding change, before
 files were touched. A single pull request therefore cannot whitelist a workflow it edited.
 The rule is written in `tools/doc-gate/README.md` §٤.١٠ and §٤.١١ and covers every file
 under `.github/workflows/**`, not just the gate pair.
+
+## The verifier's own source is pinned — approved before it can change (2026-12-08)
+
+The doc-gate verifier protected the gate workflows and not itself: one pull request could weaken a
+condition in `tools/doc-gate/integrity.mjs`, rewrite `INTEGRITY.sha256` to match it, and delete the
+test that detects the change. `tools/doc-gate/WORKFLOW_PINS.json` now carries a `verifier` map listing
+the sha256 of every file that feeds the `doc-gate-integrity` decision — `integrity.mjs`, `doc-gate.mjs`,
+`policy.json`, `integrity.test.mjs`, `INTEGRITY.sha256` — read from the **base branch**. An upgrade
+takes two pull requests: one approves the hashes and touches no verifier file, the next moves the files
+to exactly those hashes. Editing the approval list is a security policy change and needs independent
+human review; CI passing is not a substitute.
