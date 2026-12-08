@@ -17,6 +17,7 @@ import {
 	verdict,
 	PINS_PATH,
 	actionRefViolations,
+	VERIFIER_PATHS,
 } from "./integrity.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -187,6 +188,69 @@ test("PR adds a workflow with statuses/checks write → fail", () => {
 });
 
 // ── dynamic verdicts ──
+
+// ── the verifier's own source (verification 5) ──
+const VSRC = "tools/doc-gate/integrity.mjs";
+const VPOLICY = "tools/doc-gate/policy.json";
+const verifierPins = {
+	...PINS,
+	verifier: { [VSRC]: [sha256("judge-v1")], [VPOLICY]: [sha256("policy-v1")] },
+};
+const verifierState = (over = {}) => ({
+	...untouched,
+	[VSRC]: { touched: false, base: "judge-v1", mergeBase: "judge-v1", head: "judge-v1" },
+	[VPOLICY]: { touched: false, base: "policy-v1", mergeBase: "policy-v1", head: "policy-v1" },
+	...over,
+});
+
+test("PROBE: weakened verifier + updated fingerprint + deleted test → fail (verifier's own source)", () => {
+	const r = evaluateStatic({
+		pins: verifierPins,
+		pinnedState: verifierState({
+			[VSRC]: {
+				touched: true,
+				base: "judge-v1",
+				mergeBase: "judge-v1",
+				head: "judge-weakened",
+			},
+		}),
+		workflows: { [GATE]: GOOD, [VERIFIER]: "v", ".github/workflows/other.yml": "name: o\n" },
+	});
+	assert.ok(r.errors.length > 0);
+	assert.ok(r.errors.filter((e) => /verifier's own source/.test(e)).length >= 1);
+});
+
+test("verifier source change to a pre-approved hash → pass (two-step upgrade)", () => {
+	const pins = { ...verifierPins, verifier: { [VSRC]: [sha256("judge-v1"), sha256("judge-v2")], [VPOLICY]: [sha256("policy-v1")] } };
+	const r = evaluateStatic({
+		pins,
+		pinnedState: verifierState({
+			[VSRC]: { touched: true, base: "judge-v1", mergeBase: "judge-v1", head: "judge-v2" },
+		}),
+		workflows: { [GATE]: GOOD, [VERIFIER]: "v" },
+	});
+	assert.deepEqual(r.errors, []);
+});
+
+test("verifier source deleted → fail", () => {
+	const r = evaluateStatic({
+		pins: verifierPins,
+		pinnedState: verifierState({ [VSRC]: { touched: true, deleted: true } }),
+		workflows: { [GATE]: GOOD, [VERIFIER]: "v" },
+	});
+	assert.ok(r.errors.length > 0);
+	assert.ok(r.errors.some((e) => /verifier's own source/.test(e)));
+});
+
+test("verifier map missing a component → configuration error", () => {
+	const pins = { ...PINS, verifier: { [VSRC]: [sha256("judge-v1")] } };
+	assert.ok(validatePins(pins).some((e) => /verifier/.test(e)));
+});
+
+test("no verifier map at all → configuration error", () => {
+	assert.ok(validatePins(PINS).some((e) => /verifier/.test(e)));
+});
+
 const ok = (id, name, suite = 1) => ({
 	id,
 	name,
@@ -306,6 +370,10 @@ test("no workflow in this repository can impersonate a protected check or forge 
 			},
 		]),
 	);
+	for (const p of VERIFIER_PATHS) {
+		const body = readFileSync(join(ROOT, p), "utf8");
+		state[p] = { touched: false, base: body, mergeBase: body, head: body };
+	}
 	assert.deepEqual(
 		evaluateStatic({ pins, pinnedState: state, workflows }).errors,
 		[],

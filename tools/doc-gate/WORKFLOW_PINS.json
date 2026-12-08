@@ -13,31 +13,21 @@
 	},
 	"genuine": {
 		"workflow": ".github/workflows/doc-gate.yml",
-		"checks": [
-			"doc-gate",
-			"doc-gate-selftest"
-		]
+		"checks": ["doc-gate", "doc-gate-selftest"]
 	},
-	"protectedNames": [
-		"doc-gate",
-		"doc-gate-selftest",
-		"doc-gate-integrity"
-	],
+	"protectedNames": ["doc-gate", "doc-gate-selftest", "doc-gate-integrity"],
 	"verdictCheck": "doc-gate-integrity",
 	"verifier": {
 		"tools/doc-gate/INTEGRITY.sha256": [
-			"5847f682e0eee8dd2c373e496671301d220cadfebfee6da2a79df1e7e4c55579",
 			"98311d131e734c1838a707ab3a806b89ff61db3eebb6895897b17208797d781a"
 		],
 		"tools/doc-gate/doc-gate.mjs": [
 			"64ded7582f437a74ee8848ba4990bf4d1ca4799656dea55779cb5a14b308f59b"
 		],
 		"tools/doc-gate/integrity.mjs": [
-			"d48382b08aea81c3be58bc9f89a6849626a054166d8a336a674c11ed717ff01f",
 			"52492aeec9ca89ee9b1656b750721ba5855749a653317170eaaf13768093a30e"
 		],
 		"tools/doc-gate/integrity.test.mjs": [
-			"d2d1ecb8751adf1acd2f432186da0188032ae8bd2dda857870ec25732b117741",
 			"fe1f3401e95f9a8983f3ef688840e479b113f89e33bb3401d752185e377b140f"
 		],
 		"tools/doc-gate/policy.json": [
