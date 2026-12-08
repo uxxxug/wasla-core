@@ -17,7 +17,7 @@ coordination.
 
 | System | Repository | Owns |
 |---|---|---|
-| WASLA MOVE | `uxxxug/ceezr` | drivers, vehicles, operational jobs, rides, delivery execution, dispatch, tracking, POD |
+| WASLA MOVE | `uxxxug/wasla-move-pro` (the approved development environment) · `uxxxug/waslah-move` (the live original, read-only) | drivers, vehicles, operational jobs, rides, delivery execution, dispatch, tracking, POD |
 | WASLA MARKET | `uxxxug/wasla-market` | merchants, stores, products, inventory, commercial orders, search |
 
 The three repositories are permanently separate. No monorepo, no shared runtime
