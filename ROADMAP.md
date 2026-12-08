@@ -8075,3 +8075,11 @@ the sha256 of every file that feeds the `doc-gate-integrity` decision — `integ
 takes two pull requests: one approves the hashes and touches no verifier file, the next moves the files
 to exactly those hashes. Editing the approval list is a security policy change and needs independent
 human review; CI passing is not a substitute.
+
+### Correcting an approved hash before the file changes (2026-12-08)
+
+The `verifier` map's approved hash for `integrity.test.mjs` was taken before a real fix to that test:
+the new probe built a synthetic state for the gate workflows only, so it fell over as soon as the
+verifier asked for state about its own files. The fix feeds `VERIFIER_PATHS` into the state from the
+tree itself. An approved hash must describe a file that actually passes, so the hash is corrected here,
+in a change that touches no verifier file, and the next change moves the files to exactly these bytes.
