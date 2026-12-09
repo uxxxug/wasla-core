@@ -595,6 +595,7 @@ const LIST_CASES: readonly ListCase[] = [
  * "nobody noticed it existed" is not one of the two options.
  */
 const NOT_LISTINGS: Readonly<Record<string, string>> = {
+  "/v1/identities/:identity_id": "single-resource read by id: there is no collection to paginate, and the answer is one identity or a 404",
   "/health": "liveness, a constant",
   "/ready": "readiness, one object",
   "/metrics": "Prometheus exposition, not JSON rows",

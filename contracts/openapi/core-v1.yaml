@@ -169,6 +169,37 @@ paths:
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
+  /v1/identities/{identity_id}:
+    get:
+      parameters:
+        - $ref: "#/components/parameters/CorrelationId"
+        - name: identity_id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      summary: Read one identity by id (products linking a resource to a CORE identity)
+      description: >
+        A product stores only the id of the identity that owns a resource (a
+        store's owner, a ticket's assignee) and must confirm it is a live
+        identity before writing it. Without this route the only way to check an
+        id was to try to register it. Requires `identity.read`.
+      responses:
+        "200":
+          headers:
+            x-correlation-id: { $ref: "#/components/headers/CorrelationId" }
+            x-ratelimit-limit: { $ref: "#/components/headers/RateLimitLimit" }
+            x-ratelimit-remaining: { $ref: "#/components/headers/RateLimitRemaining" }
+            x-ratelimit-reset: { $ref: "#/components/headers/RateLimitReset" }
+          description: The identity
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/IdentitySummary" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "500": { $ref: "#/components/responses/Error" }
   /v1/sessions/current:
     get:
       parameters:
@@ -3079,6 +3110,19 @@ components:
         principal_id: { type: string, format: uuid }
         status: { type: string, enum: [active, suspended, merged] }
         created: { type: boolean }
+    IdentitySummary:
+      type: object
+      required: [identity_id, status, display_name, created_at, updated_at, source_system]
+      properties:
+        identity_id: { type: string, format: uuid }
+        status: { type: string, enum: [active, suspended, merged] }
+        display_name: { type: string, nullable: true }
+        canonical_identity_id: { type: string, format: uuid, nullable: true }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+        source_system: { type: string }
+        legacy_id: { type: string, nullable: true }
+
     AuthenticatedPrincipal:
       type: object
       required: [principal_id, identity_id, session_id, organization_ids, roles, permissions]
