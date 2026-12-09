@@ -5,6 +5,23 @@
 > `docs/governance/DOCUMENTATION_RULE.md`. This file is the Core ledger the gate requires for every
 > implementation change.
 
+## 2026-12-08 — Re-verification of `main` (`f9209dd`): counts, hosting state, Dependabot #72–#78
+
+**What:** documentation corrected to what was measured, no code changed. `README.md` test counts move from
+885/1485 to **971/1623** (suite pass 971 passed / 179 skipped + cluster pass 1 skipped without a database;
+1622 + 1 passed, 0 skipped against PostgreSQL — identical to CI run `47969591228`). `docs/hosting-readiness.md`
+no longer says 22 migrations or "CI runs 16" (it is 23 and 17) and gains §8, the measured deployment state:
+**no GitHub environment, no deployment, no deploy workflow — CORE is not Deployed**; it also records that the
+runtime (Node 20) has been end-of-life since 2026-04-30 and that tenant isolation is application-enforced
+(RLS on, zero policies). `docs/governance/DEPENDENCY_LOG.md` records the measured evaluation of #72–#78 —
+recommendations only, nothing merged.
+**Verification:** `npm run typecheck` clean; `npm test` with and without `DATABASE_URL` (PostgreSQL 18 locally)
+green with the counts above; newest migration rolled back and re-applied; `check:governance`,
+`check:contracts`, `check-migrations`, `check:test-partition`, `action-pins-check.sh --self-test` and the
+doc-gate `integrity.test.mjs` (28/28) pass; pinned verifier hashes in `WORKFLOW_PINS.json` match the files on
+`main`. The same suite is green on Node 26.14.0 with current deps, with vitest 5.1.2 and with TypeScript 7.0.2.
+**Not proven here:** anything about a real host (D-1 onward), and DB-level tenant isolation.
+
 ## 2026-12-07 — Alert register: three categories, and the #19 that is not a Dependabot PR
 
 **What:** `docs/governance/DEPENDENCY_ALERTS_REGISTER.md` no longer collapses three different things into
