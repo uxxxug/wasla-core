@@ -155,3 +155,11 @@ error should know it can mean a broken config rather than a broken partition.
   thing, which is the duplication this milestone is about. It is accepted
   because `scripts/` runs under bare node with no build step, and it is checked
   by a case in the unit gate rather than trusted.
+
+## Where a file-reading contract test belongs
+
+`tests/tool-registry-contract.test.ts` asserts the shape of two published
+schemas and the page that explains them. It opens files and creates no
+database, so it belongs to the suite pass and runs in the dependency-free
+job — the same rule as any other test whose subject is a file in the tree
+rather than a server.
