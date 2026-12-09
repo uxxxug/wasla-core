@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.wasla/events/core.notification.issued.v1.schema.json",
+  "title": "core.notification.issued v1",
+  "description": "Emitted by CORE for every notification it queues on behalf of a product-requested message. The notification table's foreign key requires a CORE event, and this is the event that makes a product request a CORE fact rather than a second delivery path: the request arrives as market.notification.requested, and CORE records what it actually issued here. Deliberately carries no address and no personal data — the recipient address lives only on the notification row, which is not published.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "notification_id",
+    "template_key",
+    "channel"
+  ],
+  "properties": {
+    "notification_id": {
+      "type": "string",
+      "format": "uuid",
+      "description": "CORE's identifier for the queued notification. Stable across delivery attempts."
+    },
+    "template_key": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The CORE-owned template the message was rendered from."
+    },
+    "channel": {
+      "type": "string",
+      "enum": [
+        "telegram",
+        "email",
+        "phone"
+      ],
+      "description": "The channel CORE queued the message on."
+    }
+  },
+  "examples": [
+    {
+      "notification_id": "2b3c4d5e-6f70-4812-9a3b-4c5d6e7f8091",
+      "template_key": "order_confirmed",
+      "channel": "telegram"
+    }
+  ]
+}

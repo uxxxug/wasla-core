@@ -130,7 +130,12 @@ export type NotificationTemplate =
   | "fulfillment_completed"
   | "fulfillment_failed"
   | "fulfillment_cancelled"
-  | "subscription_past_due";
+  | "subscription_past_due"
+  // CORE-owned templates a product may request by key (market.notification.requested).
+  // The product sends the facts; the words are CORE's, so a product cannot put
+  // arbitrary text on CORE's channel.
+  | "order_confirmed"
+  | "order_ready";
 
 /**
  * The message as a channel adapter receives it.
@@ -303,6 +308,44 @@ export interface RenderedMessage {
  *  - anything else, including an absent state — no money sentence at all.
  *    Silence is the only honest option when CORE does not know.
  */
+/**
+ * Renders a notification a product requested by template key.
+ *
+ * Deliberately a closed set: an unknown key, or a missing required fact, returns
+ * `null` and the caller refuses the request. There is no fallback that renders
+ * "something" from whatever fields happened to be present — a message nobody can
+ * explain is worse than a refusal an operator can read.
+ */
+export function renderRequestedNotification(
+  templateKey: string,
+  data: Record<string, string | number | boolean>,
+): RenderedMessage | null {
+  const reference = typeof data.order_reference === "string" ? data.order_reference.trim() : "";
+  const same = (): Record<string, string | number | boolean> => ({ reference });
+  if (reference === "") return null;
+  switch (templateKey) {
+    case "order_confirmed": {
+      const store = typeof data.store_name === "string" ? data.store_name.trim() : "";
+      if (store === "") return null;
+      return {
+        template: "order_confirmed",
+        subject: "Your order is confirmed",
+        body: `Order ${reference} at ${store} is confirmed. We will tell you when it is ready.`,
+        data: { ...same(), store_name: store },
+      };
+    }
+    case "order_ready":
+      return {
+        template: "order_ready",
+        subject: "Your order is ready",
+        body: `Order ${reference} is ready for pickup.`,
+        data: same(),
+      };
+    default:
+      return null;
+  }
+}
+
 export function renderMessage(
   eventType: string,
   payload: Record<string, unknown>,
@@ -372,6 +415,11 @@ export function renderMessage(
         data,
       };
     }
+    default:
+      // The two product-request templates are rendered by
+      // `renderRequestedNotification`, never from an inbound business event.
+      // Reaching here means a notifiable template was added without a renderer.
+      return null;
   }
 }
 

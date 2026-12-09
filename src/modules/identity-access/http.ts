@@ -145,6 +145,17 @@ export function registerIdentityRoutes(
   });
 
   // Verify the caller's own session. Returns principal, org membership and permissions.
+  /**
+   * Read one identity by id. A product stores only the id (a store's owner, a
+   * ticket's assignee) and must be able to confirm it still exists and is
+   * active when it links or re-links a resource. Without this, the only way to
+   * verify an id was to guess by trying to register it.
+   */
+  router.get("/v1/identities/:identity_id", [], AUTHENTICATED, async (ctx) => {
+    await requirePrincipal(ctx, identity, "identity.read");
+    return { status: 200, body: await identity.requireIdentity(ctx.params["identity_id"]!) };
+  });
+
   router.get("/v1/sessions/current", [], AUTHENTICATED, async (ctx) => {
     return { status: 200, body: currentPrincipal(ctx) };
   });
