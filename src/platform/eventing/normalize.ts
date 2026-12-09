@@ -71,6 +71,16 @@ export interface MoveIdentityLinkedPayload {
   linked_at: string;
 }
 
+export interface NotificationRequestedPayload {
+  request_id: string;
+  organization_id: string;
+  recipient_identity_id: string;
+  channel: "telegram" | "email" | "phone";
+  template_key: "order_confirmed" | "order_ready";
+  data: Record<string, string | number | boolean>;
+  requested_at: string;
+}
+
 export interface MoveJobAcceptedPayload {
   fulfillment_id: string;
   job_id: string;
@@ -383,6 +393,53 @@ const RULES: Readonly<Record<string, TypeRules>> = {
     // A person is not tenant-scoped: an identity that belonged to one
     // organization would make the same person a different person elsewhere.
     tenant: () => null,
+  },
+  "market.notification.requested": {
+    versions: {
+      1: (payload) => {
+        noExtraFields(payload, [
+          "request_id",
+          "organization_id",
+          "recipient_identity_id",
+          "channel",
+          "template_key",
+          "data",
+          "requested_at",
+        ]);
+        const channel = requiredString(payload, "channel");
+        if (channel !== "telegram" && channel !== "email" && channel !== "phone") {
+          fail(`channel must be one of telegram, email, phone`);
+        }
+        const templateKey = requiredString(payload, "template_key");
+        if (templateKey !== "order_confirmed" && templateKey !== "order_ready") {
+          fail(`template_key must be one of order_confirmed, order_ready`);
+        }
+        const rawData = payload.data;
+        if (rawData === null || typeof rawData !== "object" || Array.isArray(rawData)) {
+          fail("data must be an object of scalar facts");
+        }
+        const data: Record<string, string | number | boolean> = {};
+        for (const [key, value] of Object.entries(rawData as Record<string, unknown>)) {
+          if (!/^[a-z][a-z0-9_]{0,31}$/.test(key)) fail("data keys must be lower-case identifiers");
+          if (typeof value !== "string" && typeof value !== "number" && typeof value !== "boolean") {
+            fail("data values must be strings, numbers or booleans");
+          }
+          if (typeof value === "string" && value.length > 500) fail("data string values are too long");
+          data[key] = value as string | number | boolean;
+        }
+        const canonical: NotificationRequestedPayload = {
+          request_id: requiredString(payload, "request_id"),
+          organization_id: requiredId(payload, "organization_id"),
+          recipient_identity_id: requiredId(payload, "recipient_identity_id"),
+          channel,
+          template_key: templateKey,
+          data,
+          requested_at: requiredInstant(payload, "requested_at"),
+        };
+        return canonical;
+      },
+    },
+    tenant: (payload) => (payload as NotificationRequestedPayload).organization_id,
   },
   "move.job.accepted": {
     versions: {

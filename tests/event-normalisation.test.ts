@@ -296,6 +296,7 @@ describe("inbound event normalisation", () => {
     // were replaced by another, and this is the list that decides what CORE will
     // accept at its edge.
     expect([...normalizableEventTypes()].sort()).toEqual([
+      "market.notification.requested",
       "market.order.created",
       "market.review.rated",
       "market.review.retracted",

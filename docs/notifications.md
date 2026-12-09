@@ -259,3 +259,37 @@ Two consequences worth knowing:
   unreachable and `accepted` is the best truth CORE has.
 - **D-6** — unchanged and untouched: the fate of funding-less open work. The
   notification vocabulary is built to survive either answer.
+
+
+## Product-requested notifications (D-NOTIFICATION-CONTRACT, ADR 0026)
+
+A product asks CORE to tell a person something by submitting
+`market.notification.requested` (and later `move.*`/`trust.*` equivalents) to
+`POST /v1/events`. CORE does not accept a free-text message and does not accept
+an address:
+
+| Field | Why |
+| --- | --- |
+| `recipient_identity_id` | The recipient is a CORE identity; CORE resolves the address from its verified channel link. |
+| `channel` | `telegram`, `email` or `phone`; must match the recipient's active preference. |
+| `template_key` | A CORE-owned template (`order_confirmed`, `order_ready`). The words a person reads are CORE's contract. |
+| `data` | Scalar facts the template needs; keys are validated per template. |
+| `request_id` | The producer's idempotency key, combined with the producer name. |
+
+Eligibility, in order: template known → recipient has a verified link on the
+channel → recipient has an active preference row for
+`core.notification.requested` (tenant-scoped first, platform-wide second) →
+queue with `idempotency_key = <producer>:<request_id>`. A refusal is written to
+the audit trail as `notification.refused` with the reason
+(`template_unknown` | `channel_unverified` | `recipient_not_configured` |
+`recipient_inactive`); the event is still handled, because the business fact in
+the producer's repository does not depend on a message being delivered.
+
+CORE records `core.notification.issued` in the same transaction as the queued
+row; the notification table's foreign key to `outbox(event_id)` is why the
+message points at a CORE event rather than at the producer's event. The event
+payload carries no address and no personal data.
+
+What remains open: per-template preferences (today the preference scope is
+`core.notification.requested`), and production channels — no provider is
+enabled and no production message is sent by this implementation.
