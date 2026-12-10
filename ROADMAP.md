@@ -5,6 +5,15 @@
 > `docs/governance/DOCUMENTATION_RULE.md`. This file is the Core ledger the gate requires for every
 > implementation change.
 
+## 2026-12-10 — Runtime: Node 26 (Dependabot #72)
+
+**What:** image `node:26-bookworm-slim` (Dependabot #72), `node-version: "26"` in the three `ci.yml` jobs, and
+`engines.node` `>=26`, so image, CI and package agree. Node 20 has been out of support since 2026-04-30. Node 25+
+dropped corepack, so the consumer job installs `pnpm@9.15.9` from npm. The hash-pinned gate workflows stay on 20 until
+their own two-step pin PR. `@types/node` 26 (#76) and `vitest` 5 (#77) follow as separate major updates (policy §٤).
+**Verification:** Node 26.15.0 — typecheck and build clean; without a database 987/179 and 0/1; with PostgreSQL 18
+1638/1638 and 1/1; MARKET core-e2e against this CORE 16/16 and 6/6; CI on the PR.
+
 ## 2026-12-10 — Gate verifier 1.2.1: pin the fingerprints (step 1 of 2)
 
 **Why:** `doc-gate-integrity` crashed on `main` (exit 2, no verdict) whenever a PR was rebased after its `doc-gate`
