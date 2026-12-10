@@ -5,6 +5,13 @@
 > `docs/governance/DOCUMENTATION_RULE.md`. This file is the Core ledger the gate requires for every
 > implementation change.
 
+## 2026-12-10 — Gate workflows: pin the actions v7 fingerprints (step 1 of 2)
+
+**What:** `tools/doc-gate/WORKFLOW_PINS.json` accepts, alongside the current ones, the sha256 of `doc-gate.yml` and
+`doc-gate-integrity.yml` with `actions/checkout` v7.0.1 and `actions/setup-node` v7.2.0 (full SHAs, verified
+against the upstream tags). Nothing else changes; step 2 changes the workflows, a later PR drops the old hashes.
+**Verification:** `integrity.test.mjs` 28/28; fingerprints computed on the exact bytes step 2 will commit.
+
 ## 2026-12-08 — Re-verification of `main` (`f9209dd`): counts, hosting state, Dependabot #72–#78
 
 **What:** documentation corrected to what was measured, no code changed. `README.md` test counts move from

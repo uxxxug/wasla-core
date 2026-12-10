@@ -4,11 +4,13 @@
 	"pinned": {
 		".github/workflows/doc-gate.yml": [
 			"7dbfc9eeecff7034aaf5646a4c81f83d2b09a9afe8919e9351379b5672cd7937",
-			"7709994ad6faaf5fdcfadf6dcb8347e81c81a26919cd47bd1a0c38487391b73b"
+			"7709994ad6faaf5fdcfadf6dcb8347e81c81a26919cd47bd1a0c38487391b73b",
+			"e15af31162f399c6cce98f40bb7d8c5bb3dec5e4e01da0982646ae4ce7de0fdd"
 		],
 		".github/workflows/doc-gate-integrity.yml": [
 			"0a3ea2a3456ac1ddec05c1fda481c466675c0740dfaf36243969c62fc9f3bfde",
-			"1e1c4a3984ffdeb89c0d3a3caa8ede30f8526c9cbbea5bbf3fbd4799afc69162"
+			"1e1c4a3984ffdeb89c0d3a3caa8ede30f8526c9cbbea5bbf3fbd4799afc69162",
+			"80842907a820c0631a3a6fd9d7a0f822a13f82079a6fbf4410e72099225bf902"
 		]
 	},
 	"genuine": {
