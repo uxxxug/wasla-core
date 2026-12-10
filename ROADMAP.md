@@ -5,6 +5,12 @@
 > `docs/governance/DOCUMENTATION_RULE.md`. This file is the Core ledger the gate requires for every
 > implementation change.
 
+## 2026-12-10 — Dependencies: @types/node 26 (Dependabot #76)
+
+**What:** `@types/node` `^22.10.2` → `^26.6.11` (dev), now that the runtime is Node 26 (#72). No source change.
+**Verification:** Node 26.15.0 — typecheck and build clean; without a database 987/179 and 0/1; with PostgreSQL 18
+1638/1638 and 1/1, nothing skipped.
+
 ## 2026-12-10 — Gate verifier 1.2.1 (step 2 of 2)
 
 **What:** `tools/doc-gate/integrity.mjs`, `integrity.test.mjs` and `INTEGRITY.sha256` change to the bytes step 1 (#99)
@@ -13,6 +19,7 @@ still unreachable it publishes a failure verdict on that stale commit instead of
 changes. A later PR drops the 1.2.0 hashes once Market, Move Pro and Trust carry 1.2.1.
 **Verification:** `sha256sum` of the three files equals the pinned values; `node --test tools/doc-gate/` 67/67
 (32 of them `integrity.test.mjs`); doc-gate-integrity on this PR runs from `main` and judges these bytes.
+
 
 ## 2026-12-10 — Runtime: Node 26 (Dependabot #72)
 
