@@ -47,7 +47,7 @@ import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { readFileSync, existsSync, appendFileSync } from "node:fs";
 
-export const INTEGRITY_VERSION = "1.2.0";
+export const INTEGRITY_VERSION = "1.2.1";
 export const PINS_PATH = "tools/doc-gate/WORKFLOW_PINS.json";
 const GITHUB_ACTIONS_APP = "github-actions";
 
@@ -440,6 +440,34 @@ export function evaluateDynamic({
 	return { errors, notes, pending };
 }
 
+/**
+ * 1.2.1 — the head commit the doc-gate run was for may no longer be reachable: a PR
+ * rebased (e.g. by Dependabot) after its doc-gate run started moves refs/pull/N/head,
+ * so the old SHA is never fetched and `git merge-base` used to crash the job (exit 2)
+ * with no verdict. That commit cannot be judged, so it gets an explicit failure
+ * verdict (fail-closed) and the current head is judged by its own run.
+ */
+export function headResolution({ headSha, present, prNumber, prHead }) {
+	if (present) return { evaluate: true };
+	const superseded = Boolean(prHead) && prHead !== headSha;
+	return {
+		evaluate: false,
+		conclusion: "failure",
+		title: superseded
+			? "PR head superseded — this commit was not evaluated"
+			: "Head commit unavailable — not evaluated",
+		lines: [
+			`- Commit \`${headSha}\` is not reachable from the repository (not in ${prNumber ? `refs/pull/${prNumber}/head` : "any fetched ref"}, and fetching it by SHA failed).`,
+			...(superseded
+				? [
+						`- PR #${prNumber} now points to \`${prHead}\`; that commit is judged by the doc-gate run of its own push.`,
+					]
+				: []),
+			"- Fail-closed: a commit whose tree cannot be read is never reported as verified.",
+		],
+	};
+}
+
 export function verdict(stat, dyn) {
 	const errors = [...stat.errors, ...dyn.errors];
 	if (errors.length)
@@ -635,6 +663,33 @@ export async function main(argv = process.argv.slice(2)) {
 			pinErrs.map((e) => `- ${e}`),
 		);
 	pinsName = pins.verdictCheck;
+
+	const hasCommit = (sha) => {
+		try {
+			git(repoDir, ["cat-file", "-e", `${sha}^{commit}`], { quiet: true });
+			return true;
+		} catch {
+			return false;
+		}
+	};
+	let present = hasCommit(headSha);
+	if (!present) {
+		try {
+			git(repoDir, ["fetch", "--no-tags", "-q", "origin", headSha], {
+				quiet: true,
+			});
+		} catch {}
+		present = hasCommit(headSha);
+	}
+	let prHead = null;
+	if (prNumber)
+		try {
+			prHead = git(repoDir, ["rev-parse", `refs/remotes/origin/pr-${prNumber}`], {
+				quiet: true,
+			}).trim();
+		} catch {}
+	const hr = headResolution({ headSha, present, prNumber, prHead });
+	if (!hr.evaluate) return publish(hr.conclusion, hr.title, hr.lines);
 
 	const mergeBase = git(repoDir, ["merge-base", base, headSha]).trim();
 	const changed = new Set(

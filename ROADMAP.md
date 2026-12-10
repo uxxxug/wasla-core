@@ -5,6 +5,15 @@
 > `docs/governance/DOCUMENTATION_RULE.md`. This file is the Core ledger the gate requires for every
 > implementation change.
 
+## 2026-12-10 — Gate verifier 1.2.1 (step 2 of 2)
+
+**What:** `tools/doc-gate/integrity.mjs`, `integrity.test.mjs` and `INTEGRITY.sha256` change to the bytes step 1 (#99)
+approved (`b6c89f35…`, `f775f02e…`, `a12f1eb6…`). 1.2.1 fetches a PR head by SHA before `merge-base`, and if it is
+still unreachable it publishes a failure verdict on that stale commit instead of crashing with exit 2. Nothing else
+changes. A later PR drops the 1.2.0 hashes once Market, Move Pro and Trust carry 1.2.1.
+**Verification:** `sha256sum` of the three files equals the pinned values; `node --test tools/doc-gate/` 67/67
+(32 of them `integrity.test.mjs`); doc-gate-integrity on this PR runs from `main` and judges these bytes.
+
 ## 2026-12-10 — Runtime: Node 26 (Dependabot #72)
 
 **What:** image `node:26-bookworm-slim` (Dependabot #72), `node-version: "26"` in the three `ci.yml` jobs, and
@@ -13,6 +22,7 @@ dropped corepack, so the consumer job installs `pnpm@9.15.9` from npm. The hash-
 their own two-step pin PR. `@types/node` 26 (#76) and `vitest` 5 (#77) follow as separate major updates (policy §٤).
 **Verification:** Node 26.15.0 — typecheck and build clean; without a database 987/179 and 0/1; with PostgreSQL 18
 1638/1638 and 1/1; MARKET core-e2e against this CORE 16/16 and 6/6; CI on the PR.
+
 
 ## 2026-12-10 — Gate verifier 1.2.1: pin the fingerprints (step 1 of 2)
 
