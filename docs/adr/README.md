@@ -33,6 +33,7 @@ record and is not restated here.
 | 0022 | Integration through CORE; repositories stay separate; network owned by CORE, stewarded by MOVE | `docs/data-ownership.md` (owned and stewarded lists); no code until a switch-point ADR | accepted, documentation only |
 | 0023 | Documentation in the same change is a merge gate | `tools/doc-gate/` engine + `policy.json`, `.github/workflows/doc-gate.yml` (`pull_request_target`, base-branch engine), required status `doc-gate`; policy `docs/governance/DOCUMENTATION_RULE.md`; text in `docs/adr/0023-documentation-in-the-same-change.md` | enforced in CI; ruleset activation recorded in `DOCUMENTATION_RULE.md §٧` |
 | 0024 | Identity link return event `core.identity.linked` v1 (owner decision D-2 = A) | `contracts/events/core.identity.linked.v1.schema.json`, `IdentityService.consumeIdentityLinked` (one transaction, outbox last), `tests/identity-link-return.test.ts`; text in `docs/adr/0024-identity-link-return-event.md` | implemented in CORE; MOVE consumer and round-trip proof tracked as O-8 |
+| 0025 | Tool registry contract in CORE; the tool plane and its runners run outside it | `contracts/tools/tool-manifest.v1.schema.json`, `contracts/tools/tool-record.v1.schema.json`, `tests/tool-registry-contract.test.ts`, `docs/tool-registry-contract.md`; text in `docs/adr/0025-tool-plane-outside-core.md` | contract published; no registry service, runner, migration or event producer |
 
 Any new synchronous path between systems, or any change to an ownership
 boundary, requires a new ADR before the code is written.

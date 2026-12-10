@@ -47,7 +47,9 @@
         "fulfillment_completed",
         "fulfillment_failed",
         "fulfillment_cancelled",
-        "subscription_past_due"
+        "subscription_past_due",
+        "order_confirmed",
+        "order_ready"
       ],
       "description": "Which message this is, from a closed set. An adapter may use it to pick a provider-side template; it must not need to parse the body to find out what happened."
     },

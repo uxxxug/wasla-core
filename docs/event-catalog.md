@@ -39,6 +39,13 @@ Delivery is at-least-once. Consumers must be idempotent on `event_id` via their 
 | `market.review.rated` | 1 | MARKET | implemented in local bus, no producer yet | `core.reputation.market-review` |
 | `market.review.retracted` | 1 | MARKET | implemented in local bus, no producer yet | `core.reputation.market-review-retraction` |
 | `move.identity.linked` | 1 | MOVE | implemented in local bus; MOVE producer written (stage I1), call site wired by P-1.7 in Move Pro | `core.identity.move-link` |
+| `market.notification.requested` | 1 | MARKET | implemented in local bus; MARKET emits it for order notifications (ADR 0026) | `core.notification.product-request` |
+
+### Events CORE emits because a product asked
+
+| Type | Version | Producer | Status | Notes |
+| --- | --- | --- | --- | --- |
+| `core.notification.issued` | 1 | CORE | implemented, emitted inside the notification request transaction | One per queued message. Payload carries no address and no personal data; the delivery log is the `notification` table (ADR 0026). |
 
 `implemented in local bus` means the schema, idempotent consumer and tests exist;
 production transport remains unproven until a broker or durable queue is selected.

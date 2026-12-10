@@ -22,6 +22,11 @@ import {
   type NotificationView,
 } from "./domain.js";
 import type { ChannelDirectory, NotificationChannel } from "./ports.js";
+import { renderRequestedNotification } from "./domain.js";
+import type { CanonicalEvent, NotificationRequestedPayload } from "../../platform/eventing/normalize.js";
+import type { TransactionBoundary } from "../../platform/persistence/transaction.js";
+import type { OutboxStore } from "../../platform/eventing/outbox.js";
+import { makeEvent } from "../../platform/eventing/envelope.js";
 import type { ClaimedNotification, NotificationStore } from "./repository.js";
 
 // ───────────────────────────── recipient configuration ─────────────────────────────
@@ -547,5 +552,195 @@ export class NotificationReadService {
   /** pending / processing / accepted / delivered / failed, plus derived retrying. */
   async counts(organizationId?: string | null): Promise<Record<string, number>> {
     return await this.store.counts(organizationId);
+  }
+}
+
+
+// ─────────────────────── product notification requests ───────────────────────
+
+/**
+ * Why a requested notification was not queued. Stable strings: operators grep
+ * them, and they are the answer a product's support flow needs.
+ */
+export type NotificationRequestRefusal =
+  | "template_unknown"
+  | "channel_unverified"
+  | "recipient_not_configured"
+  | "recipient_inactive";
+
+export interface NotificationRequestResult {
+  outcome: "queued" | "duplicate" | "refused";
+  reason: NotificationRequestRefusal | null;
+  notification_id: string | null;
+}
+
+/** Internal signal: the queue refused a duplicate, so the transaction rolls back. */
+class DuplicateRequest extends Error {}
+
+/**
+ * Turns a `market.notification.requested`-style event into at most one message.
+ *
+ * The request is *not* a business fact: a refusal is recorded (audit + result)
+ * and the event is still handled, because an order stays confirmed even if the
+ * recipient has no verified channel or no preference for this message. What is
+ * enforced here is what D-NOTIFICATION-CONTRACT asks for:
+ *
+ *  1. the template is one CORE owns and its facts are complete (content is
+ *     CORE's — the product cannot put arbitrary text on the channel);
+ *  2. the recipient is a CORE identity with a verified address on the channel;
+ *  3. the recipient has an active preference row for this channel: consent is a
+ *     row, not an assumption;
+ *  4. the idempotency key is (producer, request) so a redelivery or a retried
+ *     submit produces one message, not two.
+ */
+export class NotificationRequestService {
+  constructor(
+    private readonly store: NotificationStore,
+    private readonly directory: ChannelDirectory,
+    private readonly outbox: OutboxStore,
+    private readonly audit: AuditLog,
+    private readonly boundary: TransactionBoundary,
+    private readonly clock: Clock,
+    private readonly newId: () => string,
+  ) {}
+
+  async request(event: CanonicalEvent<NotificationRequestedPayload>): Promise<NotificationRequestResult> {
+    const payload = event.payload;
+    const rendered = renderRequestedNotification(payload.template_key, payload.data);
+    if (!rendered) return this.record(event, "template_unknown");
+
+    const address = await this.directory.verifiedAddress(payload.recipient_identity_id, payload.channel);
+    if (address === null) return this.record(event, "channel_unverified");
+
+    // A tenant-specific preference wins; a platform-wide one is the fallback,
+    // so a person can later accept notices from one tenant and not another
+    // without a schema change.
+    const recipient =
+      (await this.store.findRecipient(
+        payload.organization_id,
+        "core.notification.requested",
+        payload.recipient_identity_id,
+        payload.channel,
+      )) ??
+      (await this.store.findRecipient(
+        null,
+        "core.notification.requested",
+        payload.recipient_identity_id,
+        payload.channel,
+      ));
+    if (!recipient) return this.record(event, "recipient_not_configured");
+    if (!recipient.active) return this.record(event, "recipient_inactive");
+
+    const now = this.clock.now().toISOString();
+    const notificationId = this.newId();
+    // A notification is a CORE fact and the table's foreign key says so: every
+    // message points at a CORE event. CORE records its own
+    // `core.notification.issued` in the same transaction, and the notification
+    // references it. The event payload carries no address and no personal data.
+    const issued = makeEvent({
+      event_type: "core.notification.issued",
+      version: 1,
+      producer: "wasla-core",
+      occurred_at: this.clock.now(),
+      correlation_id: event.correlation_id,
+      causation_id: event.event_id,
+      entity_type: "notification",
+      entity_id: notificationId,
+      payload: {
+        notification_id: notificationId,
+        template_key: payload.template_key,
+        channel: payload.channel,
+      },
+    });
+
+    try {
+      await this.boundary.run(async (scope) => {
+        await this.outbox.append(issued, scope);
+        const inserted = await this.store.queue(
+          {
+            notification_id: notificationId,
+            event_id: issued.event_id,
+            recipient_id: recipient.recipient_id,
+            organization_id: payload.organization_id,
+            channel: payload.channel,
+            address,
+            template: rendered.template,
+            subject: rendered.subject,
+            body: rendered.body,
+            data: rendered.data,
+            // The producer's request id is the key: a retried submit with a new
+            // envelope event_id must still produce one message. The producer is
+            // part of it so two products cannot collide.
+            idempotency_key: `${event.producer}:${payload.request_id}`,
+            status: "pending",
+            attempts: 0,
+            last_error: null,
+            provider_message_id: null,
+            claim_token: null,
+            claimed_at: null,
+            next_attempt_at: now,
+            created_at: now,
+            accepted_at: null,
+            delivered_at: null,
+            failed_at: null,
+          },
+          scope,
+        );
+        // A duplicate throws so the outbox row it would have left behind is
+        // rolled back with it: no "issued" event for a message never queued.
+        if (!inserted) throw new DuplicateRequest();
+        await this.audit.record(
+          {
+            actor_type: "service",
+            // `audit_entry.actor_id` is a UUID column; the producer is named in
+            // the metadata instead of being smuggled into a key column.
+            actor_id: null,
+            action: "notification.requested",
+            entity_type: "notification",
+            entity_id: notificationId,
+            correlation_id: event.correlation_id,
+            metadata: {
+              request_id: payload.request_id,
+              template_key: payload.template_key,
+              channel: payload.channel,
+              source_event_id: event.event_id,
+              producer: event.producer,
+            },
+          },
+          scope,
+        );
+      });
+    } catch (error) {
+      if (error instanceof DuplicateRequest) {
+        return { outcome: "duplicate", reason: null, notification_id: null };
+      }
+      throw error;
+    }
+
+    return { outcome: "queued", reason: null, notification_id: notificationId };
+  }
+
+  /** A refusal is an audited fact, not silence. Written outside any transaction. */
+  private async record(
+    event: CanonicalEvent<NotificationRequestedPayload>,
+    reason: NotificationRequestRefusal,
+  ): Promise<NotificationRequestResult> {
+    await this.audit.record({
+      actor_type: "service",
+      actor_id: null,
+      action: "notification.refused",
+      entity_type: "identity",
+      entity_id: event.payload.recipient_identity_id,
+      correlation_id: event.correlation_id,
+      metadata: {
+        request_id: event.payload.request_id,
+        template_key: event.payload.template_key,
+        channel: event.payload.channel,
+        reason,
+        source_event_id: event.event_id,
+        producer: event.producer,
+      },
+    });
+    return { outcome: "refused", reason, notification_id: null };
   }
 }

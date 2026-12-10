@@ -10,8 +10,8 @@ Nothing here is deployed; no server has been ordered.
 | Item | Requirement | Where it comes from |
 |---|---|---|
 | Runtime | Node.js ≥ 20 (`engines.node`) | `package.json` |
-| Database | PostgreSQL; CI runs 16, the suite also passes on 17 (measured below) | `.github/workflows/ci.yml` |
-| Schema | 22 migrations, applied with `npm run db:up` (`scripts/db-migrate.mjs`) | `db/migrations/` |
+| Database | PostgreSQL; CI runs 17 (`postgres:17` pinned by digest), the suite also passes on 18 (measured 2026-12-08, §8) | `.github/workflows/ci.yml` |
+| Schema | 23 migrations (through `0023_trust_network`), applied with `npm run db:up` (`scripts/db-migrate.mjs`) | `db/migrations/` |
 | Process config | `PORT` (8080), `DATABASE_URL`, `NODE_ENV`, `SAMPLE_INTERVAL_MS` (15000) on the API; `OUTBOX_RELAY_INTERVAL_MS` (1000) on the relay | `src/server.ts`, `src/relay.ts` |
 | Network | `/ready` and `/metrics` must stay off the public internet (B-5); only the API routes are exposed | `src/app.ts` |
 | Outbound | No channel adapter ships; notifications end `failed` with `channel_adapter_not_configured` until one is wired | `createCoreApp` |
@@ -92,7 +92,7 @@ of ordering. Expected total with backups and an IPv4 address: about €21 a mont
 | D-0 | H-1…H-4 code is in review | CI green on that commit; `tests/hosting-entry.test.ts` starts the API against Postgres and `/ready` reports `"persistence":"postgres"` |
 | D-1 | Owner orders the VM and adds a fresh SSH key from their own device | Host-key fingerprint read by the owner matches the first connection |
 | D-2 | Install Node 20+, PostgreSQL, create role and database | `psql -c 'select version()'` as the CORE role |
-| D-3 | Deploy the built artefact, run `npm run db:up` | `npm run db:status` shows 22 applied, 0 pending |
+| D-3 | Deploy the built artefact, run `npm run db:up` | `npm run db:status` shows 23 applied, 0 pending |
 | D-3b | `docker compose -f deploy/compose.yaml up -d` (bundle, 2026-12-04) | Same checks as the CI job `container`: `/ready` = postgres, relay logs four workers |
 | D-4 | Start API and relay as services | `/ready` returns `ready` + `postgres` from inside the host; restart keeps data |
 | D-5 | Expose the API only | From outside: API answers, `/ready` and `/metrics` do not |
@@ -120,3 +120,35 @@ executed on each push by the CI job `container`, on a throwaway runner:
 What it does not prove: anything about the real VM (D-1 is the owner's order),
 DNS for the real domain, the offsite copy of the backup, or load on business
 routes (D-6).
+
+## 8. Measured deployment state (2026-12-08, `main` = `f9209dd`)
+
+Read, not assumed. **CORE is not deployed anywhere.** Status vocabulary: the
+code is Implemented, Tested and Merged; it is **not Deployed**, so nothing past
+that (Production-Verified, Production Ready) can be claimed.
+
+| Question | Measured answer | How |
+|---|---|---|
+| GitHub environments | none (`total_count: 0`) | `GET /repos/uxxxug/wasla-core/environments` |
+| GitHub deployments | none (`[]`) | `GET /repos/uxxxug/wasla-core/deployments` |
+| A workflow that deploys | none — `ci.yml`, `doc-gate.yml`, `doc-gate-integrity.yml` only; the `container` job runs the bundle on a throwaway runner and tears it down | `.github/workflows/` |
+| A server for CORE | none ordered; D-1 is still the owner's step | §6 |
+| Tests on this commit | suite pass 971 passed / 179 skipped, cluster pass 1 skipped (no database); 1622 + 1 passed, 0 skipped (PostgreSQL 18 locally, 17 in CI run `47969591228`) | `npm test` |
+| Schema | 23 migrations applied; newest rolled back and re-applied cleanly; 38 tables, all with RLS enabled and no policies (deny-by-default for any non-owner role) | `db-migrate.mjs`, `pg_class`, `pg_policies` |
+
+Two facts that bear on the first real deployment and are recorded here so they
+are not discovered on the VM:
+
+- **Runtime is Node 20, which reached end of life on 2026-04-30** and receives
+  no security releases. The image (`Dockerfile`), CI and the gate workflows all
+  run 20. On 2026-12-08 the full suite (both passes, with and without
+  PostgreSQL) and the typecheck were green on Node 26.14.0 LTS against
+  unchanged code; Dependabot #72 moves the image to `node:26-bookworm-slim`
+  and its `container` job is green. Moving CI and `engines` together with the
+  image is the remaining step (owner merge, policy §٤).
+- **Tenant isolation is enforced in the application, not by RLS.** Every table
+  has RLS enabled with zero policies, and CORE connects as the owning role, so
+  RLS blocks only other roles. That is the deny-by-default posture recorded
+  in `ROADMAP.md` (milestone 8), not a regression, but it means a query that forgets `organization_id` is not stopped by
+  the database.
+

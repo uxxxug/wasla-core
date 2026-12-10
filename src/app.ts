@@ -53,6 +53,7 @@ import {
   NotificationFanOut,
   NotificationReadService,
   NotificationRecipientRegistry,
+  NotificationRequestService,
 } from "./modules/notification/service.js";
 import { IdentityChannelDirectory } from "./modules/notification/identity-directory.js";
 import { registerNotificationRoutes } from "./modules/notification/http.js";
@@ -99,6 +100,11 @@ export interface CoreApp {
    * needs the same object the relay uses, not a copy of it.
    */
   notificationFanOut: NotificationFanOut;
+  /**
+   * Product-requested notifications (`market.notification.requested`). On the
+   * bundle so tests drive the same object the inbound bus calls.
+   */
+  notificationRequests: NotificationRequestService;
   audit: AuditLog;
   identity: IdentityService;
   organization: OrganizationService;
@@ -319,6 +325,23 @@ export function createCoreApp(
     },
   );
 
+  const notificationRequests = new NotificationRequestService(
+    store.notification,
+    channelDirectory,
+    outbox,
+    audit,
+    boundary,
+    clock,
+    newId,
+  );
+  // A product asks CORE to tell a person something. The request is consumed
+  // like any other inbound event, and a refusal is an audited outcome rather
+  // than a failed event: the business fact that produced it is MARKET's and
+  // stays true (D-NOTIFICATION-CONTRACT §6).
+  bus.subscribe("core.notification.product-request", "market.notification.requested", async (event) => {
+    await notificationRequests.request(event as never);
+  });
+
   const notificationRecipients = new NotificationRecipientRegistry(
     store.notification,
     channelDirectory,
@@ -461,6 +484,7 @@ export function createCoreApp(
     notifications,
     notificationDispatcher,
     notificationFanOut,
+    notificationRequests,
     audit,
     identity,
     organization,

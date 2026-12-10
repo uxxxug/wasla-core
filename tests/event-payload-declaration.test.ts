@@ -434,6 +434,45 @@ describe("event payload declaration", () => {
     );
     // core.identity.linked emitted
 
+    // ── product notification request (D-NOTIFICATION-CONTRACT) ──
+    // The request is inbound; the event CORE emits is `core.notification.issued`,
+    // recorded in the same transaction as the queued message.
+    const { identity: notified } = await core.identity.registerIdentity({
+      channel_type: "telegram",
+      external_id: `payload-gate-notify-${randomUUID()}`,
+      correlation_id: CORR,
+    });
+    await core.notificationRecipients.register({
+      organization_id: null,
+      event_type: "core.notification.requested",
+      identity_id: notified.identity_id,
+      channel: "telegram",
+      correlation_id: CORR,
+    });
+    await core.ingress.submit(
+      "wasla-market",
+      makeEvent({
+        event_type: "market.notification.requested",
+        version: 1,
+        producer: "wasla-market",
+        occurred_at: clock.now(),
+        correlation_id: CORR,
+        entity_type: "commercial_order",
+        entity_id: "payload-gate-order",
+        payload: {
+          request_id: "payload-gate-request",
+          organization_id: organizationId,
+          recipient_identity_id: notified.identity_id,
+          channel: "telegram",
+          template_key: "order_ready",
+          data: { order_reference: "payload-gate-order" },
+          requested_at: clock.now().toISOString(),
+        },
+      }),
+    );
+    await core.dispatcher.drainOnce();
+    // core.notification.issued emitted
+
     events = await emittedEvents(core);
   });
 

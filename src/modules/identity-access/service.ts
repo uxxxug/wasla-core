@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 import type { TransactionBoundary } from "../../platform/persistence/transaction.js";
 import type { Clock } from "../../platform/clock.js";
 import { conflict, forbidden, invalid, notFound, unauthenticated } from "../../platform/errors.js";
-import { assertId, hashToken, newId, newToken } from "../../platform/ids.js";
+import { assertId, hashToken, isId, newId, newToken } from "../../platform/ids.js";
 import type { AuditLog } from "../../platform/audit/audit.js";
 import { makeEvent } from "../../platform/eventing/envelope.js";
 import type { EventEnvelope } from "../../platform/eventing/envelope.js";
@@ -139,6 +139,14 @@ export class IdentityService {
     private readonly audit: AuditLog,
     private readonly clock: Clock,
   ) {}
+
+  /** Read one identity for a service that holds only its id. Throws when absent. */
+  async requireIdentity(identityId: string): Promise<Identity> {
+    if (!isId(identityId)) throw invalid("identity_id must be a UUID");
+    const identity = await this.repo.getIdentity(identityId);
+    if (!identity) throw notFound("identity not found");
+    return identity;
+  }
 
   /**
    * Resolve-or-create by channel link. Idempotent: calling twice with the same

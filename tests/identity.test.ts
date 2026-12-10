@@ -172,4 +172,16 @@ describe("authorization and tenant isolation", () => {
 
     expect(() => core.identity.authorize(actor, "organization.read", testId("org-2"))).toThrow(/not a member/);
   });
+
+  it('reads an identity by id and refuses an unknown one', async () => {
+    const core = await app();
+    const { identity } = await core.identity.registerIdentity({
+      channel_type: 'telegram',
+      external_id: 'tg-read-1',
+      correlation_id: 'corr-read',
+    });
+    expect((await core.identity.requireIdentity(identity.identity_id)).identity_id).toBe(identity.identity_id);
+    await expect(core.identity.requireIdentity(testId('missing-identity'))).rejects.toThrow(/not found/);
+    await expect(core.identity.requireIdentity('not-a-uuid')).rejects.toThrow(/UUID/);
+  });
 });

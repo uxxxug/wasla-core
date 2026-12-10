@@ -10,8 +10,8 @@
 | المصدر | ما يفعله | الحالة في 2026-12-06 |
 | --- | --- | --- |
 | تنبيهات Dependabot (alerts) | تكشف ثغرة معروفة (GHSA) في شجرة الاعتماديات | مفعّلة على core · market · move-pro · trust |
-| تحديثات الأمان (security updates) | يفتح Dependabot طلباً يرفع الحزمة المصابة إلى أول إصدار مُصلَح | مفعّلة على core · market · move-pro (`PUT repos/:o/:r/automated-security-fixes`، §٩) |
-| تحديثات الإصدارات (version updates) | طلبات أسبوعية حسب `.github/dependabot.yml` | core · market · move-pro (كل مستودع ملفه) |
+| تحديثات الأمان (security updates) | يفتح Dependabot طلباً يرفع الحزمة المصابة إلى أول إصدار مُصلَح | **مفعّلة على الأربعة والتحقق بقراءة عكسية `enabled: true`** (2026-12-06؛ كانت مسجّلةً «مفعّلة» وهي معطّلة فعلاً — انظر `DEPENDENCY_LOG.md` § القياسات) |
+| تحديثات الإصدارات (version updates) | طلبات أسبوعية حسب `.github/dependabot.yml` | core · market · move-pro · trust (كل مستودع ملفه) — أُضيف ملف trust في 2026-12-06 |
 
 لقطة التنبيهات المفتوحة يوم التفعيل (تُحدَّث في `DEPENDENCY_LOG.md` لا هنا): core 16 (كلها `development`:
 vitest/tinypool/vite/esbuild/source-map-js؛ منها 3 critical و2 high)، market 28 (vite ×3 تطبيقات و`i18next`)،

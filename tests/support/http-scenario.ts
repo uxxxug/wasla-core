@@ -175,6 +175,8 @@ export async function runScenario(): Promise<Scenario> {
   const issuedSession = bodyOf<{ session_id: string }>(issued);
 
   await call("GET", "/v1/sessions/current", "/v1/sessions/current");
+  // The identity a product reads back before linking a resource to it.
+  await call("GET", "/v1/identities/:identity_id", `/v1/identities/${subjectPrincipal.identity_id}`);
   // Somebody else's session, which needs `identity.write` — also the
   // administrator's. A caller ending its own session would leave every later
   // call in this scenario holding a revoked token.

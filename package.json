@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "WASLA CORE \u2014 shared operating layer, shared engines, event backbone, fulfillment coordination.",
+  "description": "WASLA CORE — shared operating layer, shared engines, event backbone, fulfillment coordination.",
   "engines": {
     "node": ">=20"
   },
@@ -29,12 +29,12 @@
     "test:cluster": "WASLA_TEST_PASS=cluster vitest run"
   },
   "dependencies": {
-    "pg": "^8.23.0"
+    "pg": "^8.23.1"
   },
   "devDependencies": {
     "@types/node": "^22.10.2",
     "@types/pg": "^8.23.1",
-    "typescript": "^5.7.2",
-    "vitest": "^2.1.8"
+    "typescript": "^7.0.2",
+    "vitest": "^4.1.12"
   }
 }

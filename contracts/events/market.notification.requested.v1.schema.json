@@ -1,0 +1,82 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.wasla/events/market.notification.requested.v1.schema.json",
+  "title": "market.notification.requested v1",
+  "description": "Emitted by MARKET through its transactional outbox and submitted to CORE's /v1/events edge. It asks CORE to deliver one message to one CORE identity, on one channel, using a CORE-owned template. MARKET owns the business event and its content; CORE owns routing, recipient eligibility, the template, the channel, deduplication, retry and the delivery log. A refused or failed notification never changes the business fact that produced it — the request is a separate event whose processing outcome is recorded in CORE's audit trail.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "request_id",
+    "organization_id",
+    "recipient_identity_id",
+    "channel",
+    "template_key",
+    "data",
+    "requested_at"
+  ],
+  "properties": {
+    "request_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "description": "MARKET's idempotency key for this request, unique per producer. Combined with the envelope event_id it makes a redelivery of the same request cost nothing: CORE's notification table refuses the second row."
+    },
+    "organization_id": {
+      "type": "string",
+      "format": "uuid",
+      "description": "The CORE organization (tenant) the recipient belongs to. CORE refuses a recipient whose membership is not in this organization."
+    },
+    "recipient_identity_id": {
+      "type": "string",
+      "format": "uuid",
+      "description": "The recipient as a CORE identity. MARKET never sends an address; CORE resolves the address from the identity's verified channel link."
+    },
+    "channel": {
+      "type": "string",
+      "enum": [
+        "telegram",
+        "email",
+        "phone"
+      ],
+      "description": "The channel to deliver on. It must be a channel CORE can receive on and one the recipient has an active preference for."
+    },
+    "template_key": {
+      "type": "string",
+      "enum": [
+        "order_confirmed",
+        "order_ready"
+      ],
+      "description": "A CORE-owned message template. MARKET does not send subject or body: the words a person reads are CORE's contract, so a product cannot put arbitrary text on CORE's channel."
+    },
+    "data": {
+      "type": "object",
+      "description": "The named facts the template renders. The allowed keys depend on template_key and are validated by CORE (order_reference for both; store_name for order_confirmed). No free text, no addresses, no credentials.",
+      "additionalProperties": {
+        "type": [
+          "string",
+          "number",
+          "boolean"
+        ]
+      }
+    },
+    "requested_at": {
+      "type": "string",
+      "format": "date-time",
+      "description": "When MARKET decided to notify. A producer claim; CORE stamps its own received_at and uses that to order attempts."
+    }
+  },
+  "examples": [
+    {
+      "request_id": "order-8821-confirmed-1",
+      "organization_id": "e83f50cc-5808-4873-b58a-722cc3f58070",
+      "recipient_identity_id": "6b1f2c6e-2f8a-4a1d-9f0e-52ac9a2f3b41",
+      "channel": "telegram",
+      "template_key": "order_confirmed",
+      "data": {
+        "order_reference": "order-8821",
+        "store_name": "Noura Coffee"
+      },
+      "requested_at": "2026-09-12T09:15:00.000Z"
+    }
+  ]
+}
