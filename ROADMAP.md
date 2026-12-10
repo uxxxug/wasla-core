@@ -5,6 +5,14 @@
 > `docs/governance/DOCUMENTATION_RULE.md`. This file is the Core ledger the gate requires for every
 > implementation change.
 
+## 2026-12-10 — Dependencies: pg 8.23.1 and TypeScript 7.0.2
+
+**What:** `pg` `^8.23.1` (patch) and `typescript` `^7.0.2` (dev), replacing Dependabot #75 and #78 with one PR that
+carries the declaration block and the `DEPENDENCY_LOG.md` row they lacked. Independent of the Node runtime.
+**Verification:** Node 20.20.2 — typecheck and build clean; without a database 987 passed / 179 skipped and 0/1;
+with PostgreSQL 18, 1638/1638 and 1/1, nothing skipped; emitted `dist/*.js` byte-identical to TypeScript 5.9.3
+(only the 65 `.js.map` files differ).
+
 ## 2026-12-10 — Gate and CI workflows on actions v7 (step 2 of 2)
 
 **What:** `doc-gate.yml`, `doc-gate-integrity.yml` and `ci.yml` move from `actions/checkout` v4 / `actions/setup-node` v4
