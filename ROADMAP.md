@@ -5,6 +5,15 @@
 > `docs/governance/DOCUMENTATION_RULE.md`. This file is the Core ledger the gate requires for every
 > implementation change.
 
+## 2026-12-10 — Gate verifier 1.2.1 (step 2 of 2)
+
+**What:** `tools/doc-gate/integrity.mjs`, `integrity.test.mjs` and `INTEGRITY.sha256` change to the bytes step 1 (#99)
+approved (`b6c89f35…`, `f775f02e…`, `a12f1eb6…`). 1.2.1 fetches a PR head by SHA before `merge-base`, and if it is
+still unreachable it publishes a failure verdict on that stale commit instead of crashing with exit 2. Nothing else
+changes. A later PR drops the 1.2.0 hashes once Market, Move Pro and Trust carry 1.2.1.
+**Verification:** `sha256sum` of the three files equals the pinned values; `node --test tools/doc-gate/` 67/67
+(32 of them `integrity.test.mjs`); doc-gate-integrity on this PR runs from `main` and judges these bytes.
+
 ## 2026-12-10 — Gate verifier 1.2.1: pin the fingerprints (step 1 of 2)
 
 **Why:** `doc-gate-integrity` crashed on `main` (exit 2, no verdict) whenever a PR was rebased after its `doc-gate`
