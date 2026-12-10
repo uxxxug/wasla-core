@@ -5,6 +5,14 @@
 > `docs/governance/DOCUMENTATION_RULE.md`. This file is the Core ledger the gate requires for every
 > implementation change.
 
+## 2026-12-10 — Gate and CI workflows on actions v7 (step 2 of 2)
+
+**What:** `doc-gate.yml`, `doc-gate-integrity.yml` and `ci.yml` move from `actions/checkout` v4 / `actions/setup-node` v4
+to v7.0.1 (`3d3c42e5…`) / v7.2.0 (`8fccf151…`), full SHAs. Only those `uses:` lines change; the gate files now hash to
+the fingerprints step 1 (#96) approved (`e15af311…`, `80842907…`). Supersedes Dependabot #73 and #74. `node-version`
+stays `20` here; the Node 26 migration is a separate dependency change (#72/#76/#77). A follow-up drops the old hashes.
+**Verification:** `sha256sum` of both gate files equals the pinned values; CI on this PR.
+
 ## 2026-12-10 — Gate workflows: pin the actions v7 fingerprints (step 1 of 2)
 
 **What:** `tools/doc-gate/WORKFLOW_PINS.json` accepts, alongside the current ones, the sha256 of `doc-gate.yml` and
