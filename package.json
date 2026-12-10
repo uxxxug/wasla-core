@@ -5,7 +5,7 @@
   "type": "module",
   "description": "WASLA CORE — shared operating layer, shared engines, event backbone, fulfillment coordination.",
   "engines": {
-    "node": ">=20"
+    "node": ">=26"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
