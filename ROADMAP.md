@@ -5,6 +5,16 @@
 > `docs/governance/DOCUMENTATION_RULE.md`. This file is the Core ledger the gate requires for every
 > implementation change.
 
+## 2026-12-10 — Gate verifier 1.2.2 (step 2 of 2)
+
+**What:** `tools/doc-gate/integrity.mjs` 1.2.2, `integrity.test.mjs` and `INTEGRITY.sha256` change to exactly the bytes
+approved in #101 (`9e7e485a…` · `f661b7db…` · `06d82e6d…`). A pending verdict is no longer published as an
+`in_progress` check run, and a completed verdict completes any stale run of the same name that GitHub Actions left on the
+head (the cause of `"doc-gate-integrity" is expected` on wasla-trust#52). Then the same two steps go to Market, Move Pro
+and Trust, and a later PR drops the 1.2.1 hashes.
+**Verification:** `node --test tools/doc-gate/` 72/72 locally; the merged PR's own run is judged by 1.2.1 from `main`
+(workflow_run), and the first run after merge is the first one judged by 1.2.2.
+
 ## 2026-12-10 — Gate verifier 1.2.2: pin the fingerprints (step 1 of 2)
 
 **Why:** a pending verdict was published as an `in_progress` check run that nothing ever completed. On wasla-trust#52
