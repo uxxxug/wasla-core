@@ -19,6 +19,7 @@ import {
 	actionRefViolations,
 	VERIFIER_PATHS,
 	headResolution,
+	publishPlan,
 	main,
 } from "./integrity.mjs";
 
@@ -527,4 +528,99 @@ test("PROBE: main() on a rebased PR's old head publishes a failure verdict inste
 	const out = logs.join("\n");
 	assert.match(out, /PR head superseded/);
 	assert.ok(out.includes(newHead));
+});
+
+// ── 1.2.2: a pending verdict is never published; stale in-progress verdicts are completed ──
+
+test("publishPlan: pending verdict publishes nothing (a missing required check blocks the same way)", () => {
+	assert.deepEqual(
+		publishPlan({ conclusion: null, existing: [{ id: 1, status: "in_progress", app: { slug: "github-actions" } }] }),
+		{ create: false, complete: [] },
+	);
+});
+
+test("publishPlan: completed verdict completes every stale GitHub Actions run of the same name", () => {
+	const existing = [
+		{ id: 1, status: "in_progress", app: { slug: "github-actions" } },
+		{ id: 2, status: "completed", conclusion: "success", app: { slug: "github-actions" } },
+		{ id: 3, status: "queued", app: { slug: "github-actions" } },
+		{ id: 4, status: "in_progress", app: { slug: "some-other-app" } },
+	];
+	for (const conclusion of ["success", "failure"])
+		assert.deepEqual(publishPlan({ conclusion, existing }), { create: true, complete: [1, 3] });
+});
+
+test("publishPlan: another app's run is never touched (it cannot be, and it is not ours to settle)", () => {
+	assert.deepEqual(
+		publishPlan({ conclusion: "success", existing: [{ id: 9, status: "in_progress", app: { slug: "evil" } }] }),
+		{ create: true, complete: [] },
+	);
+});
+
+test("PROBE: main() publishes a completed verdict and completes the stale in-progress run left on the head", async () => {
+	const { mkdtempSync, mkdirSync, writeFileSync, copyFileSync } = await import("node:fs");
+	const { tmpdir } = await import("node:os");
+	const { execFileSync } = await import("node:child_process");
+	const g = (cwd, ...a) => execFileSync("git", a, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
+	const root = mkdtempSync(join(tmpdir(), "integrity-stale-"));
+	const work = join(root, "work");
+	mkdirSync(join(work, "tools/doc-gate"), { recursive: true });
+	g(root, "init", "-q", "-b", "main", work);
+	g(work, "config", "user.email", "t@example.invalid");
+	g(work, "config", "user.name", "t");
+	copyFileSync(join(HERE, "WORKFLOW_PINS.json"), join(work, "tools/doc-gate/WORKFLOW_PINS.json"));
+	g(work, "add", "-A");
+	g(work, "commit", "-qm", "base");
+	g(work, "checkout", "-qb", "pr");
+	writeFileSync(join(work, "a.txt"), "old\n");
+	g(work, "add", "-A");
+	g(work, "commit", "-qm", "old head");
+	const oldHead = g(work, "rev-parse", "HEAD");
+	g(work, "reset", "-q", "--hard", "main");
+	writeFileSync(join(work, "a.txt"), "new\n");
+	g(work, "add", "-A");
+	g(work, "commit", "-qm", "rebased head");
+	const newHead = g(work, "rev-parse", "HEAD");
+	const origin = join(root, "origin.git");
+	g(root, "clone", "-q", "--bare", "--no-local", work, origin);
+	g(origin, "update-ref", "refs/pull/7/head", newHead);
+	const clone = join(root, "clone");
+	g(root, "clone", "-q", "--no-local", origin, clone);
+	const calls = [];
+	const origFetch = globalThis.fetch;
+	globalThis.fetch = async (url, init = {}) => {
+		calls.push({ url: String(url), method: init.method || "GET", body: init.body ? JSON.parse(init.body) : null });
+		const json = String(url).includes("/check-runs?check_name=")
+			? { check_runs: [
+					{ id: 41, name: "doc-gate-integrity", status: "in_progress", app: { slug: "github-actions" } },
+					{ id: 42, name: "doc-gate-integrity", status: "completed", conclusion: "success", app: { slug: "github-actions" } },
+				] }
+			: {};
+		return new Response(JSON.stringify(json), { status: 200, headers: { "content-type": "application/json" } });
+	};
+	const orig = console.log;
+	console.log = () => {};
+	let code;
+	try {
+		code = await main(["--repo-dir", clone, "--repo", "o/r", "--pr", "7", "--head", oldHead, "--base", "main"]);
+	} finally {
+		console.log = orig;
+		globalThis.fetch = origFetch;
+	}
+	assert.equal(code, 0);
+	const posts = calls.filter((c) => c.method === "POST");
+	assert.equal(posts.length, 1, "exactly one verdict is created");
+	assert.equal(posts[0].body.status, "completed");
+	assert.equal(posts[0].body.conclusion, "failure", "an unreadable head is still fail-closed");
+	const patches = calls.filter((c) => c.method === "PATCH");
+	assert.deepEqual(patches.map((c) => c.url.replace(/^.*check-runs\//, "")), ["41"], "only the stale run is completed");
+	assert.equal(patches[0].body.status, "completed");
+	assert.equal(patches[0].body.conclusion, "failure");
+	assert.ok(!("head_sha" in patches[0].body) && !("name" in patches[0].body));
+	assert.ok(!calls.some((c) => c.body?.status === "in_progress"), "no in_progress check run is ever written");
+});
+
+test("SOURCE: the verifier never writes an in_progress check run", () => {
+	const src = readFileSync(join(HERE, "integrity.mjs"), "utf8");
+	assert.ok(!/status\s*=\s*"in_progress"|status:\s*"in_progress"/.test(src));
 });
