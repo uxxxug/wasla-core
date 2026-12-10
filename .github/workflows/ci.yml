@@ -76,6 +76,77 @@ jobs:
   # It runs here, not in the previous change: the two gate workflows are only
   # pinned by this change, and a guard that rejects files it has not converted
   # yet would be red for the wrong reason.
+  # Consumer compatibility (contract registry docs/governance/CONTRACT_REGISTRY.md §3):
+  # a CORE change that breaks a consumer must fail HERE, before merge — not on
+  # the consumer's next unrelated PR. This job builds THIS commit of CORE and
+  # runs MARKET's own real-CORE suites (MARKET main, its scripts unmodified)
+  # against it: identity resolve/read, sessions, access checks, events,
+  # notification contract, fail-closed on outage. Loopback only; throw-away
+  # credentials minted by CORE's own bootstrap; no secret.
+  consumer-market:
+    name: Consumer compatibility (wasla-market core-e2e)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    services:
+      postgres:
+        image: "postgres:17@sha256:97fb53376be3e4fb1a8a61421daa69dcc3bf2fa39bda3259f5245f9a455af1a9"
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 1
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "20"
+      - name: build (CORE, this commit)
+        run: |
+          npm ci --no-audit --no-fund
+          npm run build
+      - name: wasla-market (consumer, default branch)
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          repository: uxxxug/wasla-market
+          path: .wasla-market
+          fetch-depth: 1
+          persist-credentials: false
+      - name: install (MARKET)
+        working-directory: .wasla-market
+        run: |
+          corepack enable
+          corepack prepare pnpm@9.15.9 --activate
+          pnpm install --frozen-lockfile
+      - name: bring up CORE + MARKET databases
+        working-directory: .wasla-market
+        env:
+          CORE_DIR: ${{ github.workspace }}
+          PG_ADMIN_URL: postgres://postgres:postgres@127.0.0.1:5432
+        run: bash scripts/ci/core-e2e/up.sh
+      - name: "MARKET core-client against this CORE (missing env fails, never skips)"
+        working-directory: .wasla-market/packages/core-client
+        run: npx vitest run src/__tests__/core.integration.test.ts
+      - name: "MARKET -> CORE -> MOVE simulator against this CORE"
+        working-directory: .wasla-market
+        run: >-
+          DATABASE_URL="$WASLA_CORE_E2E_DELIVERY_IT_DATABASE_URL"
+          pnpm --filter @wasla/delivery-service exec vitest run --config vitest.integration.config.ts
+          src/__tests__/core-cross-system.integration.test.ts
+      - name: CORE and relay logs
+        if: always()
+        run: |
+          for f in .wasla-market/.core-e2e/logs/*.log; do
+            [ -f "$f" ] || continue
+            echo "::group::$f"; tail -n 200 "$f"; echo "::endgroup::"
+          done
+
   action-pins:
     name: Action pins (SHA)
     runs-on: ubuntu-latest

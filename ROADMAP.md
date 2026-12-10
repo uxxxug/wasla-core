@@ -11,6 +11,16 @@
 `doc-gate-integrity.yml` with `actions/checkout` v7.0.1 and `actions/setup-node` v7.2.0 (full SHAs, verified
 against the upstream tags). Nothing else changes; step 2 changes the workflows, a later PR drops the old hashes.
 **Verification:** `integrity.test.mjs` 28/28; fingerprints computed on the exact bytes step 2 will commit.
+## 2026-12-10 — Consumer compatibility gate and the cross-repo contract registry
+
+**What:** CI gains `Consumer compatibility (wasla-market core-e2e)`: it builds the CORE commit under test and runs
+MARKET's own real-CORE suites (`core.integration.test.ts`, `core-cross-system.integration.test.ts`, from MARKET
+`main`, unmodified) against it, so a CORE change that breaks MARKET fails before merge instead of on MARKET's next
+PR. `docs/governance/CONTRACT_REGISTRY.md` is the cross-repo registry: owner, consumers, version, back-compat,
+authn/authz, errors, retry, timeout, failure behaviour and the test that proves each contract, plus the gaps
+(Trust and Move Pro have no real-CORE check yet; identity read is not organization-scoped).
+**Verification:** MARKET's suites against CORE `d663a90` locally: core-client 16/16, cross-system 6/6.
+**Not proven here:** Trust or Move Pro compatibility against a real CORE.
 
 ## 2026-12-08 — Re-verification of `main` (`f9209dd`): counts, hosting state, Dependabot #72–#78
 
