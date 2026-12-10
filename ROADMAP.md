@@ -5,6 +5,15 @@
 > `docs/governance/DOCUMENTATION_RULE.md`. This file is the Core ledger the gate requires for every
 > implementation change.
 
+## 2026-12-10 — Dependencies: vitest 5.1.2 (#77)
+
+**What:** `vitest` `^4.1.12` → `^5.1.2` (dev only), merged on its own (DEPENDENCY_POLICY §4). The reason it was held on
+2026-12-08 (vitest 5 `engines` excludes Node 20) is gone: every CI job that runs vitest uses Node 26 since #72; the two
+gate workflows on Node 20 run only `node --test`.
+**Verification:** Node 26.15.0, clean `npm ci`, `main` merged (`e6eda876`): typecheck and build clean with no code or
+config change; without a database 987 passed / 179 skipped; with PostgreSQL 18 1638/1638 and 1/1, nothing skipped; no
+deprecation warning in the logs.
+
 ## 2026-12-10 — Gate verifier 1.2.2 (step 2 of 2)
 
 **What:** `tools/doc-gate/integrity.mjs` 1.2.2, `integrity.test.mjs` and `INTEGRITY.sha256` change to exactly the bytes
