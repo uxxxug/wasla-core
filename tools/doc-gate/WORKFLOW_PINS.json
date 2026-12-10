@@ -21,18 +21,18 @@
 	"verdictCheck": "doc-gate-integrity",
 	"verifier": {
 		"tools/doc-gate/INTEGRITY.sha256": [
-			"98311d131e734c1838a707ab3a806b89ff61db3eebb6895897b17208797d781a",
+			"06d82e6dcf8c3194d6f09c4dfad68975c1d055010d292e4858c151c24b9fa9ae",
 			"a12f1eb6c0a0417d667c503e1db5e0c9263b73f0dfd814fdcb5b37201a822734"
 		],
 		"tools/doc-gate/doc-gate.mjs": [
 			"64ded7582f437a74ee8848ba4990bf4d1ca4799656dea55779cb5a14b308f59b"
 		],
 		"tools/doc-gate/integrity.mjs": [
-			"52492aeec9ca89ee9b1656b750721ba5855749a653317170eaaf13768093a30e",
+			"9e7e485a138bc1e8547d755a0491345134be485e51f6a244cd84d6d378cdd7ca",
 			"b6c89f35a132415add5fd0c6a52fee40761ac2795c6c0303d1cef97f4e3f849c"
 		],
 		"tools/doc-gate/integrity.test.mjs": [
-			"fe1f3401e95f9a8983f3ef688840e479b113f89e33bb3401d752185e377b140f",
+			"f661b7db71e95ef76b0995d266d50265b4e6164a596b2a4f856867da5e197709",
 			"f775f02ebb603475f95e00d6b5cc8b9879519e55900ba17e49ca13594400ab5e"
 		],
 		"tools/doc-gate/policy.json": [

@@ -5,6 +5,34 @@
 > `docs/governance/DOCUMENTATION_RULE.md`. This file is the Core ledger the gate requires for every
 > implementation change.
 
+## 2026-12-10 — Gate verifier 1.2.2 (step 2 of 2)
+
+**What:** `tools/doc-gate/integrity.mjs` 1.2.2, `integrity.test.mjs` and `INTEGRITY.sha256` change to exactly the bytes
+approved in #101 (`9e7e485a…` · `f661b7db…` · `06d82e6d…`). A pending verdict is no longer published as an
+`in_progress` check run, and a completed verdict completes any stale run of the same name that GitHub Actions left on the
+head (the cause of `"doc-gate-integrity" is expected` on wasla-trust#52). Then the same two steps go to Market, Move Pro
+and Trust, and a later PR drops the 1.2.1 hashes.
+**Verification:** `node --test tools/doc-gate/` 72/72 locally; the merged PR's own run is judged by 1.2.1 from `main`
+(workflow_run), and the first run after merge is the first one judged by 1.2.2.
+
+## 2026-12-10 — Gate verifier 1.2.2: pin the fingerprints (step 1 of 2)
+
+**Why:** a pending verdict was published as an `in_progress` check run that nothing ever completed. On wasla-trust#52
+(`7a31ad6e`) the first `doc-gate` run was cancelled by its concurrency group; its `workflow_run` started the verifier
+while the genuine run was still going, so the verifier published «Waiting for the genuine doc-gate run» (check run
+`149209998956`). Every later verdict was a new check run (`POST`), so that one stayed `in_progress` next to three
+successful ones, and the ruleset refused the merge: «Required status check "doc-gate-integrity" is expected». No
+protection was relaxed; a new head commit got a clean run.
+**What:** `tools/doc-gate/WORKFLOW_PINS.json` accepts the sha256 of `integrity.mjs` 1.2.2 (`9e7e485a…`), its
+`integrity.test.mjs` (`f661b7db…`) and `INTEGRITY.sha256` (`06d82e6d…`), and drops the 1.2.0 hashes (`main` runs 1.2.1).
+1.2.2: a pending verdict publishes nothing (a missing required check blocks exactly like a pending one, and the genuine
+run's completion always triggers the verdict); a completed verdict also completes, with the same verdict, every check run
+of that name on that head that GitHub Actions left `queued`/`in_progress`. Step 2 changes the files.
+**Verification:** with the step-2 bytes over this branch `node --test tools/doc-gate/` is 72/72; on this tree 67/67.
+Four new tests fail against 1.2.1 (pending published, stale run not completed, `in_progress` written) and pass on 1.2.2;
+the probe runs `main()` without `--dry-run` against a mocked API and asserts one completed verdict plus one `PATCH` of
+the stale run only.
+
 ## 2026-12-10 — Dependencies: @types/node 26 (Dependabot #76)
 
 **What:** `@types/node` `^22.10.2` → `^26.6.11` (dev), now that the runtime is Node 26 (#72). No source change.
