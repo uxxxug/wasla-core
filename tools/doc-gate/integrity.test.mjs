@@ -18,6 +18,8 @@ import {
 	PINS_PATH,
 	actionRefViolations,
 	VERIFIER_PATHS,
+	headResolution,
+	main,
 } from "./integrity.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -458,4 +460,71 @@ test("actionRefViolations: a workflow cannot hide an unpinned ref from the verdi
 		r.errors.some((e) => e.includes("تحقّق ٤")),
 		"unpinned ref must fail the static verdict",
 	);
+});
+
+// ── 1.2.1: head commit no longer reachable (PR rebased after its doc-gate run) ──
+
+test("headResolution: present head → evaluate", () => {
+	assert.deepEqual(
+		headResolution({ headSha: "a", present: true, prNumber: 7, prHead: "b" }),
+		{ evaluate: true },
+	);
+});
+
+test("headResolution: unreachable head of a moved PR → failure verdict, names the new head", () => {
+	const r = headResolution({ headSha: "a".repeat(40), present: false, prNumber: 7, prHead: "b".repeat(40) });
+	assert.equal(r.evaluate, false);
+	assert.equal(r.conclusion, "failure");
+	assert.match(r.title, /superseded/);
+	assert.ok(r.lines.some((l) => l.includes("b".repeat(40))));
+});
+
+test("headResolution: unreachable head with no PR ref → failure, never success", () => {
+	const r = headResolution({ headSha: "a".repeat(40), present: false, prNumber: undefined, prHead: null });
+	assert.equal(r.conclusion, "failure");
+	assert.match(r.title, /unavailable/);
+});
+
+test("PROBE: main() on a rebased PR's old head publishes a failure verdict instead of crashing", async () => {
+	const { mkdtempSync, mkdirSync, writeFileSync, copyFileSync } = await import("node:fs");
+	const { tmpdir } = await import("node:os");
+	const { execFileSync } = await import("node:child_process");
+	const g = (cwd, ...a) => execFileSync("git", a, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
+	const root = mkdtempSync(join(tmpdir(), "integrity-superseded-"));
+	const work = join(root, "work");
+	mkdirSync(join(work, "tools/doc-gate"), { recursive: true });
+	g(root, "init", "-q", "-b", "main", work);
+	g(work, "config", "user.email", "t@example.invalid");
+	g(work, "config", "user.name", "t");
+	copyFileSync(join(HERE, "WORKFLOW_PINS.json"), join(work, "tools/doc-gate/WORKFLOW_PINS.json"));
+	g(work, "add", "-A");
+	g(work, "commit", "-qm", "base");
+	g(work, "checkout", "-qb", "pr");
+	writeFileSync(join(work, "a.txt"), "old\n");
+	g(work, "add", "-A");
+	g(work, "commit", "-qm", "old head");
+	const oldHead = g(work, "rev-parse", "HEAD");
+	g(work, "reset", "-q", "--hard", "main");
+	writeFileSync(join(work, "a.txt"), "new\n");
+	g(work, "add", "-A");
+	g(work, "commit", "-qm", "rebased head");
+	const newHead = g(work, "rev-parse", "HEAD");
+	const origin = join(root, "origin.git");
+	g(root, "clone", "-q", "--bare", "--no-local", work, origin);
+	g(origin, "update-ref", "refs/pull/7/head", newHead);
+	const clone = join(root, "clone");
+	g(root, "clone", "-q", "--no-local", origin, clone);
+	const logs = [];
+	const orig = console.log;
+	console.log = (m) => logs.push(String(m));
+	let code;
+	try {
+		code = await main(["--dry-run", "--repo-dir", clone, "--repo", "o/r", "--pr", "7", "--head", oldHead, "--base", "main"]);
+	} finally {
+		console.log = orig;
+	}
+	assert.equal(code, 1, "failure verdict (dry-run exit 1), not a crash");
+	const out = logs.join("\n");
+	assert.match(out, /PR head superseded/);
+	assert.ok(out.includes(newHead));
 });
