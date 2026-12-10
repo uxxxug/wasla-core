@@ -5,6 +5,12 @@
 > `docs/governance/DOCUMENTATION_RULE.md`. This file is the Core ledger the gate requires for every
 > implementation change.
 
+## 2026-12-10 — Dependencies: @types/node 26 (Dependabot #76)
+
+**What:** `@types/node` `^22.10.2` → `^26.6.11` (dev), now that the runtime is Node 26 (#72). No source change.
+**Verification:** Node 26.15.0 — typecheck and build clean; without a database 987/179 and 0/1; with PostgreSQL 18
+1638/1638 and 1/1, nothing skipped.
+
 ## 2026-12-10 — Runtime: Node 26 (Dependabot #72)
 
 **What:** image `node:26-bookworm-slim` (Dependabot #72), `node-version: "26"` in the three `ci.yml` jobs, and
