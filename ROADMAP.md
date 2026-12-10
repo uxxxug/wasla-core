@@ -14,6 +14,20 @@ their own two-step pin PR. `@types/node` 26 (#76) and `vitest` 5 (#77) follow as
 **Verification:** Node 26.15.0 — typecheck and build clean; without a database 987/179 and 0/1; with PostgreSQL 18
 1638/1638 and 1/1; MARKET core-e2e against this CORE 16/16 and 6/6; CI on the PR.
 
+## 2026-12-10 — Gate verifier 1.2.1: pin the fingerprints (step 1 of 2)
+
+**Why:** `doc-gate-integrity` crashed on `main` (exit 2, no verdict) whenever a PR was rebased after its `doc-gate`
+run started — e.g. Dependabot rebasing #72 after #98 merged (run on `da353754`). With a PR number the verifier fetches
+only `refs/pull/N/head`, which already points to the new head, so the old head SHA is never fetched and
+`git merge-base origin/main <old>` fails.
+**What:** `tools/doc-gate/WORKFLOW_PINS.json` accepts, alongside the current ones, the sha256 of `integrity.mjs`
+1.2.1, its `integrity.test.mjs` and `INTEGRITY.sha256`. Nothing else changes; step 2 changes the files, a later PR
+drops the old hashes. 1.2.1 first fetches the head by SHA; if it is still unreachable it publishes an explicit
+**failure** verdict on that stale commit (fail-closed, naming the PR's current head) instead of crashing.
+**Verification:** fingerprints computed on the exact bytes step 2 will commit; with them pinned
+`integrity.test.mjs` is 32/32; the new probe reproduces the production error on 1.2.0 (`Command failed: git merge-base
+origin/main …`) and passes on 1.2.1.
+
 ## 2026-12-10 — Dependencies: pg 8.23.1 and TypeScript 7.0.2
 
 **What:** `pg` `^8.23.1` (patch) and `typescript` `^7.0.2` (dev), replacing Dependabot #75 and #78 with one PR that
