@@ -41,10 +41,11 @@ import {
  * Every column the table has, so nothing it stores is unreachable through this
  * adapter — the property `tests/read-path-parity.test.ts` exists to keep.
  */
-const COLUMNS = `key, method, scope, request_fingerprint, state, claim_token, claimed_at,
+const COLUMNS = `caller, key, method, scope, request_fingerprint, state, claim_token, claimed_at,
                  completed_at, response_status, response_body, created_at, expires_at`;
 
 interface Selected {
+  caller: string;
   key: string;
   method: string;
   scope: string;
@@ -67,6 +68,7 @@ interface Selected {
  */
 function shape(row: Selected): RetryRecordRow {
   return {
+    caller: row.caller,
     key: row.key,
     method: row.method,
     scope: row.scope,
@@ -109,8 +111,8 @@ export class PgRetryRecordStore implements RetryRecordStore {
     const result = await this.db.query<Selected>(
       `select ${COLUMNS}
          from idempotency_key
-        where method = $1 and scope = $2 and key = $3 and expires_at > $4`,
-      [lookup.method, lookup.scope, lookup.key, this.clock.now()],
+        where caller = $5 and method = $1 and scope = $2 and key = $3 and expires_at > $4`,
+      [lookup.method, lookup.scope, lookup.key, this.clock.now(), lookup.caller],
     );
     const row = result.rows[0];
     return row === undefined ? null : shape(row);
@@ -141,9 +143,9 @@ export class PgRetryRecordStore implements RetryRecordStore {
     const claimed = await this.db.query<{ claim_token: string }>(
       `insert into idempotency_key
          (key, method, scope, request_fingerprint, state, claim_token, claimed_at,
-          completed_at, response_status, response_body, created_at, expires_at)
-       values ($1, $2, $3, $4, 'claimed', gen_random_uuid(), $5, null, null, null, $5, $6)
-       on conflict (method, scope, key) do update
+          completed_at, response_status, response_body, created_at, expires_at, caller)
+       values ($1, $2, $3, $4, 'claimed', gen_random_uuid(), $5, null, null, null, $5, $6, $8)
+       on conflict (caller, method, scope, key) do update
           set request_fingerprint = excluded.request_fingerprint,
               state = 'claimed',
               claim_token = excluded.claim_token,
@@ -164,6 +166,7 @@ export class PgRetryRecordStore implements RetryRecordStore {
         now,
         new Date(now.getTime() + RETENTION_MS),
         cutoff,
+        request.caller,
       ],
     );
     const token = claimed.rows[0];
@@ -200,7 +203,7 @@ export class PgRetryRecordStore implements RetryRecordStore {
               completed_at = $1,
               response_status = $2,
               response_body = $3
-        where method = $4 and scope = $5 and key = $6
+        where caller = $8 and method = $4 and scope = $5 and key = $6
           and claim_token = $7 and state = 'claimed' and expires_at > $1`,
       [
         now,
@@ -210,6 +213,7 @@ export class PgRetryRecordStore implements RetryRecordStore {
         entry.scope,
         entry.key,
         entry.claim_token,
+        entry.caller,
       ],
     );
     return (result.rowCount ?? 0) > 0;
@@ -222,9 +226,9 @@ export class PgRetryRecordStore implements RetryRecordStore {
     // over cannot delete the new owner's row out from under it.
     const result = await this.db.query(
       `delete from idempotency_key
-        where method = $1 and scope = $2 and key = $3
+        where caller = $5 and method = $1 and scope = $2 and key = $3
           and claim_token = $4 and state = 'claimed'`,
-      [hold.method, hold.scope, hold.key, hold.claim_token],
+      [hold.method, hold.scope, hold.key, hold.claim_token, hold.caller],
     );
     return (result.rowCount ?? 0) > 0;
   }

@@ -3,6 +3,7 @@ import { CoreError, invalid } from "../errors.js";
 import { newId } from "../ids.js";
 import type { MetricsRegistry } from "../observability/metrics.js";
 import {
+  ANONYMOUS_RETRY_CALLER,
   AUTHENTICATED,
   bearerCredential,
   type AuthenticationSpec,
@@ -525,6 +526,12 @@ export class Router<A = unknown> {
     // because collapsing a repeat after the work has been done collapses
     // nothing. Nothing above this point moved.
     const keyed = matched.route.retry.mechanism === "keyed";
+    // Whose key this is. A record is only ever replayed to the caller that
+    // made it (migration 0025): replay runs before the handler, so before the
+    // handler's permission check, and a key scoped to the route alone handed
+    // one principal another principal's answer.
+    const retryCaller =
+      principal === null ? ANONYMOUS_RETRY_CALLER : this.options.authenticator.retryCaller(principal);
     let retryKey: string | undefined;
     let claimToken: string | undefined;
     if (keyed) {
@@ -546,6 +553,7 @@ export class Router<A = unknown> {
           // both ran. One conditional insert decides which of them may, and
           // the other three outcomes are all "do not run the handler".
           outcome = await this.options.retry.claim({
+            caller: retryCaller,
             key: retryKey,
             method: input.method,
             scope: matched.route.template,
@@ -674,6 +682,7 @@ export class Router<A = unknown> {
       let notRecorded = false;
       if (claimToken !== undefined) {
         const hold = {
+          caller: retryCaller,
           key: retryKey as string,
           method: input.method,
           scope: matched.route.template,
@@ -742,6 +751,7 @@ export class Router<A = unknown> {
       if (claimToken !== undefined) {
         try {
           await this.options.retry.release({
+            caller: retryCaller,
             key: retryKey as string,
             method: input.method,
             scope: matched.route.template,

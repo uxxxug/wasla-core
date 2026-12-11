@@ -5,6 +5,21 @@
 > `docs/governance/DOCUMENTATION_RULE.md`. This file is the Core ledger the gate requires for every
 > implementation change.
 
+## 2026-12-11 — An Idempotency-Key replays only to its own caller; a session's issuer is audited
+
+**Why:** a review of identity, sessions and idempotency found two defects on `main`. (1) Idempotency-Key records were
+keyed by `(method, scope, key)` and replayed before the handler's permission check: a principal with no membership,
+refused `403` on `POST /v1/organizations` under a fresh key, was answered `201` with another caller's organization by
+reusing that caller's key and body. (2) `session.issued` named the session's subject as its actor, so a `service`
+minting a session for someone else left no record of the issuer — the attribution `docs/session-entitlement.md`
+claimed for B-42.
+**What:** migration 0025 adds `idempotency_key.caller` (principal id or `anonymous`) to the primary key; both stores,
+the router and `Authenticator.retryCaller` carry it. `issueSession` takes `issued_by`; `POST /v1/sessions` passes the
+caller, `metadata.principal_id` names the subject, and an in-process issuance is the `system`.
+**Verification:** `tests/retry-idempotency.test.ts` "never answers one caller from another caller's record" on memory
+and PostgreSQL (same body → 403 with no replay, different body → 403 not 409, owner's replay survives a renewed
+token); two cases in `tests/session-issuance-entitlement.test.ts`; 0025 down/up with two callers sharing a key.
+
 ## 2026-12-11 — Core ledger records MOVE PRO's provider payments (W-7, DEP-CORE-002)
 
 **Why:** MOVE PRO PR #50 moved ledger and settlement ownership for driver-subscription payments to Core, but Core had

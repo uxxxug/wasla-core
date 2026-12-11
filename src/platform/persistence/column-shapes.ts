@@ -271,6 +271,7 @@ export const COLUMN_SHAPES: Readonly<Record<string, readonly ColumnShape[]>> = {
   // the row says `completed`.
   idempotency_key: [
     { column: "key", type: "text", notNull: true },
+    { column: "caller", type: "text", notNull: true },
     { column: "method", type: "text", notNull: true },
     { column: "scope", type: "text", notNull: true },
     { column: "request_fingerprint", type: "text", notNull: true },

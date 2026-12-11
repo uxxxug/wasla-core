@@ -127,11 +127,12 @@ export function registerIdentityRoutes(
     // credential can mint a session for any principal rather than only for the
     // people its own channel speaks for, is recorded as B-42 and is not
     // half-answered here.
-    await requirePrincipal(ctx, identity, "session.issue");
+    const issuer = await requirePrincipal(ctx, identity, "session.issue");
     const { session, token } = await identity.issueSession({
       principal_id: ctx.input.requiredText("principal_id"),
       channel_type: ctx.input.requiredText("channel_type") as ChannelType,
       correlation_id: ctx.correlation_id,
+      issued_by: { actor_type: "principal", actor_id: issuer.principal_id },
     });
     return {
       status: 201,

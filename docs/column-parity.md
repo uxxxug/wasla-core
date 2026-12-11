@@ -153,3 +153,10 @@ caught:
   files.
 - CI verdict for the cycle: recorded in `ROADMAP.md` under
   `## Cycle 2026-09-13 (sixth)`.
+
+## 2026-12-11: `idempotency_key.caller` (migration 0025)
+
+315 columns, 243 of them `NOT NULL`. `idempotency_key.caller` is `text NOT NULL` and joins the primary key
+`(caller, method, scope, key)`; the reference store's map key is the same four values in the same order, so a
+record one caller owns is as invisible to another caller in memory as on PostgreSQL. Why the column exists is in
+`docs/retry-idempotency.md`.

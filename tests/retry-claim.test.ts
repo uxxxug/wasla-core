@@ -186,7 +186,7 @@ describe.each(harnesses)("concurrent keyed requests on $name", (harness) => {
     // this administrator administers, so an absolute count would be measuring
     // the harness rather than the case.
     const before = await app.count("organization");
-    const held = await app.store.retry.claim({ ...LOOKUP, request_fingerprint: organizationFingerprint(app) });
+    const held = await app.store.retry.claim({ ...LOOKUP, caller: app.principalId, request_fingerprint: organizationFingerprint(app) });
     expect(held.outcome).toBe("claimed");
 
     const refused = await app.post("/v1/organizations", ORGANIZATION, LOOKUP.key);
@@ -208,7 +208,7 @@ describe.each(harnesses)("concurrent keyed requests on $name", (harness) => {
 
   it("refuses a different request under a live claim as a reuse, not as in flight", async () => {
     const app = await harness.make();
-    const held = await app.store.retry.claim({ ...LOOKUP, request_fingerprint: organizationFingerprint(app) });
+    const held = await app.store.retry.claim({ ...LOOKUP, caller: app.principalId, request_fingerprint: organizationFingerprint(app) });
     expect(held.outcome).toBe("claimed");
 
     // A different body under the same key. The fingerprint is read before the
@@ -256,7 +256,7 @@ describe.each(harnesses)("concurrent keyed requests on $name", (harness) => {
     // corrected request as in-flight for a minute, and then as a reuse for a
     // day once its body changed.
     expect(
-      await app.store.retry.find({ key: "claim-release", method: "POST", scope: "/v1/test/refusing" }),
+      await app.store.retry.find({ caller: app.principalId, key: "claim-release", method: "POST", scope: "/v1/test/refusing" }),
       "a refused handler left its claim standing, so the corrected request cannot use the key",
     ).toBeNull();
 
@@ -285,7 +285,7 @@ describe.each(harnesses)("concurrent keyed requests on $name", (harness) => {
     expect(rejected.status).toBeLessThan(500);
     expect(await app.count("organization")).toBe(before);
     expect(
-      await app.store.retry.find({ key: "claim-unparsed", method: "POST", scope: "/v1/organizations" }),
+      await app.store.retry.find({ caller: app.principalId, key: "claim-unparsed", method: "POST", scope: "/v1/organizations" }),
       "a request refused before its handler ran still took a claim",
     ).toBeNull();
 
@@ -318,7 +318,7 @@ describe.each(harnesses)("concurrent keyed requests on $name", (harness) => {
     const first = await app.post("/v1/test/throwing", { attempt: 1 }, "claim-throw");
     expect(first.status).toBe(500);
     expect(
-      await app.store.retry.find({ key: "claim-throw", method: "POST", scope: "/v1/test/throwing" }),
+      await app.store.retry.find({ caller: app.principalId, key: "claim-throw", method: "POST", scope: "/v1/test/throwing" }),
       "a thrown handler left its claim standing, so the caller cannot retry for a minute",
     ).toBeNull();
 
@@ -331,14 +331,14 @@ describe.each(harnesses)("concurrent keyed requests on $name", (harness) => {
 
   it("fences a completion and a release on the claim token", async () => {
     const app = await harness.make();
-    const first = await app.store.retry.claim({ ...LOOKUP, request_fingerprint: organizationFingerprint(app) });
+    const first = await app.store.retry.claim({ ...LOOKUP, caller: app.principalId, request_fingerprint: organizationFingerprint(app) });
     expect(first.outcome).toBe("claimed");
     const stale = first.outcome === "claimed" ? first.claim_token : "";
 
     // The horizon passes and the next request takes the claim over. The first
     // owner is still running somewhere, holding a token that no longer matches.
     app.clock.advance(CLAIM_HORIZON_MS + 1000);
-    const second = await app.store.retry.claim({ ...LOOKUP, request_fingerprint: organizationFingerprint(app) });
+    const second = await app.store.retry.claim({ ...LOOKUP, caller: app.principalId, request_fingerprint: organizationFingerprint(app) });
     expect(second.outcome, "an abandoned claim was not taken over").toBe("claimed");
     const live = second.outcome === "claimed" ? second.claim_token : "";
     expect(live).not.toBe(stale);
@@ -348,15 +348,15 @@ describe.each(harnesses)("concurrent keyed requests on $name", (harness) => {
     // answer, or the key would be released while the new owner is still using
     // it — both of which put two organizations behind one key.
     expect(
-      await app.store.retry.complete({ ...LOOKUP, claim_token: stale, response_status: 201, response_body: { stale: true } }),
+      await app.store.retry.complete({ ...LOOKUP, caller: app.principalId, claim_token: stale, response_status: 201, response_body: { stale: true } }),
       "a stale claim recorded an answer over the live one",
     ).toBe(false);
     expect(
-      await app.store.retry.release({ ...LOOKUP, claim_token: stale }),
+      await app.store.retry.release({ ...LOOKUP, caller: app.principalId, claim_token: stale }),
       "a stale claim released the live owner's key",
     ).toBe(false);
 
-    const row = (await app.store.retry.find(LOOKUP)) as RetryRecordRow;
+    const row = (await app.store.retry.find({ ...LOOKUP, caller: app.principalId })) as RetryRecordRow;
     expect(row.state).toBe("claimed");
     expect(row.claim_token).toBe(live);
     expect(row.response_status).toBeNull();
@@ -364,33 +364,33 @@ describe.each(harnesses)("concurrent keyed requests on $name", (harness) => {
     // The live owner still settles, and once it has, the stale owner's token is
     // no better off: a second completion is refused too.
     expect(
-      await app.store.retry.complete({ ...LOOKUP, claim_token: live, response_status: 201, response_body: { live: true } }),
+      await app.store.retry.complete({ ...LOOKUP, caller: app.principalId, claim_token: live, response_status: 201, response_body: { live: true } }),
     ).toBe(true);
     expect(
-      await app.store.retry.complete({ ...LOOKUP, claim_token: live, response_status: 201, response_body: { again: true } }),
+      await app.store.retry.complete({ ...LOOKUP, caller: app.principalId, claim_token: live, response_status: 201, response_body: { again: true } }),
       "a completed claim was completed a second time",
     ).toBe(false);
-    const completed = (await app.store.retry.find(LOOKUP)) as RetryRecordRow;
+    const completed = (await app.store.retry.find({ ...LOOKUP, caller: app.principalId })) as RetryRecordRow;
     expect(completed.state).toBe("completed");
     expect(completed.response_body).toEqual({ live: true });
   });
 
   it("takes over an abandoned claim without a sweeper, and not one second early", async () => {
     const app = await harness.make();
-    const held = await app.store.retry.claim({ ...LOOKUP, request_fingerprint: organizationFingerprint(app) });
+    const held = await app.store.retry.claim({ ...LOOKUP, caller: app.principalId, request_fingerprint: organizationFingerprint(app) });
     expect(held.outcome).toBe("claimed");
 
     // One millisecond short of the horizon the claim is still somebody's. A
     // takeover here would mean a slow handler being run twice, which is the
     // defect this milestone closed rather than a recovery.
     app.clock.advance(CLAIM_HORIZON_MS - 1);
-    const early = await app.store.retry.claim({ ...LOOKUP, request_fingerprint: organizationFingerprint(app) });
+    const early = await app.store.retry.claim({ ...LOOKUP, caller: app.principalId, request_fingerprint: organizationFingerprint(app) });
     expect(early.outcome, "a live claim was taken over before the horizon").toBe("in_flight");
 
     // Past it, the next request for the key takes it: nothing else runs, no
     // background job exists, and the recovery costs exactly one statement.
     app.clock.advance(2);
-    const taken = await app.store.retry.claim({ ...LOOKUP, request_fingerprint: organizationFingerprint(app) });
+    const taken = await app.store.retry.claim({ ...LOOKUP, caller: app.principalId, request_fingerprint: organizationFingerprint(app) });
     expect(taken.outcome, "an abandoned claim was never recoverable").toBe("claimed");
     // One row, not two: the takeover reuses the primary key rather than racing
     // to insert beside it.
@@ -428,7 +428,7 @@ describe("the reference store's claim", () => {
     const app = await memory!.make();
     const outcomes = await Promise.all(
       Array.from({ length: 20 }, () =>
-        app.store.retry.claim({ ...LOOKUP, request_fingerprint: organizationFingerprint(app) }),
+        app.store.retry.claim({ ...LOOKUP, caller: app.principalId, request_fingerprint: organizationFingerprint(app) }),
       ),
     );
     const granted = outcomes.filter((outcome) => outcome.outcome === "claimed");
@@ -441,12 +441,12 @@ describe("the reference store's claim", () => {
   it("refuses a claim for a different request without granting it", async () => {
     const [memory] = retryHarnesses(undefined);
     const app = await memory!.make();
-    await app.store.retry.claim({ ...LOOKUP, request_fingerprint: organizationFingerprint(app) });
-    const other = await app.store.retry.claim({ ...LOOKUP, request_fingerprint: "f".repeat(64) });
+    await app.store.retry.claim({ ...LOOKUP, caller: app.principalId, request_fingerprint: organizationFingerprint(app) });
+    const other = await app.store.retry.claim({ ...LOOKUP, caller: app.principalId, request_fingerprint: "f".repeat(64) });
     expect(other.outcome).toBe("reused");
     // The refusal changed nothing: the original claim is still the live one, so
     // the caller that holds it can still complete its work.
-    const row = (await app.store.retry.find(LOOKUP)) as RetryRecordRow;
+    const row = (await app.store.retry.find({ ...LOOKUP, caller: app.principalId })) as RetryRecordRow;
     expect(row.request_fingerprint).toBe(organizationFingerprint(app));
     expect(row.state).toBe("claimed");
     await memory!.close();

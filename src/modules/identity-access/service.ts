@@ -598,11 +598,22 @@ export class IdentityService {
     return { boundary: this.boundary, outbox: this.outbox, audit: this.audit };
   }
 
-  /** Issues an opaque session token. Only its hash is persisted. */
+  /**
+   * Issues an opaque session token. Only its hash is persisted.
+   *
+   * `issued_by` is who asked for the credential, and the audit entry names it
+   * as the actor. It used to name the *subject* instead, so a `service`
+   * credential minting a session for someone else left an entry that said the
+   * subject issued its own session — the issuer, the one fact an access review
+   * of B-42 needs, was recorded nowhere. The HTTP route passes the
+   * authenticated caller; an in-process call with no caller (the bootstrap
+   * CLI) is the system and says so.
+   */
   async issueSession(input: {
     principal_id: string;
     channel_type: ChannelType;
     correlation_id: string;
+    issued_by?: { actor_type: "principal"; actor_id: string };
   }): Promise<{ session: Session; token: string }> {
     assertId("principal_id", input.principal_id);
     const principal = await this.repo.getPrincipal(input.principal_id);
@@ -628,13 +639,13 @@ export class IdentityService {
     await withTransaction(this.tx, (uow) => {
       uow.stage((scope) => this.repo.insertSession(session, scope));
       uow.audit({
-        actor_type: "principal",
-        actor_id: principal.principal_id,
+        actor_type: input.issued_by?.actor_type ?? "system",
+        actor_id: input.issued_by?.actor_id ?? null,
         action: "session.issued",
         entity_type: "session",
         entity_id: session.session_id,
         correlation_id: input.correlation_id,
-        metadata: { channel_type: input.channel_type },
+        metadata: { channel_type: input.channel_type, principal_id: principal.principal_id },
       });
     });
     return { session, token };
@@ -696,6 +707,11 @@ export class IdentityService {
         metadata: {},
       });
     });
+  }
+
+  /** The owner of a principal's Idempotency-Key records: the principal, not the session. */
+  retryCaller(principal: AuthenticatedPrincipal): string {
+    return principal.principal_id;
   }
 
   /** Authenticates a bearer token and resolves the acting principal. */

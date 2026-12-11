@@ -48,8 +48,12 @@ export interface Ground {
   readonly clock: FixedClock;
   /** A credential holding `platform_admin` in the tenant this ground created. */
   readonly token: string;
+  /** The administrator's principal id: the owner of its Idempotency-Key records (migration 0025). */
+  readonly principalId: string;
   /** A credential that is valid and entitled to nothing. */
   readonly powerless: string;
+  /** Whose records `powerless` would own. */
+  readonly powerlessPrincipalId: string;
   count(table: string): Promise<number>;
   post(
     path: string,
@@ -101,12 +105,15 @@ export async function ground(store: Persistence, clock: FixedClock, count: Groun
     ).token;
   const token = await issue();
   const powerless = await anonymousCredential(core);
+  const powerlessPrincipalId = (await core.identity.authenticate(powerless)).principal_id;
   return {
     core,
     store,
     clock,
     token,
+    principalId,
     powerless,
+    powerlessPrincipalId,
     count,
     async post(path, body, key, credential = token) {
       const response = await core.router.handle({
