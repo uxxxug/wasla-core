@@ -58,7 +58,10 @@ describe("contract registry gate", () => {
     const r = run(
       withRegistry((reg) => {
         entry(reg, "POST /v1/access/check").parties[0].evidence = [];
-        delete entry(reg, "core.identity.verified.v1").parties.find((p: { repo: string }) => p.repo === "wasla-trust").note;
+        // A gap declared without saying what is missing.
+        const trust = entry(reg, "core.identity.verified.v1").parties.find((p: { repo: string }) => p.repo === "wasla-trust");
+        trust.status = "simulated";
+        delete trust.note;
       }),
     );
     expect(r.out).toContain('wasla-market is "implemented" but lists no evidence path');
