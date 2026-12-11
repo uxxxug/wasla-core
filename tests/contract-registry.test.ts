@@ -10,6 +10,8 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
+// @ts-expect-error - plain ESM shared with scripts/, deliberately not TypeScript.
+import { classify, operationsOf } from "../scripts/lib/contract-compat.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const script = join(root, "scripts/check-contract-registry.mjs");
@@ -83,5 +85,125 @@ describe("contract registry gate", () => {
     expect(r.out).toMatch(/X1 POST \/v1\/access\/check: wasla-market:packages\/core-client\/src\/client\.ts is listed but does not exist/);
     expect(r.out).toContain("X3 wasla-tools:schemas/tool-manifest.v1.schema.json differs from Core");
     expect(r.out).not.toContain("X3 wasla-tools:schemas/tool-record.v1.schema.json");
+  });
+
+  it("L4: Core's own producer/consumer claims are checked against src/", () => {
+    const r = run(
+      withRegistry((reg) => {
+        // Core does emit core.identity.verified; claiming it is only planned is false.
+        Object.assign(entry(reg, "core.identity.verified.v1").parties[0], { status: "planned", note: "pretend" });
+        // Core does consume move.job.completed; dropping the party hides a consumer.
+        entry(reg, "move.job.completed.v1").parties = entry(reg, "move.job.completed.v1").parties.filter(
+          (p: { repo: string }) => p.repo !== "wasla-core",
+        );
+      }),
+    );
+    expect(r.code).toBe(1);
+    expect(r.out).toContain('L4 core.identity.verified.v1: src/ emits "core.identity.verified" but the wasla-core producer is "planned"');
+    expect(r.out).toContain('L4 move.job.completed.v1: Core consumes "move.job.completed" (normalize.ts + app.ts) but the registry has no implemented wasla-core consumer');
+  });
+
+  it("waivers must be narrow, reasoned and time-boxed", () => {
+    const r = run(
+      withRegistry((reg) => {
+        reg.waivers = [
+          { kind: "pin", repo: "wasla-market", coreSha: "abc", reason: "because", expires: "2999-01-01" },
+          { kind: "vendored", repo: "wasla-tools", coreSha: "0".repeat(40), reason: "x", expires: "2000-01-01" },
+        ];
+      }),
+    );
+    expect(r.code).toBe(1);
+    expect(r.out).toContain("coreSha must be the full 40-hex Core commit");
+    expect(r.out).toContain("reason must say why");
+    expect(r.out).toContain("is more than 30 days out");
+    expect(r.out).toContain("list the contracts the stale pin is excused for");
+    expect(r.out).toContain("expired on 2000-01-01");
+    expect(r.out).toContain("path of the vendored copy is required");
+  });
+
+  it("C1 compatibility: against its own base the committed tree is compatible", () => {
+    const r = run(["--base", "HEAD"]);
+    expect(r.code).toBe(0);
+    expect(r.out).toContain("no contract changed");
+  });
+
+  it("C1 classification: only optional additions are additive", () => {
+    const before = { type: "object", required: ["a"], properties: { a: { type: "string" }, b: { enum: ["x"] } } };
+    expect(classify(before, { ...before, description: "edited" })).toEqual({ breaking: [], additive: [] });
+    expect(classify(before, { ...before, properties: { ...before.properties, c: { type: "string" } } })).toEqual({
+      breaking: [],
+      additive: ["/properties/c added (optional)"],
+    });
+    const required = classify(before, { ...before, required: ["a", "c"], properties: { ...before.properties, c: { type: "string" } } });
+    expect(required.breaking).toContain("/properties/c added as required");
+    expect(classify(before, { ...before, properties: { a: before.properties.a } }).breaking).toContain("/properties/b removed");
+    expect(classify(before, { ...before, properties: { ...before.properties, b: { enum: ["x", "y"] } } }).breaking).toEqual([
+      "/properties/b/enum changed",
+    ]);
+    expect(classify(before, { ...before, properties: { ...before.properties, a: { type: "integer" } } }).breaking).toEqual([
+      "/properties/a/type changed",
+    ]);
+    expect(classify(before, { ...before, properties: { ...before.properties, a: { type: "string", maxLength: 3 } } }).breaking).toEqual([
+      "/properties/a/maxLength added",
+    ]);
+  });
+
+  it("C1 classification: HTTP operations are compared one by one with $refs resolved", async () => {
+    const doc = (extra: string) => `openapi: 3.1.0
+paths:
+  /v1/a:
+    get:
+      summary: A
+      responses:
+        "200":
+          description: ok
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/A" }
+  /v1/b:
+    post:
+      summary: B
+      responses:
+        "204": { description: done }
+components:
+  schemas:
+    A:
+      type: object
+      required: [id]
+      properties:
+        id: { type: string }
+${extra}`;
+    const before = await operationsOf(doc(""));
+    const additive = await operationsOf(doc("        note: { type: string }\n"));
+    expect(classify(before.get("GET /v1/a"), additive.get("GET /v1/a"))).toEqual({
+      breaking: [],
+      additive: ["/responses/200/content/application/json/schema/properties/note added (optional)"],
+    });
+    // The component change reaches GET /v1/a only; POST /v1/b is untouched.
+    expect(classify(before.get("POST /v1/b"), additive.get("POST /v1/b"))).toEqual({ breaking: [], additive: [] });
+  });
+
+  it("cross-repo: fails on an undeclared vendored copy and on a Tools pin that lies about its files", () => {
+    const repos = mkdtempSync(join(tmpdir(), "repos-"));
+    for (const repo of ["wasla-market", "wasla-move-pro", "wasla-trust", "wasla-tools"]) mkdirSync(join(repos, repo, "src"), { recursive: true });
+    // Market copies a Core schema without declaring it.
+    cpSync(join(root, "contracts/events/core.fulfillment.created.v1.schema.json"), join(repos, "wasla-market/src/fulfillment-created.json"));
+    mkdirSync(join(repos, "wasla-tools/schemas"), { recursive: true });
+    for (const f of ["tool-manifest.v1.schema.json", "tool-record.v1.schema.json"]) {
+      cpSync(join(root, "contracts/tools", f), join(repos, "wasla-tools/schemas", f));
+    }
+    const pin = {
+      source: "uxxxug/wasla-core",
+      commit: "5007a1aac93a24c71c84296ace37772cb0335954",
+      path: "contracts/tools/",
+      files: { "tool-manifest.v1.schema.json": `sha256:${"0".repeat(64)}` },
+    };
+    writeFileSync(join(repos, "wasla-tools/schemas/PIN.json"), JSON.stringify(pin));
+    const r = run(["--repos", repos]);
+    expect(r.code).toBe(1);
+    expect(r.out).toContain(
+      "X3 undeclared vendored copy of Core contracts/events/core.fulfillment.created.v1.schema.json at wasla-market:src/fulfillment-created.json",
+    );
+    expect(r.out).toContain("X3 wasla-tools:schemas/PIN.json records sha256:00000000000");
   });
 });
