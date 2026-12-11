@@ -19,7 +19,8 @@ trigger `ledger_transaction_provider_payment_agrees` (one capture, refunds only 
 never above it; advisory-locked so racing refunds cannot both commit), with the memory store enforcing the same at
 commit. HTTP capture/refund answers keep their published shape. Registry: Core consumer implemented, MOVE PRO producer
 `planned`. Settlement to bank and provider fees remain a declared gap (`docs/settlement.md`). Also registers wasla-tools (PR #16, `2862f6d7`) as an implemented consumer of
-`GET /v1/sessions/current`, pinned at `d329b7d7`, with its own `/v1/plans` test ignored with a reason.
+`GET /v1/sessions/current`, pinned at `d329b7d7`, with its own `/v1/plans` test ignored with a reason. Trust's evidence for `core.identity.verified` gains `src/trust/contracts.ts` (Trust main `6a78213`).
+Data ownership: `DATA_OWNERSHIP_MAP §٣-أ` records the provider-payment row.
 **Verification:** `tests/money-provider-payments.test.ts` on memory and PostgreSQL (exactly-once, conflicting re-send,
 ceiling, provider/currency mismatch, malformed payloads, refund-before-capture retried through `POST /v1/events` and the
 dispatcher, racing refunds on Postgres); check/trigger/column parity cases for the new constraint, trigger and column;
