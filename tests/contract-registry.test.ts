@@ -57,7 +57,8 @@ describe("contract registry gate", () => {
   it("fails when an implemented party lists no evidence, or a gap has no note", () => {
     const r = run(
       withRegistry((reg) => {
-        entry(reg, "POST /v1/access/check").parties[0].evidence = [];
+        // A Market consumer that is implemented in production (store-owner directory).
+        entry(reg, "GET /v1/identities/{identity_id}").parties.find((p: { repo: string }) => p.repo === "wasla-market").evidence = [];
         // A gap declared without saying what is missing.
         const trust = entry(reg, "core.identity.verified.v1").parties.find((p: { repo: string }) => p.repo === "wasla-trust");
         trust.status = "simulated";

@@ -22,7 +22,9 @@ test uses them); the six others → `deferred`, each with a note naming the miss
 gains an `ignoreReferences` entry with its reason; its Move Pro producer stays `planned`. The §2 table in
 `docs/governance/CONTRACT_REGISTRY.md` is regenerated. No schema, no route and no Core code changes.
 **Verification:** `node scripts/check-contract-registry.mjs --repos ..` against `main` of the five repositories: 91 entries,
-cross-repository checks pass (before: 1 X2 failure). `npm run check:contracts` and `npm run check:governance` pass.
+cross-repository checks pass (before: 1 X2 failure). `tests/contract-registry.test.ts` mutated `POST /v1/access/check` as
+its example of an implemented Market party; it now mutates `GET /v1/identities/{id}`, which is implemented, with the same
+assertion (12/12). `npm run check:contracts` and `npm run check:governance` pass.
 
 ## 2026-12-11 — An Idempotency-Key replays only to its own caller; a session's issuer is audited
 
