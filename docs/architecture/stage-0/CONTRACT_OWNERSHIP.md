@@ -96,7 +96,7 @@
 
 | العقد | المُصدِرُ المالك | المُنتِجُ في الكود | المستهلكون | النسخة | الحالة |
 | --- | --- | --- | --- | --- | --- |
-| `core.identity.verified.v1` | Core | `identity-access` | — | v1 | مبنيّ، بلا مستهلك |
+| `core.identity.verified.v1` | Core | `identity-access` | Trust (`src/events/core-identity.ts`، PR #59) | v1 | مبنيّ، يستهلكه Trust عبر webhook موقَّع |
 | `core.identity.linked.v1` | Core | `identity-access` (`consumeIdentityLinked`، معاملةٌ واحدة) | Move (`wasla_identities.core_identity_id`) | v1 | **مبنيٌّ في Core** (ADR 0024)؛ المستهلكُ في Move ضمنَ O-8 |
 | `core.money.credited.v1` | Core | `money` | — | v1 | مبنيّ |
 | `core.payment.{authorized,captured,refunded,voided}.v1` | Core | `money` | — | v1 | مبنيّ |

@@ -5,6 +5,25 @@
 > `docs/governance/DOCUMENTATION_RULE.md`. This file is the Core ledger the gate requires for every
 > implementation change.
 
+## 2026-12-11 — Contract gate checks compatibility, Core's own claims and every vendored copy
+
+**Why:** the registry gate (PR #103) compared consumer pins by file bytes (any edit to `core-v1.yaml` flagged every HTTP
+consumer, no edit was ever judged breaking), trusted Core's own `implemented` claims without looking at `src/`, did not
+notice a Core schema copied into a consumer without being declared, and never checked that Tools' `schemas/PIN.json`
+hashes are true.
+**What:** `scripts/lib/contract-compat.mjs` classifies a change semantically (per OpenAPI operation with `$ref`s resolved,
+per event schema plus the envelope; annotations ignored; only new optional properties/response statuses/optional
+parameters are additive). `check-contract-registry.mjs` gains L4 (Core producer = `src/` emits the type; Core consumer =
+`normalize.ts` rule + `app.ts` subscription; every HTTP op has a route), C1 (`--base auto`: a breaking change to a
+contract that has a consumer or vendored copy fails — publish a new version instead), X3 for undeclared vendored copies
+and the Tools PIN hashes, X4 per contract with semantics, and `registry.waivers` (narrow, reasoned, ≤30 days, unused or
+expired fails, never for breaking changes). The workflow passes `--base auto`.
+**Verification:** `tests/contract-registry.test.ts` adds mutation cases for L4, waivers, C1 classification (schema and
+per-operation), undeclared copies and a lying PIN; `node scripts/check-contract-registry.mjs --repos .. --base auto`
+passes against the five `main` branches. It caught wasla-trust PR #59 (merged `afb2a3a2`, the real
+`core.identity.verified` consumer) as undeclared references; the registry now records Trust as an implemented
+consumer (was `simulated`) and its real-Core tests of the event-subscription operations.
+
 ## 2026-12-11 — Contract registry becomes data, enforced across all five repositories
 
 **Why:** `docs/governance/CONTRACT_REGISTRY.md` was a hand-written table that had fallen behind the code. Measured

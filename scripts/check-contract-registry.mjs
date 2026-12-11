@@ -36,7 +36,9 @@
  */
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
 import { join, relative } from "node:path";
+import { classify, canonical, contractContent, gitShow } from "./lib/contract-compat.mjs";
 
 const root = new URL("..", import.meta.url).pathname;
 const args = process.argv.slice(2);
@@ -123,6 +125,148 @@ for (const entry of registry.contracts) {
   }
 }
 
+// ------------------------------------------------- L4: Core's own claims
+// The registry says what Core produces, consumes and serves; Core's source is
+// checked for it, in both directions. A Core producer marked "implemented" that
+// no code emits is a declared integration that does not exist; a Core consumer
+// wired in app.ts with no registry party is an undeclared one.
+function listTs(dir, out = []) {
+  for (const name of readdirSync(dir)) {
+    const full = join(dir, name);
+    if (statSync(full).isDirectory()) listTs(full, out);
+    else if (name.endsWith(".ts")) out.push(full);
+  }
+  return out;
+}
+const coreSource = listTs(join(root, "src")).map((f) => readFileSync(f, "utf8")).join("\n");
+const normalizeSource = readFileSync(join(root, "src/platform/eventing/normalize.ts"), "utf8");
+const appSource = readFileSync(join(root, "src/app.ts"), "utf8");
+const coreParty = (entry, role) => (entry.parties ?? []).find((p) => p.repo === "wasla-core" && p.role === role);
+for (const entry of registry.contracts) {
+  const where = `L4 ${entry.id}`;
+  if (entry.kind === "event") {
+    const type = entry.id.replace(/\.v\d+$/, "");
+    const literal = `"${type}"`;
+    if (entry.owner === "wasla-core") {
+      const emitted = coreSource.includes(literal);
+      const producer = coreParty(entry, "producer");
+      if (!producer) errors.push(`${where}: owned by wasla-core but no wasla-core producer party`);
+      else if (producer.status === "implemented" && !emitted) errors.push(`${where}: wasla-core producer is "implemented" but no code in src/ emits ${literal}`);
+      else if (producer.status !== "implemented" && emitted) errors.push(`${where}: src/ emits ${literal} but the wasla-core producer is "${producer.status}"`);
+    } else {
+      const normalised = new RegExp(`^\\s{2}${literal.replace(/\./g, "\\.")}:\\s*\\{`, "m").test(normalizeSource);
+      const subscribed = new RegExp(`bus\\.subscribe\\([^)]*${literal.replace(/\./g, "\\.")}`, "s").test(appSource);
+      const consumer = coreParty(entry, "consumer");
+      const wired = normalised && subscribed;
+      if (consumer?.status === "implemented" && !wired) {
+        errors.push(`${where}: wasla-core consumer is "implemented" but ${normalised ? "" : "normalize.ts has no rule"}${!normalised && !subscribed ? " and " : ""}${subscribed ? "" : "app.ts has no bus.subscribe"} for ${literal}`);
+      }
+      if (wired && consumer?.status !== "implemented") errors.push(`${where}: Core consumes ${literal} (normalize.ts + app.ts) but the registry has no implemented wasla-core consumer`);
+    }
+  }
+  if (entry.kind === "http") {
+    const route = `"${entry.id.split(" ")[1].replace(/\{([^}]+)\}/g, ":$1")}"`;
+    if (!coreSource.includes(route)) errors.push(`${where}: published in OpenAPI but no route in src/ registers ${route}`);
+  }
+}
+
+// ---------------------------------------------------------------- waivers
+// A stale pin (X4) or a vendored copy behind Core (X3) is a failure unless a
+// waiver justifies it. A waiver is narrow by construction: it names the exact
+// consumer revision it covers (so bumping the pin or refreshing the copy retires
+// it), the exact contracts or file, a reason, and an expiry at most 30 days out.
+// It can never excuse a breaking change (C1/X4 classify the diff), and a waiver
+// that matches nothing fails, so dead justifications cannot accumulate.
+const today = new Date().toISOString().slice(0, 10);
+const maxExpiry = new Date(Date.now() + 30 * 86400_000).toISOString().slice(0, 10);
+const waivers = registry.waivers ?? [];
+const usedWaivers = new Set();
+waivers.forEach((w, i) => {
+  const where = `W waiver[${i}] ${w.kind} ${w.repo}`;
+  if (!["pin", "vendored"].includes(w.kind)) errors.push(`${where}: kind must be pin or vendored`);
+  if (!REPOS.includes(w.repo) || w.repo === "wasla-core") errors.push(`${where}: unknown consumer repo`);
+  if (!/^[0-9a-f]{40}$/.test(w.coreSha ?? "")) errors.push(`${where}: coreSha must be the full 40-hex Core commit the consumer is on`);
+  if (typeof w.reason !== "string" || w.reason.trim().split(/\s+/).length < 8) errors.push(`${where}: reason must say why (8+ words)`);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(w.expires ?? "")) errors.push(`${where}: expires must be YYYY-MM-DD`);
+  else if (w.expires < today) errors.push(`${where}: expired on ${w.expires} — bump the pin / refresh the copy, or renew with a new reason`);
+  else if (w.expires > maxExpiry) errors.push(`${where}: expires ${w.expires} is more than 30 days out`);
+  if (w.kind === "pin" && !(Array.isArray(w.contracts) && w.contracts.length)) errors.push(`${where}: list the contracts the stale pin is excused for`);
+  if (w.kind === "vendored" && !w.path) errors.push(`${where}: path of the vendored copy is required`);
+});
+
+// ------------------------------------------- C1: compatibility against base
+// `--base <rev>` (or `--base auto`: the merge-base with origin/main, or the
+// first parent when HEAD is already on main). Any breaking change to a contract
+// someone other than its owner depends on — a consumer party of any status, or
+// a vendored copy — fails: within a version only additive optional fields are
+// allowed (R-3), so the change has to ship as a new .vN / /v2 instead.
+const baseOption = option("--base");
+let compatReport = null;
+if (baseOption) {
+  const git = (...a) => execFileSync("git", ["-C", root, ...a], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
+  let base = baseOption;
+  if (baseOption === "auto") {
+    const head = git("rev-parse", "HEAD");
+    let mb = "";
+    try {
+      mb = git("merge-base", "HEAD", "origin/main");
+    } catch {
+      errors.push("C1 --base auto: origin/main is not available (fetch-depth 0 and a fetched origin/main are required)");
+    }
+    base = mb === head ? git("rev-parse", "HEAD^1") : mb;
+  }
+  if (base) {
+    const vendoredCore = new Set((registry.vendored ?? []).map((v) => v.core));
+    const consumedBy = (entry) => {
+      const others = (entry.parties ?? []).filter((p) => p.repo !== entry.owner && p.role === "consumer").map((p) => p.repo);
+      if (vendoredCore.has(entry.file)) others.push(...registry.vendored.filter((v) => v.core === entry.file).map((v) => `${v.repo} (vendored)`));
+      return [...new Set(others)];
+    };
+    const atBase = (f) => gitShow(root, base, f);
+    const atHead = (f) => {
+      try {
+        return readFileSync(join(root, f), "utf8");
+      } catch {
+        return null;
+      }
+    };
+    const baseCache = new Map();
+    const headCache = new Map();
+    compatReport = { base, changed: [] };
+    const baseRegistry = JSON.parse(atBase(REGISTRY_PATH) ?? '{"contracts":[]}');
+    const candidates = new Map(baseRegistry.contracts.map((e) => [e.id, e]));
+    for (const e of registry.contracts) candidates.set(e.id, { ...candidates.get(e.id), ...e });
+    for (const entry of candidates.values()) {
+      const before = await contractContent(entry, atBase, baseCache);
+      if (before === undefined) continue; // new contract: nothing to break
+      const after = await contractContent(entry, atHead, headCache);
+      const consumers = consumedBy(baseRegistry.contracts.find((e) => e.id === entry.id) ?? entry);
+      if (after === undefined) {
+        compatReport.changed.push({ id: entry.id, breaking: ["contract removed"], additive: [] });
+        if (consumers.length) errors.push(`C1 ${entry.id}: removed, but consumed by ${consumers.join(", ")} — keep it published until every consumer has moved off it`);
+        continue;
+      }
+      if (canonical(before) === canonical(after)) continue;
+      const diff = classify(before, after);
+      compatReport.changed.push({ id: entry.id, ...diff });
+      if (diff.breaking.length && consumers.length) {
+        errors.push(`C1 ${entry.id}: breaking change for ${consumers.join(", ")}: ${diff.breaking.slice(0, 5).join("; ")}${diff.breaking.length > 5 ? " …" : ""} — publish a new version (.vN or /v2) beside this one instead (R-3)`);
+      }
+    }
+    // The envelope is not a registry entry but every event consumer depends on it.
+    const envBefore = atBase("contracts/events/envelope.schema.json");
+    const envAfter = atHead("contracts/events/envelope.schema.json");
+    if (envBefore && envAfter && canonical(JSON.parse(envBefore)) !== canonical(JSON.parse(envAfter))) {
+      const diff = classify(JSON.parse(envBefore), JSON.parse(envAfter));
+      compatReport.changed.push({ id: "envelope", ...diff });
+      if (diff.breaking.length) errors.push(`C1 envelope: breaking change for every event consumer: ${diff.breaking.slice(0, 5).join("; ")}`);
+    }
+    process.stdout.write(
+      `\nCompatibility against ${base.slice(0, 12)}: ${compatReport.changed.length ? compatReport.changed.map((c) => `${c.id} (${c.breaking.length ? `breaking: ${c.breaking.length}` : "additive"})`).join(", ") : "no contract changed"}\n`,
+    );
+  }
+}
+
 // ------------------------------------------------------------ generated doc
 function shortRepo(r) {
   return r.replace(/^wasla-/, "");
@@ -148,7 +292,7 @@ function renderPins(pins) {
   return [
     "| المستودع | Core المختبر معه | مصدر التثبيت | على تاريخ Core | عقود تغيّرت منذه |",
     "| --- | --- | --- | --- | --- |",
-    ...pins.map((p) => `| ${shortRepo(p.repo)} | \`${p.sha?.slice(0, 12) ?? "—"}\` | \`${p.source}\` | ${p.onHistory ? "نعم" : "لا"} | ${p.changed.length ? p.changed.map((f) => `\`${f}\``).join("، ") : "لا شيء"} |`),
+    ...pins.map((p) => `| ${shortRepo(p.repo)} | \`${p.sha?.slice(0, 12) ?? "—"}\` | \`${p.source}\` | ${p.onHistory ? "نعم" : "لا"} | ${p.changed.length ? `${p.changed.map((f) => `\`${f}\``).join("، ")}${p.waived ? " (مُبرَّر بإعفاء مؤقت)" : ""}` : "لا شيء"} |`),
   ].join("\n");
 }
 
@@ -266,26 +410,136 @@ if (reposDir) {
   }
   if (flag("--suggest")) process.stdout.write(`${suggestions.join("\n")}\n`);
 
-  // X3: vendored copies are byte-identical
+  const coreGit = (...a) => execFileSync("git", ["-C", root, ...a], { encoding: "utf8" }).trim();
+  let head = "";
+  try {
+    head = coreGit("rev-parse", "HEAD");
+  } catch {
+    errors.push("X4 Core checkout has no git history");
+  }
+  const readHead = (f) => {
+    try {
+      return readFileSync(join(root, f), "utf8");
+    } catch {
+      return null;
+    }
+  };
+  const headCache = new Map();
+  /** Breaking changes to one Core file between a revision and HEAD (any contract kind). */
+  async function fileBreaking(coreFile, sha) {
+    if (coreFile.endsWith(".yaml")) {
+      const ops = registry.contracts.filter((e) => e.file === coreFile);
+      const cache = new Map();
+      const out = [];
+      for (const e of ops) {
+        const before = await contractContent(e, (f) => gitShow(root, sha, f), cache);
+        const after = await contractContent(e, readHead, headCache);
+        if (before === undefined) continue;
+        if (after === undefined) out.push(`${e.id} removed`);
+        else out.push(...classify(before, after).breaking.map((b) => `${e.id} ${b}`));
+      }
+      return out;
+    }
+    const before = gitShow(root, sha, coreFile);
+    const after = readHead(coreFile);
+    if (before === null) return [];
+    if (after === null) return [`${coreFile} removed`];
+    return classify(JSON.parse(before), JSON.parse(after)).breaking;
+  }
+  const waiverFor = (kind, repo, test) =>
+    waivers.findIndex((w) => w.kind === kind && w.repo === repo && test(w));
+
+  // X3: vendored copies are byte-identical to Core HEAD — or, with a waiver,
+  // byte-identical to the Core commit the waiver names and only additively behind.
   for (const v of registry.vendored ?? []) {
     const theirs = join(reposDir, v.repo, v.path);
     if (!existsSync(theirs)) {
       errors.push(`X3 vendored copy missing: ${v.repo}:${v.path}`);
       continue;
     }
-    if (!readFileSync(theirs).equals(readFileSync(join(root, v.core)))) {
+    const copy = readFileSync(theirs);
+    if (copy.equals(readFileSync(join(root, v.core)))) continue;
+    const i = waiverFor("vendored", v.repo, (w) => w.path === v.path);
+    if (i === -1) {
       errors.push(`X3 ${v.repo}:${v.path} differs from Core ${v.core} — refresh the vendored copy (and its provenance) in ${v.repo}`);
+      continue;
+    }
+    usedWaivers.add(i);
+    const w = waivers[i];
+    const atSha = gitShow(root, w.coreSha, v.core);
+    if (atSha === null || !copy.equals(Buffer.from(atSha))) {
+      errors.push(`X3 ${v.repo}:${v.path} differs from Core ${v.core} at the waiver's ${w.coreSha.slice(0, 12)} too — the copy matches no Core revision it claims`);
+      continue;
+    }
+    const breaking = await fileBreaking(v.core, w.coreSha);
+    if (breaking.length) errors.push(`X3 ${v.repo}:${v.path} is behind a BREAKING Core change since ${w.coreSha.slice(0, 12)} (${breaking.slice(0, 3).join("; ")}) — a waiver cannot excuse that`);
+  }
+
+  // X3b: no undeclared vendored copy. Any file in a consumer that carries a Core
+  // contract's $id, or is Core's OpenAPI document, must be listed in `vendored`
+  // so it is held to byte identity; an unlisted copy drifts with nothing noticing.
+  const coreIds = new Map();
+  for (const e of registry.contracts) {
+    if (e.kind === "http") continue;
+    const id = JSON.parse(readFileSync(join(root, e.file), "utf8")).$id;
+    if (id) coreIds.set(id, e.file);
+  }
+  coreIds.set(JSON.parse(readFileSync(join(root, "contracts/events/envelope.schema.json"), "utf8")).$id, "contracts/events/envelope.schema.json");
+  const declaredCopies = new Set((registry.vendored ?? []).map((v) => `${v.repo}:${v.path}`));
+  const walkCopies = (dir, base, out = []) => {
+    for (const name of readdirSync(dir)) {
+      if (name === "node_modules" || name === ".git") continue;
+      const full = join(dir, name);
+      let st;
+      try {
+        st = statSync(full);
+      } catch {
+        continue;
+      }
+      if (st.isDirectory()) walkCopies(full, base, out);
+      else if (/\.(json|ya?ml)$/.test(name) && st.size < 2_000_000) out.push(relative(base, full));
+    }
+    return out;
+  };
+  for (const repo of Object.keys(files)) {
+    for (const f of walkCopies(join(reposDir, repo), join(reposDir, repo))) {
+      if (declaredCopies.has(`${repo}:${f}`)) continue;
+      const text = read(repo, f);
+      if (!text) continue;
+      let core = null;
+      if (/^title: WASLA CORE API$/m.test(text)) core = "contracts/openapi/core-v1.yaml";
+      else if (f.endsWith(".json")) {
+        try {
+          core = coreIds.get(JSON.parse(text).$id) ?? null;
+        } catch {
+          /* not JSON we can read: not a schema copy */
+        }
+      }
+      if (core) errors.push(`X3 undeclared vendored copy of Core ${core} at ${repo}:${f} — add it to "vendored" in ${REGISTRY_PATH} so drift is caught`);
     }
   }
 
-  // X4: Core pins
-  const git = (...a) => execFileSync("git", ["-C", root, ...a], { encoding: "utf8" }).trim();
-  let head = "";
-  try {
-    head = git("rev-parse", "HEAD");
-  } catch {
-    errors.push("X4 Core checkout has no git history");
+  // X3c: Tools records the Core commit and sha256 of every schema it vendors
+  // (schemas/PIN.json). The recorded hashes must be the files' hashes, and the
+  // files must be what Core had at the recorded commit — a pin that lies about
+  // provenance would make X4 judge the wrong revision.
+  const toolsPin = read("wasla-tools", "schemas/PIN.json");
+  if (files["wasla-tools"] && toolsPin) {
+    const pin = JSON.parse(toolsPin);
+    for (const [name, digest] of Object.entries(pin.files ?? {})) {
+      const local = read("wasla-tools", `schemas/${name}`);
+      const sha = (t) => `sha256:${createHash("sha256").update(t).digest("hex")}`;
+      if (local === null) errors.push(`X3 wasla-tools:schemas/PIN.json lists ${name} but the file is missing`);
+      else if (sha(local) !== digest) errors.push(`X3 wasla-tools:schemas/PIN.json records ${digest.slice(0, 19)}… for ${name} but the file hashes to ${sha(local).slice(0, 19)}…`);
+      const atPin = gitShow(root, pin.commit, `${pin.path}${name}`);
+      if (atPin === null) errors.push(`X3 wasla-tools:schemas/PIN.json: Core ${String(pin.commit).slice(0, 12)} has no ${pin.path}${name}`);
+      else if (local !== null && atPin !== local) errors.push(`X3 wasla-tools:schemas/${name} is not what Core had at its pinned ${String(pin.commit).slice(0, 12)}`);
+    }
   }
+
+  // X4: Core pins. Judged per contract on meaning (annotation-stripped, HTTP per
+  // operation with $refs resolved), not per file: a consumer is stale when a
+  // contract IT USES changed since the Core commit it was tested against.
   pinReport = [];
   for (const pin of registry.corePins ?? []) {
     const text = read(pin.repo, pin.file);
@@ -302,21 +556,51 @@ if (reposDir) {
     } catch {
       /* not an ancestor or unknown */
     }
-    const participates = registry.contracts
-      .filter((e) => e.owner === pin.repo || (e.parties ?? []).some((p) => p.repo === pin.repo && p.status !== "test-only"))
-      .map((e) => e.file);
-    const surface = [...new Set(participates)];
-    let changed = [];
-    if (onHistory && surface.length) {
-      const out = git("diff", "--name-only", sha, head, "--", ...surface);
-      changed = out ? out.split("\n") : [];
+    const participates = registry.contracts.filter(
+      (e) => e.owner === pin.repo || (e.parties ?? []).some((p) => p.repo === pin.repo && p.status !== "test-only"),
+    );
+    const changed = [];
+    const breaking = [];
+    if (onHistory) {
+      const pinCache = new Map();
+      const atPin = (f) => gitShow(root, sha, f);
+      for (const e of participates) {
+        const before = await contractContent(e, atPin, pinCache);
+        const after = await contractContent(e, readHead, headCache);
+        if (before === undefined && after === undefined) continue;
+        if (before === undefined || after === undefined || canonical(before) !== canonical(after)) {
+          changed.push(e.id);
+          if (before !== undefined && after !== undefined) breaking.push(...classify(before, after).breaking.map((b) => `${e.id} ${b}`));
+          else if (after === undefined) breaking.push(`${e.id} removed`);
+        }
+      }
+      if (participates.some((e) => e.kind === "event")) {
+        const envPin = atPin("contracts/events/envelope.schema.json");
+        const envHead = readHead("contracts/events/envelope.schema.json");
+        if (envPin && envHead && canonical(JSON.parse(envPin)) !== canonical(JSON.parse(envHead))) {
+          changed.push("envelope");
+          breaking.push(...classify(JSON.parse(envPin), JSON.parse(envHead)).breaking.map((b) => `envelope ${b}`));
+        }
+      }
     }
-    pinReport.push({ repo: pin.repo, sha, source: pin.file, onHistory, changed });
-    if (!onHistory) errors.push(`X4 ${pin.repo}: pinned Core ${sha.slice(0, 12)} is not on Core history (fetch-depth 0?)`);
+    let waived = false;
     if (changed.length) {
-      errors.push(`X4 ${pin.repo}: tested against Core ${sha.slice(0, 12)}, but contracts it uses changed since: ${changed.join(", ")} — re-run its Core compatibility tests and bump the pin`);
+      const i = waiverFor("pin", pin.repo, (w) => w.coreSha === sha && changed.every((c) => w.contracts.includes(c)));
+      if (i !== -1) {
+        usedWaivers.add(i);
+        if (breaking.length) errors.push(`X4 ${pin.repo}: waiver cannot excuse BREAKING changes since ${sha.slice(0, 12)}: ${breaking.slice(0, 3).join("; ")}`);
+        else waived = true;
+      }
+    }
+    pinReport.push({ repo: pin.repo, sha, source: pin.file, onHistory, changed, waived });
+    if (!onHistory) errors.push(`X4 ${pin.repo}: pinned Core ${sha.slice(0, 12)} is not on Core history (fetch-depth 0?)`);
+    if (changed.length && !waived) {
+      errors.push(`X4 ${pin.repo}: tested against Core ${sha.slice(0, 12)}, but contracts it uses changed since: ${changed.join(", ")} — re-run its Core compatibility tests and bump the pin (or add a time-boxed "waivers" entry with the reason)`);
     }
   }
+  waivers.forEach((w, i) => {
+    if (!usedWaivers.has(i)) errors.push(`W waiver[${i}] ${w.kind} ${w.repo}: matches nothing — remove it (a justification for a drift that is not there is a hole waiting to be used)`);
+  });
   if (flag("--pins-json")) writeFileSync(option("--pins-json"), JSON.stringify(pinReport, null, 2));
   process.stdout.write(`\nCore pins (versions each repository was tested against):\n${renderPins(pinReport)}\n`);
 }

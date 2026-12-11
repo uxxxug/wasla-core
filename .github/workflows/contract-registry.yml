@@ -5,8 +5,10 @@ name: Contract registry (cross-repository)
 # database"). This workflow runs the cross-repository half: it fetches the
 # default branch of every consumer repository and fails if the registry no
 # longer describes the code that exists there (X1 stale evidence, X2
-# undeclared consumer/producer, X3 drifted vendored copy, X4 a consumer's
-# Core pin is behind contracts it uses).
+# undeclared consumer/producer, X3 drifted or undeclared vendored copy, X4 a
+# consumer's Core pin is behind contracts it uses) and whether this change
+# breaks a consumed contract against the base it would merge into (C1, `--base
+# auto`: the merge-base with origin/main, or the first parent on main itself).
 #
 # It runs on every push and PR (a Core contract change is judged against the
 # consumers as they are now) and daily (a consumer that starts using a Core
@@ -51,7 +53,7 @@ jobs:
       - name: Cross-repository registry check (X1–X4)
         run: |
           set -euo pipefail
-          node scripts/check-contract-registry.mjs --repos "$RUNNER_TEMP/repos" --pins-json "$RUNNER_TEMP/pins.json" | tee "$RUNNER_TEMP/registry.txt"
+          node scripts/check-contract-registry.mjs --repos "$RUNNER_TEMP/repos" --base auto --pins-json "$RUNNER_TEMP/pins.json" | tee "$RUNNER_TEMP/registry.txt"
           {
             echo "### Contract registry"
             echo
