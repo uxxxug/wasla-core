@@ -74,16 +74,16 @@
 | `GET /v1/geography/service-areas/resolve` | http | core | v1 | core | لا مستهلك خارجي | — | — |
 | `GET /v1/identities/{identity_id}` | http | core | v1 | core | market (implemented) | — | market:`services/marketplace/src/__tests__/core-owner-http.integration.test.ts` |
 | `GET /v1/notification-recipients` | http | core | v1 | core | لا مستهلك خارجي | market (test-only) | market:`services/delivery/src/__tests__/core-cross-system.integration.test.ts` |
-| `GET /v1/notifications` | http | core | v1 | core | market (implemented) | — | market:`services/delivery/src/__tests__/core-cross-system.integration.test.ts` |
+| `GET /v1/notifications` | http | core | v1 | core | لا مستهلك خارجي | market (test-only) | market:`services/delivery/src/__tests__/core-cross-system.integration.test.ts` |
 | `GET /v1/organizations/{organization_id}` | http | core | v1 | core | لا مستهلك خارجي | — | — |
 | `GET /v1/plans` | http | core | v1 | core | لا مستهلك خارجي | — | — |
 | `GET /v1/plans/{plan_id}` | http | core | v1 | core | لا مستهلك خارجي | — | — |
-| `GET /v1/reputation/{subject_type}/{subject_id}` | http | core | v1 | core | market (implemented) | — | — |
+| `GET /v1/reputation/{subject_type}/{subject_id}` | http | core | v1 | core | market (deferred) | — | — |
 | `GET /v1/reputation/{subject_type}/{subject_id}/signals` | http | core | v1 | core | لا مستهلك خارجي | — | — |
-| `GET /v1/sessions/current` | http | core | v1 | core | market (implemented)، trust (implemented)، tools (implemented) | — | trust:`tests/core-auth.test.ts`<br>trust:`tests/core-live/real-core.test.ts`<br>tools:`tests/identity.test.ts` |
+| `GET /v1/sessions/current` | http | core | v1 | core | market (deferred)، trust (implemented)، tools (implemented) | — | trust:`tests/core-auth.test.ts`<br>trust:`tests/core-live/real-core.test.ts`<br>tools:`tests/identity.test.ts` |
 | `GET /v1/subscriptions/{subscription_id}` | http | core | v1 | core | لا مستهلك خارجي | — | — |
 | `GET /v1/trust/circles/{circle_id}` | http | core | v1 | core | لا مستهلك خارجي | — | — |
-| `GET /v1/trust/overview` | http | core | v1 | core | market (implemented) | — | — |
+| `GET /v1/trust/overview` | http | core | v1 | core | market (deferred) | — | — |
 | `GET /v1/trust/people/{wasla_code}` | http | core | v1 | core | لا مستهلك خارجي | — | — |
 | `GET /v1/wallets/{wallet_id}/balance` | http | core | v1 | core | لا مستهلك خارجي | — | — |
 | `market.notification.requested.v1` | event | market | v1 | market (implemented) | core (implemented) | — | market:`packages/core-client/src/__tests__/client.test.ts`<br>market:`services/delivery/src/__tests__/core-cross-system.integration.test.ts`<br>market:`services/delivery/src/__tests__/core-notification.integration.test.ts` |
@@ -97,7 +97,7 @@
 | `move.payment.provider_captured.v1` | event | move-pro | v1 | move-pro (planned) | core (implemented) | — | — |
 | `move.payment.provider_refunded.v1` | event | move-pro | v1 | move-pro (planned) | core (implemented) | — | — |
 | `notification-message.v1` | notification-schema | core | v1 | — | لا مستهلك خارجي | — | — |
-| `POST /v1/access/check` | http | core | v1 | core | market (implemented) | — | — |
+| `POST /v1/access/check` | http | core | v1 | core | market (deferred) | — | — |
 | `POST /v1/event-subscriptions` | http | core | v1 | core | لا مستهلك خارجي | market (test-only)، move-pro (test-only)، trust (test-only) | market:`services/delivery/src/__tests__/core-cross-system.integration.test.ts`<br>move-pro:`scripts/live/core-identity-roundtrip-live.ts`<br>move-pro:`scripts/live/core-interop-live.ts` |
 | `POST /v1/event-subscriptions/{subscription_id}/activate` | http | core | v1 | core | لا مستهلك خارجي | — | — |
 | `POST /v1/event-subscriptions/{subscription_id}/deactivate` | http | core | v1 | core | لا مستهلك خارجي | trust (test-only) | trust:`tests/core-live/identity-events.test.ts` |
@@ -107,7 +107,7 @@
 | `POST /v1/geography/countries` | http | core | v1 | core | لا مستهلك خارجي | — | — |
 | `POST /v1/geography/regions` | http | core | v1 | core | لا مستهلك خارجي | — | — |
 | `POST /v1/geography/service-areas` | http | core | v1 | core | لا مستهلك خارجي | — | — |
-| `POST /v1/identities` | http | core | v1 | core | market (implemented) | trust (test-only) | market:`services/delivery/src/__tests__/core-cross-system.integration.test.ts`<br>trust:`tests/core-live/real-core.test.ts`<br>trust:`tests/core-live/identity-events.test.ts` |
+| `POST /v1/identities` | http | core | v1 | core | لا مستهلك خارجي | market (test-only)، trust (test-only) | market:`services/delivery/src/__tests__/core-cross-system.integration.test.ts`<br>trust:`tests/core-live/real-core.test.ts`<br>trust:`tests/core-live/identity-events.test.ts` |
 | `POST /v1/memberships` | http | core | v1 | core | لا مستهلك خارجي | market (test-only) | market:`packages/core-client/src/__tests__/core.integration.test.ts` |
 | `POST /v1/notification-recipients` | http | core | v1 | core | لا مستهلك خارجي | market (test-only) | market:`services/delivery/src/__tests__/core-cross-system.integration.test.ts` |
 | `POST /v1/notification-recipients/{recipient_id}/deactivate` | http | core | v1 | core | لا مستهلك خارجي | — | — |
@@ -119,8 +119,8 @@
 | `POST /v1/plans` | http | core | v1 | core | لا مستهلك خارجي | — | — |
 | `POST /v1/plans/{plan_id}/activate` | http | core | v1 | core | لا مستهلك خارجي | — | — |
 | `POST /v1/plans/{plan_id}/retire` | http | core | v1 | core | لا مستهلك خارجي | — | — |
-| `POST /v1/sessions` | http | core | v1 | core | market (implemented) | trust (test-only) | trust:`tests/core-live/real-core.test.ts`<br>trust:`tests/core-live/identity-events.test.ts` |
-| `POST /v1/sessions/revoke` | http | core | v1 | core | market (implemented) | trust (test-only) | trust:`tests/core-live/real-core.test.ts` |
+| `POST /v1/sessions` | http | core | v1 | core | market (deferred) | trust (test-only) | trust:`tests/core-live/real-core.test.ts`<br>trust:`tests/core-live/identity-events.test.ts` |
+| `POST /v1/sessions/revoke` | http | core | v1 | core | market (deferred) | trust (test-only) | trust:`tests/core-live/real-core.test.ts` |
 | `POST /v1/subscription-periods/{period_id}/collect` | http | core | v1 | core | لا مستهلك خارجي | — | — |
 | `POST /v1/subscriptions` | http | core | v1 | core | لا مستهلك خارجي | — | — |
 | `POST /v1/subscriptions/{subscription_id}/cancel` | http | core | v1 | core | لا مستهلك خارجي | — | — |
