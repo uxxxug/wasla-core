@@ -5,6 +5,28 @@
 > `docs/governance/DOCUMENTATION_RULE.md`. This file is the Core ledger the gate requires for every
 > implementation change.
 
+## 2026-12-11 — Contract registry becomes data, enforced across all five repositories
+
+**Why:** `docs/governance/CONTRACT_REGISTRY.md` was a hand-written table that had fallen behind the code. Measured
+against the five `main` branches on 2026-12-11 it still said the Market notification producer was not built (it is:
+`services/delivery/src/core-bridge/notification-relay.ts`), that `marketplace_outbox` had no publisher, that Trust had no
+real-Core test (it has the CI job `Verify against real Core (bearer)`) and that Move Pro had no Core link (it has a live
+event shipper). It also did not say that Trust only simulates `core.identity.verified`.
+**What:** `contracts/registry.json` lists every published contract (29 event schemas, 1 notification schema, 2 tool
+schemas, 57 OpenAPI operations = 89 entries) with owner, version, compatibility rule and each repository's role, status
+and evidence paths. `scripts/check-contract-registry.mjs` enforces it: locally inside `npm run check:contracts` (L1 every
+contract registered and nothing extra, L2 well-formed with a `note` for every gap, L3 the §2-ب table in
+CONTRACT_REGISTRY.md is generated from the JSON), and in the new workflow `.github/workflows/contract-registry.yml` on
+every push/PR and daily against the consumers' default branches (X1 listed evidence still references the contract, X2 no
+undeclared consumer/producer, X3 vendored copies in Move Pro and Tools byte-identical, X4 each consumer's Core pin is on
+Core history and no contract it uses changed since). `tests/contract-registry.test.ts` mutates the registry and a
+synthetic consumer tree to prove each failure fires.
+**Verification:** Node 26.15.0: `npm run check:contracts` green; `--repos` against market `main`, move-pro `main`, trust
+`main`, tools `c463763` green (pins: market `d663a902`, trust `76f1b1e0`, tools `5007a1aa`, none behind a contract they
+use); `vitest run tests/contract-registry.test.ts` 6/6; `check:governance`, `check:test-partition`, action pins green.
+Declared gaps now carried as data: Trust `core.identity.verified` simulated; Market `market.review.rated` deferred and
+`market.review.retracted` planned; Move Pro has no automated real-Core runtime test in CI.
+
 ## 2026-12-10 — Dependencies: vitest 5.1.2 (#77)
 
 **What:** `vitest` `^4.1.12` → `^5.1.2` (dev only), merged on its own (DEPENDENCY_POLICY §4). The reason it was held on

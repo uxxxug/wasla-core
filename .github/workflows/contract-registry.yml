@@ -1,0 +1,63 @@
+name: Contract registry (cross-repository)
+
+# docs/governance/CONTRACT_REGISTRY.md R-6. The local half of the registry
+# gate runs inside `npm run check:contracts` (job "Verify without a
+# database"). This workflow runs the cross-repository half: it fetches the
+# default branch of every consumer repository and fails if the registry no
+# longer describes the code that exists there (X1 stale evidence, X2
+# undeclared consumer/producer, X3 drifted vendored copy, X4 a consumer's
+# Core pin is behind contracts it uses).
+#
+# It runs on every push and PR (a Core contract change is judged against the
+# consumers as they are now) and daily (a consumer that starts using a Core
+# contract without registering it is caught within a day even if Core is
+# quiet). All five repositories are public, so no token beyond the default
+# read-only one is needed.
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+  schedule:
+    - cron: "17 4 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  registry:
+    name: Contract registry matches all five repositories
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # X4 diffs each consumer's pinned Core commit against HEAD.
+          fetch-depth: 0
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "26"
+
+      - name: Fetch consumer repositories (default branch)
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/repos"
+          for repo in wasla-market wasla-move-pro wasla-trust wasla-tools; do
+            git clone --quiet --depth 1 --no-tags "https://github.com/uxxxug/$repo.git" "$RUNNER_TEMP/repos/$repo"
+            echo "$repo $(git -C "$RUNNER_TEMP/repos/$repo" rev-parse HEAD)" | tee -a "$RUNNER_TEMP/heads.txt"
+          done
+
+      - name: Cross-repository registry check (X1–X4)
+        run: |
+          set -euo pipefail
+          node scripts/check-contract-registry.mjs --repos "$RUNNER_TEMP/repos" --pins-json "$RUNNER_TEMP/pins.json" | tee "$RUNNER_TEMP/registry.txt"
+          {
+            echo "### Contract registry"
+            echo
+            echo "Consumer heads:"
+            echo '```'
+            cat "$RUNNER_TEMP/heads.txt"
+            echo '```'
+            cat "$RUNNER_TEMP/registry.txt"
+          } >> "$GITHUB_STEP_SUMMARY"
