@@ -20,7 +20,9 @@ and the Tools PIN hashes, X4 per contract with semantics, and `registry.waivers`
 expired fails, never for breaking changes). The workflow passes `--base auto`.
 **Verification:** `tests/contract-registry.test.ts` adds mutation cases for L4, waivers, C1 classification (schema and
 per-operation), undeclared copies and a lying PIN; `node scripts/check-contract-registry.mjs --repos .. --base auto`
-passes against the five `main` branches.
+passes against the five `main` branches. It caught wasla-trust PR #59 (merged `afb2a3a2`, the real
+`core.identity.verified` consumer) as undeclared references; the registry now records Trust as an implemented
+consumer (was `simulated`) and its real-Core tests of the event-subscription operations.
 
 ## 2026-12-11 — Contract registry becomes data, enforced across all five repositories
 

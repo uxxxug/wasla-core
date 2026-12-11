@@ -44,7 +44,7 @@
 | `core.fulfillment.dispatched.v1` | event | core | v1 | core (implemented) | market (implemented) | — | market:`packages/core-client/src/__tests__/client.test.ts`<br>market:`services/delivery/src/__tests__/core-bridge.integration.test.ts`<br>market:`services/delivery/src/__tests__/core-cross-system.integration.test.ts` |
 | `core.fulfillment.executed_after_cancellation.v1` | event | core | v1 | core (implemented) | market (implemented) | — | market:`services/delivery/src/__tests__/core-cross-system.integration.test.ts` |
 | `core.identity.linked.v1` | event | core | v1 | core (implemented) | move-pro (implemented) | — | move-pro:`deferred/core-integration/migrations/20261213120000_i1_move_identity_linked.sql`<br>move-pro:`deferred/core-integration/migrations/20261214120000_p17_core_identity_linked.sql`<br>move-pro:`deferred/core-integration/tests/core-identity-linked.test.ts` |
-| `core.identity.verified.v1` | event | core | v1 | core (implemented) | trust (simulated) | — | — |
+| `core.identity.verified.v1` | event | core | v1 | core (implemented) | trust (implemented) | — | trust:`tests/conformance/core-identity-events.test.ts`<br>trust:`tests/core-live/identity-events.test.ts`<br>trust:`tests/pg/schema.test.ts` |
 | `core.money.credited.v1` | event | core | v1 | core (implemented) | لا مستهلك خارجي | — | — |
 | `core.notification.issued.v1` | event | core | v1 | core (implemented) | لا مستهلك خارجي | — | — |
 | `core.payment.authorized.v1` | event | core | v1 | core (implemented) | لا مستهلك خارجي | — | — |
@@ -63,7 +63,7 @@
 | `GET /metrics` | http | core | v1 | core | عامّ (منصّات التشغيل) | — | — |
 | `GET /ready` | http | core | v1 | core | عامّ (منصّات التشغيل) | — | — |
 | `GET /v1/event-deliveries/undelivered` | http | core | v1 | core | لا مستهلك خارجي | — | — |
-| `GET /v1/event-subscriptions` | http | core | v1 | core | لا مستهلك خارجي | market (test-only)، move-pro (test-only) | market:`services/delivery/src/__tests__/core-cross-system.integration.test.ts`<br>move-pro:`scripts/live/core-identity-roundtrip-live.ts`<br>move-pro:`scripts/live/core-interop-live.ts` |
+| `GET /v1/event-subscriptions` | http | core | v1 | core | لا مستهلك خارجي | market (test-only)، move-pro (test-only)، trust (test-only) | market:`services/delivery/src/__tests__/core-cross-system.integration.test.ts`<br>move-pro:`scripts/live/core-identity-roundtrip-live.ts`<br>move-pro:`scripts/live/core-interop-live.ts` |
 | `GET /v1/fulfillments/{fulfillment_id}` | http | core | v1 | core | لا مستهلك خارجي | market (test-only) | market:`services/delivery/src/__tests__/core-cross-system.integration.test.ts` |
 | `GET /v1/fulfillments/reconciliation/inconsistent` | http | core | v1 | core | لا مستهلك خارجي | — | — |
 | `GET /v1/fulfillments/reconciliation/pending-financial-decision` | http | core | v1 | core | لا مستهلك خارجي | — | — |
@@ -96,16 +96,16 @@
 | `move.job.rejected.v1` | event | move-pro | v1 | move-pro (implemented) | core (implemented) | market (test-only) | market:`services/delivery/src/__tests__/core-cross-system.integration.test.ts`<br>move-pro:`deferred/core-integration/migrations/20260911100000_w4_operational_jobs.sql`<br>move-pro:`deferred/core-integration/migrations/20260911100100_w5_core_inbox_move_outbox.sql` |
 | `notification-message.v1` | notification-schema | core | v1 | — | لا مستهلك خارجي | — | — |
 | `POST /v1/access/check` | http | core | v1 | core | market (implemented) | — | — |
-| `POST /v1/event-subscriptions` | http | core | v1 | core | لا مستهلك خارجي | market (test-only)، move-pro (test-only) | market:`services/delivery/src/__tests__/core-cross-system.integration.test.ts`<br>move-pro:`scripts/live/core-identity-roundtrip-live.ts`<br>move-pro:`scripts/live/core-interop-live.ts` |
+| `POST /v1/event-subscriptions` | http | core | v1 | core | لا مستهلك خارجي | market (test-only)، move-pro (test-only)، trust (test-only) | market:`services/delivery/src/__tests__/core-cross-system.integration.test.ts`<br>move-pro:`scripts/live/core-identity-roundtrip-live.ts`<br>move-pro:`scripts/live/core-interop-live.ts` |
 | `POST /v1/event-subscriptions/{subscription_id}/activate` | http | core | v1 | core | لا مستهلك خارجي | — | — |
-| `POST /v1/event-subscriptions/{subscription_id}/deactivate` | http | core | v1 | core | لا مستهلك خارجي | — | — |
+| `POST /v1/event-subscriptions/{subscription_id}/deactivate` | http | core | v1 | core | لا مستهلك خارجي | trust (test-only) | trust:`tests/core-live/identity-events.test.ts` |
 | `POST /v1/events` | http | core | v1 | core | market (implemented)، move-pro (implemented) | — | market:`services/delivery/src/__tests__/core-cross-system.integration.test.ts`<br>move-pro:`deferred/core-integration/tests/wasla-core-transport.test.ts`<br>move-pro:`scripts/live/core-identity-link-live.ts` |
 | `POST /v1/fulfillments/{fulfillment_id}/cancel` | http | core | v1 | core | لا مستهلك خارجي | — | — |
 | `POST /v1/geography/cities` | http | core | v1 | core | لا مستهلك خارجي | — | — |
 | `POST /v1/geography/countries` | http | core | v1 | core | لا مستهلك خارجي | — | — |
 | `POST /v1/geography/regions` | http | core | v1 | core | لا مستهلك خارجي | — | — |
 | `POST /v1/geography/service-areas` | http | core | v1 | core | لا مستهلك خارجي | — | — |
-| `POST /v1/identities` | http | core | v1 | core | market (implemented) | trust (test-only) | market:`services/delivery/src/__tests__/core-cross-system.integration.test.ts`<br>trust:`tests/core-live/real-core.test.ts` |
+| `POST /v1/identities` | http | core | v1 | core | market (implemented) | trust (test-only) | market:`services/delivery/src/__tests__/core-cross-system.integration.test.ts`<br>trust:`tests/core-live/real-core.test.ts`<br>trust:`tests/core-live/identity-events.test.ts` |
 | `POST /v1/memberships` | http | core | v1 | core | لا مستهلك خارجي | market (test-only) | market:`packages/core-client/src/__tests__/core.integration.test.ts` |
 | `POST /v1/notification-recipients` | http | core | v1 | core | لا مستهلك خارجي | market (test-only) | market:`services/delivery/src/__tests__/core-cross-system.integration.test.ts` |
 | `POST /v1/notification-recipients/{recipient_id}/deactivate` | http | core | v1 | core | لا مستهلك خارجي | — | — |
@@ -117,7 +117,7 @@
 | `POST /v1/plans` | http | core | v1 | core | لا مستهلك خارجي | — | — |
 | `POST /v1/plans/{plan_id}/activate` | http | core | v1 | core | لا مستهلك خارجي | — | — |
 | `POST /v1/plans/{plan_id}/retire` | http | core | v1 | core | لا مستهلك خارجي | — | — |
-| `POST /v1/sessions` | http | core | v1 | core | market (implemented) | trust (test-only) | trust:`tests/core-live/real-core.test.ts` |
+| `POST /v1/sessions` | http | core | v1 | core | market (implemented) | trust (test-only) | trust:`tests/core-live/real-core.test.ts`<br>trust:`tests/core-live/identity-events.test.ts` |
 | `POST /v1/sessions/revoke` | http | core | v1 | core | market (implemented) | trust (test-only) | trust:`tests/core-live/real-core.test.ts` |
 | `POST /v1/subscription-periods/{period_id}/collect` | http | core | v1 | core | لا مستهلك خارجي | — | — |
 | `POST /v1/subscriptions` | http | core | v1 | core | لا مستهلك خارجي | — | — |
@@ -145,7 +145,7 @@
 
 هذه الفجوات مسجّلة أيضًا في `contracts/registry.json` بحالة غير `implemented` مع `note`، فلا تختفي من السجل دون تغيير في الشفرة.
 
-- **`core.identity.verified` → Trust: محاكى.** Trust يأخذ حالة التوثيق من مدخل التسجيل التطويري (`TRUST_DEV_AUTH`) ولا يشترك في تسليم Core. حالة التوثيق الإنتاجية لا تصل Trust بعد.
+- **`core.identity.verified` → Trust: مُغلقة (2026-12-11).** Trust يستهلك تسليم Core الموقَّع (HMAC) عبر `POST /v1/events/core` باسم المشترك `wasla-trust` (wasla-trust PR #59، `afb2a3a2`)، ويختبره ضد Core حقيقي في CI. v1 لا يحمل إبطالًا أو تعليقًا للهوية: لا عملية في Core تعلّق هوية اليوم، وإن أُضيفت فستكون عقدًا جديدًا (`core.identity.suspended`/`reinstated`) لا تعديلًا على v1.
 - **مُصدر `market.review.rated`/`market.review.retracted` في Market:** الأول له باني مغلّف دون مسار إنتاج يصدره، والثاني غير مبني. مستهلك Core مبني.
 - **Move Pro:** لا اختبار تشغيلي آلي ضد Core حقيقي في CI (السكربتات الحيّة يدوية). هجرات `deferred/core-integration` لا تُطبّق في الإنتاج.
 - **قراءة الهوية غير محصورة بالمنظمة:** أي خدمة تحمل `identity.read` تقرأ أي هوية. يلزم قرار مالك (حصر بالمنظمة أو بالعلاقة) قبل أن يستهلكها مستهلك ثانٍ.

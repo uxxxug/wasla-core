@@ -7,7 +7,7 @@ Delivery is at-least-once. Consumers must be idempotent on `event_id` via their 
 
 | Event type | Version | Status | Entity | Consumers | Schema |
 |---|---|---|---|---|---|
-| `core.identity.verified` | 1 | implemented | identity | MOVE, MARKET | `contracts/events/core.identity.verified.v1.schema.json` |
+| `core.identity.verified` | 1 | implemented | identity | MOVE, MARKET, TRUST (webhook `POST /v1/events/core`, subscriber `wasla-trust`, wasla-trust PR #59) | `contracts/events/core.identity.verified.v1.schema.json` |
 | `core.identity.linked` | 1 | implemented | identity | MOVE | `contracts/events/core.identity.linked.v1.schema.json` |
 | `core.money.credited` | 1 | implemented | wallet | authorized consumers | `contracts/events/core.money.credited.v1.schema.json` |
 | `core.payment.authorized` | 1 | implemented | payment authorization | MARKET | `contracts/events/core.payment.authorized.v1.schema.json` |

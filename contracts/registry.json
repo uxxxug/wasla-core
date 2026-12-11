@@ -223,14 +223,23 @@
         {
           "repo": "wasla-trust",
           "role": "consumer",
-          "status": "simulated",
+          "status": "implemented",
           "evidence": [
-            "migrations/0002_neutral_person.sql",
+            "src/events/core-identity.ts",
+            "src/events/receiver.ts",
+            "src/trust/store/pg.ts",
+            "src/trust/store/memory.ts",
+            "migrations/0003_core_identity_inbox.sql",
+            "src/http/boot.ts",
             "src/trust/enrollment.ts",
-            "src/trust/store/memory.ts"
+            "migrations/0002_neutral_person.sql"
           ],
-          "tests": [],
-          "note": "Trust only simulates the verified flag in TRUST_DEV_AUTH enrollment (src/trust/enrollment.ts); no subscription to Core's core.identity.verified delivery exists yet, so production verification state cannot reach Trust."
+          "tests": [
+            "tests/conformance/core-identity-events.test.ts",
+            "tests/core-live/identity-events.test.ts",
+            "tests/pg/schema.test.ts",
+            "scripts/ci/core-live/up.sh"
+          ]
         }
       ]
     },
@@ -246,6 +255,13 @@
           "repo": "wasla-core",
           "role": "producer",
           "status": "implemented"
+        }
+      ],
+      "ignoreReferences": [
+        {
+          "repo": "wasla-trust",
+          "path": "tests/conformance/core-identity-events.test.ts",
+          "reason": "Trust's receiver test sends core.money.credited only to prove it answers 422 unsupported_event; Trust does not consume it."
         }
       ]
     },
@@ -848,7 +864,8 @@
           "status": "test-only",
           "evidence": [],
           "tests": [
-            "tests/core-live/real-core.test.ts"
+            "tests/core-live/real-core.test.ts",
+            "tests/core-live/identity-events.test.ts"
           ]
         }
       ]
@@ -876,7 +893,8 @@
           "status": "test-only",
           "evidence": [],
           "tests": [
-            "tests/core-live/real-core.test.ts"
+            "tests/core-live/real-core.test.ts",
+            "tests/core-live/identity-events.test.ts"
           ]
         }
       ]
@@ -1392,6 +1410,16 @@
             "scripts/live/core-identity-roundtrip-live.ts",
             "scripts/live/core-interop-live.ts"
           ]
+        },
+        {
+          "repo": "wasla-trust",
+          "role": "consumer",
+          "status": "test-only",
+          "evidence": [],
+          "tests": [
+            "scripts/ci/core-live/up.sh",
+            "tests/core-live/identity-events.test.ts"
+          ]
         }
       ]
     },
@@ -1421,6 +1449,16 @@
             "scripts/live/core-identity-roundtrip-live.ts",
             "scripts/live/core-interop-live.ts"
           ]
+        },
+        {
+          "repo": "wasla-trust",
+          "role": "consumer",
+          "status": "test-only",
+          "evidence": [],
+          "tests": [
+            "scripts/ci/core-live/up.sh",
+            "tests/core-live/identity-events.test.ts"
+          ]
         }
       ]
     },
@@ -1431,7 +1469,17 @@
       "owner": "wasla-core",
       "version": "v1",
       "compatibility": "OpenAPI v1: additive changes only (new optional request fields, new response fields, new operations); breaking changes require /v2 (R-2).",
-      "parties": []
+      "parties": [
+        {
+          "repo": "wasla-trust",
+          "role": "consumer",
+          "status": "test-only",
+          "evidence": [],
+          "tests": [
+            "tests/core-live/identity-events.test.ts"
+          ]
+        }
+      ]
     },
     {
       "id": "POST /v1/event-subscriptions/{subscription_id}/activate",
