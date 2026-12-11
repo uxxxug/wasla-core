@@ -40,6 +40,8 @@ Delivery is at-least-once. Consumers must be idempotent on `event_id` via their 
 | `market.review.retracted` | 1 | MARKET | implemented in local bus, no producer yet | `core.reputation.market-review-retraction` |
 | `move.identity.linked` | 1 | MOVE | implemented in local bus; MOVE producer written (stage I1), call site wired by P-1.7 in Move Pro | `core.identity.move-link` |
 | `market.notification.requested` | 1 | MARKET | implemented in local bus; MARKET emits it for order notifications (ADR 0026) | `core.notification.product-request` |
+| `move.payment.provider_captured` | 1 | MOVE PRO (`wasla-move`) | implemented (migration 0024); MOVE PRO producer planned (W-7, DEP-CORE-002) | `core.money.move-provider-capture` |
+| `move.payment.provider_refunded` | 1 | MOVE PRO (`wasla-move`) | implemented (migration 0024); MOVE PRO producer planned | `core.money.move-provider-refund` |
 
 ### Events CORE emits because a product asked
 

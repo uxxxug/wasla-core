@@ -4,11 +4,16 @@ import {
   journalOf,
   type TransactionScope,
 } from "../../platform/persistence/transaction.js";
-import { assertBalanced } from "./domain.js";
+import { assertBalanced, providerPaymentProblem } from "./domain.js";
 import type { LedgerTransaction, PaymentAuthorization, Wallet } from "./domain.js";
 import { assertColumns } from "../../platform/persistence/column-shapes.js";
 import { assertRow, putRow, type Row } from "../../platform/persistence/row-rules.js";
 import { orderedBy } from "../../platform/persistence/list-order.js";
+
+/** Kinds that carry no `authorization_id` (ledger_transaction_authorization_presence). */
+const HOLDLESS_KINDS: readonly LedgerTransaction["kind"][] = ["credit", "provider_capture", "provider_refund"];
+/** Kinds that carry a `provider_payment_id` (ledger_transaction_provider_payment_presence). */
+const PROVIDER_KINDS: readonly LedgerTransaction["kind"][] = ["provider_capture", "provider_refund"];
 
 export interface MoneyRepository {
   insertWallet(wallet: Wallet, scope: TransactionScope): Promise<void>;
@@ -35,6 +40,8 @@ export interface MoneyRepository {
   updateAuthorization(authorization: PaymentAuthorization, scope: TransactionScope): Promise<void>;
   insertTransaction(transaction: LedgerTransaction, scope: TransactionScope): Promise<void>;
   findTransactionByReference(reference: string): Promise<LedgerTransaction | undefined>;
+  /** Every movement of one provider payment, its capture first (migration 0024). */
+  providerTransactions(providerPaymentId: string): Promise<readonly LedgerTransaction[]>;
   transactions(): Promise<readonly LedgerTransaction[]>;
 }
 
@@ -199,6 +206,25 @@ export class InMemoryMoneyRepository implements MoneyRepository {
     else check();
   }
 
+  /**
+   * `ledger_transaction_provider_payment_agrees`, the deferred trigger from
+   * migration 0024: one capture per provider payment, refunds only after it,
+   * in its currency and provider, never more than it captured. Deferred like
+   * the balance rule because the header and its entries arrive in one
+   * transaction and the rule is about both.
+   */
+  private deferProviderAgreement(scope: TransactionScope | undefined, providerPaymentId: string): void {
+    const check = () => {
+      const problem = providerPaymentProblem(
+        [...this.ledger.values()].filter((item) => item.provider_payment_id === providerPaymentId),
+      );
+      if (problem) throw new Error(`provider payment ${providerPaymentId}: ${problem}`);
+    };
+    const journal = journalOf(scope);
+    if (journal) journal.defer(`provider:${providerPaymentId}`, check);
+    else check();
+  }
+
   private assertLedgerAgreement(authorizationId: string): void {
     const authorization = this.authorizations.get(authorizationId);
     if (!authorization) return;
@@ -323,10 +349,17 @@ export class InMemoryMoneyRepository implements MoneyRepository {
         "duplicate key value violates unique constraint \"ledger_transaction_business_reference_key\"",
       );
     }
-    // ledger_transaction_authorization_presence — migration 0009.
-    if ((transaction.kind === "credit") !== (transaction.authorization_id === null)) {
+    // ledger_transaction_authorization_presence — migration 0009, widened by
+    // 0024: provider movements have no hold either.
+    if (HOLDLESS_KINDS.includes(transaction.kind) !== (transaction.authorization_id === null)) {
       throw new Error(
         'new row for relation "ledger_transaction" violates check constraint "ledger_transaction_authorization_presence"',
+      );
+    }
+    // ledger_transaction_provider_payment_presence — migration 0024.
+    if (PROVIDER_KINDS.includes(transaction.kind) !== (transaction.provider_payment_id !== null)) {
+      throw new Error(
+        'new row for relation "ledger_transaction" violates check constraint "ledger_transaction_provider_payment_presence"',
       );
     }
     // The entries are rows of their own table, with their own rules; a
@@ -351,6 +384,16 @@ export class InMemoryMoneyRepository implements MoneyRepository {
     if (transaction.authorization_id) {
       this.deferLedgerAgreement(_scope, transaction.authorization_id);
     }
+    if (transaction.provider_payment_id) {
+      this.deferProviderAgreement(_scope, transaction.provider_payment_id);
+    }
+  }
+  async providerTransactions(providerPaymentId: string): Promise<readonly LedgerTransaction[]> {
+    return orderedBy(
+      [...this.ledger.values()].filter((item) => item.provider_payment_id === providerPaymentId),
+      (item) => item.occurred_at,
+      (item) => item.transaction_id,
+    );
   }
   async findTransactionByReference(reference: string): Promise<LedgerTransaction | undefined> {
     return [...this.ledger.values()].find((item) => item.business_reference === reference);

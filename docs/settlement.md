@@ -497,3 +497,37 @@ table replacing the single column, with the settlement service capturing across
 holds in an explicit order the caller supplies, since "which hold does this
 2 000 come out of" changes who is owed what. Nothing in this milestone blocks
 that; the amounts split here are what make it expressible at all.
+
+## Provider payments relayed by MOVE PRO (migration 0024, 2026-12-11)
+
+Ownership of the ledger for MOVE PRO's provider payments moved to CORE (MOVE PRO PR #50, W-7, DEP-CORE-002).
+MOVE PRO keeps the payment-provider adapters (Tap, Moyasar); CORE records what a provider confirmed. The
+contracts are `contracts/events/move.payment.provider_captured.v1.schema.json` and
+`move.payment.provider_refunded.v1.schema.json`, posted to `POST /v1/events` by the `wasla-move` service and
+consumed by `core.money.move-provider-capture` / `core.money.move-provider-refund`
+(`MoneyService.consumeProviderCaptured` / `consumeProviderRefunded`).
+
+The money never passes through a CORE wallet and there is no hold, so it is not a `capture` or `refund`. Two
+ledger kinds describe it, both balanced, both carrying `provider_payment_id` (MOVE PRO's `payment_id`) and no
+`authorization_id`:
+
+| Kind | Business reference | Entries |
+|---|---|---|
+| `provider_capture` | `provider_capture:<payment_id>` | `provider:<provider>` +amount, `revenue:move:<purpose>` −amount |
+| `provider_refund` | `provider_refund:<refund_id>` | `revenue:move:<purpose>` +amount, `provider:<provider>` −amount |
+
+- **Exactly once.** The business reference is unique. A re-delivery with the same money facts (amount,
+  currency, provider, purpose / payment) answers the stored transaction; the same id with different facts is
+  refused as `conflict` — a corrected movement needs a new id.
+- **Refund ceiling.** The refunds of one payment never exceed its capture, are in its currency and reverse its
+  provider account. `MoneyService` checks first so the refusal says why; both stores enforce it at commit
+  (`ledger_transaction_provider_payment_agrees`, a deferred trigger serialised by an advisory lock on the
+  payment id, so two racing refunds cannot both pass).
+- **Refund before capture.** Refused while the capture is unknown; the inbound dispatcher retries it with
+  backoff and it lands once the capture does (`tests/money-provider-payments.test.ts`).
+- **Audit.** Each posting writes one audit entry (`provider_payment.captured` / `.refunded`) carrying the
+  provider's own references, `city_id`, `business_reference` and the inbound `event_id`.
+- **Not yet modelled (declared gap):** settlement of provider balances into WASLA's bank account, provider
+  fees and commissions. `provider:<provider>` therefore grows with every capture and is the amount the provider
+  owes WASLA before fees; a settlement contract and a `provider_settlement` kind are the next step.
+- **Rolling back 0024** refuses while any provider transaction exists, like the other money rollbacks.

@@ -713,6 +713,24 @@ const CASES: readonly CheckCase[] = [
     },
   },
   {
+    constraint: "ledger_transaction_provider_payment_presence",
+    what: "a provider capture that names no provider payment, so its refunds have no ceiling",
+    async probe(store) {
+      const walletId = randomUUID();
+      await store.money.insertWallet(wallet(walletId), NO_SCOPE);
+      return refuse(() =>
+        store.boundary.run(async (scope) => {
+          // `authorization_id` stays null, which provider kinds require, so
+          // only the missing payment id is wrong.
+          await store.money.insertTransaction(
+            broken(transaction(walletId), { kind: "provider_capture", provider_payment_id: null }),
+            scope,
+          );
+        }),
+      );
+    },
+  },
+  {
     constraint: "ledger_entry_amount_minor_check",
     what: "a zero entry, which makes a balanced transaction look like it moved money",
     async probe(store) {

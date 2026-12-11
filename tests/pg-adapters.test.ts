@@ -547,6 +547,7 @@ describe.each(harnesses)("%s adapters", (_name, harness) => {
               transaction_id: captureId,
               kind: "capture",
               authorization_id: authorization.authorization_id,
+              provider_payment_id: null,
               business_reference: `capture:${authorization.authorization_id}`,
               occurred_at: AT,
               entries: [
@@ -582,6 +583,7 @@ describe.each(harnesses)("%s adapters", (_name, harness) => {
         kind: "credit" as const,
         // A credit is not tied to an authorization; 0009 requires exactly that.
         authorization_id: null,
+        provider_payment_id: null,
         business_reference: "deposit-1",
         occurred_at: AT,
         entries: [

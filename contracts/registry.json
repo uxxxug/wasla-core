@@ -232,7 +232,8 @@
             "migrations/0003_core_identity_inbox.sql",
             "src/http/boot.ts",
             "src/trust/enrollment.ts",
-            "migrations/0002_neutral_person.sql"
+            "migrations/0002_neutral_person.sql",
+            "src/trust/contracts.ts"
           ],
           "tests": [
             "tests/conformance/core-identity-events.test.ts",
@@ -765,6 +766,48 @@
       ]
     },
     {
+      "id": "move.payment.provider_captured.v1",
+      "kind": "event",
+      "file": "contracts/events/move.payment.provider_captured.v1.schema.json",
+      "owner": "wasla-move-pro",
+      "version": "v1",
+      "compatibility": "Additive optional fields only within v1; removing/renaming a field or changing a type requires a new .vN schema file and both versions published during migration (R-2/R-3).",
+      "parties": [
+        {
+          "repo": "wasla-core",
+          "role": "consumer",
+          "status": "implemented"
+        },
+        {
+          "repo": "wasla-move-pro",
+          "role": "producer",
+          "status": "planned",
+          "note": "W-7 / DEP-CORE-002: Move Pro's payment adapters (Tap, Moyasar) will relay provider confirmations to POST /v1/events as producer wasla-move; the producer PR is owned by the Move Pro engineer and not merged yet."
+        }
+      ]
+    },
+    {
+      "id": "move.payment.provider_refunded.v1",
+      "kind": "event",
+      "file": "contracts/events/move.payment.provider_refunded.v1.schema.json",
+      "owner": "wasla-move-pro",
+      "version": "v1",
+      "compatibility": "Additive optional fields only within v1; removing/renaming a field or changing a type requires a new .vN schema file and both versions published during migration (R-2/R-3).",
+      "parties": [
+        {
+          "repo": "wasla-core",
+          "role": "consumer",
+          "status": "implemented"
+        },
+        {
+          "repo": "wasla-move-pro",
+          "role": "producer",
+          "status": "planned",
+          "note": "W-7 / DEP-CORE-002: Move Pro's payment adapters (Tap, Moyasar) will relay provider confirmations to POST /v1/events as producer wasla-move; the producer PR is owned by the Move Pro engineer and not merged yet."
+        }
+      ]
+    },
+    {
       "id": "notification-message.v1",
       "kind": "notification-schema",
       "file": "contracts/notifications/notification-message.v1.schema.json",
@@ -948,6 +991,19 @@
             "tests/core-auth.test.ts",
             "tests/core-live/real-core.test.ts"
           ]
+        },
+        {
+          "repo": "wasla-tools",
+          "role": "consumer",
+          "status": "implemented",
+          "evidence": [
+            "src/identity.ts",
+            "schemas/PIN.json"
+          ],
+          "tests": [
+            "tests/identity.test.ts",
+            "tests/contract-parity.test.ts"
+          ]
         }
       ]
     },
@@ -1113,6 +1169,11 @@
           "repo": "wasla-tools",
           "path": "tests/server.test.ts",
           "reason": "exercises the Tool Plane's own /v1/plans route, not Core"
+        },
+        {
+          "repo": "wasla-tools",
+          "path": "tests/identity.test.ts",
+          "reason": "exercises the Tool Plane's own /v1/plans route, not Core"
         }
       ]
     },
@@ -1138,6 +1199,11 @@
         {
           "repo": "wasla-tools",
           "path": "tests/server.test.ts",
+          "reason": "exercises the Tool Plane's own /v1/plans route, not Core"
+        },
+        {
+          "repo": "wasla-tools",
+          "path": "tests/identity.test.ts",
           "reason": "exercises the Tool Plane's own /v1/plans route, not Core"
         }
       ]

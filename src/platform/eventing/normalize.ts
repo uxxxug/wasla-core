@@ -127,6 +127,39 @@ export interface MoveJobCompletedPayload {
 }
 
 /**
+ * MOVE PRO reporting that a payment provider captured money (W-7,
+ * DEP-CORE-002). The provider is the source of truth for the money; MOVE PRO
+ * relays the provider's confirmation and CORE owns the ledger.
+ */
+export interface MoveProviderCapturedPayload {
+  payment_id: string;
+  provider: ProviderName;
+  provider_reference: string;
+  amount_minor: number;
+  currency: string;
+  purpose: "driver_subscription";
+  business_reference: string;
+  city_id: string;
+  captured_at: string;
+}
+
+/** MOVE PRO reporting a provider refund of a capture it reported earlier. */
+export interface MoveProviderRefundedPayload {
+  refund_id: string;
+  payment_id: string;
+  provider: ProviderName;
+  provider_refund_reference: string;
+  amount_minor: number;
+  currency: string;
+  reason: string;
+  refunded_at: string;
+}
+
+/** The payment providers MOVE PRO integrates; the vocabulary of both schemas. */
+export const PROVIDER_NAMES = ["tap", "moyasar"] as const;
+export type ProviderName = (typeof PROVIDER_NAMES)[number];
+
+/**
  * A normalised event, ready to be handed to a consumer or reasoned about by an
  * operator.
  *
@@ -191,6 +224,34 @@ function requiredString(payload: Record<string, unknown>, field: string): string
     fail(`${field} must be a non-empty string`);
   }
   return value as string;
+}
+
+/** A string the schema bounds by length; longer is refused, never truncated. */
+function boundedString(payload: Record<string, unknown>, field: string, max: number): string {
+  const value = requiredString(payload, field);
+  if (value.length > max) fail(`${field} must be at most ${max} characters`);
+  return value;
+}
+
+/** A positive integer amount in minor units, safe to add without rounding. */
+function requiredAmount(payload: Record<string, unknown>, field: string): number {
+  const value = payload[field];
+  if (!Number.isSafeInteger(value) || (value as number) < 1) fail(`${field} must be a positive integer`);
+  return value as number;
+}
+
+function requiredCurrency(payload: Record<string, unknown>, field: string): string {
+  const value = payload[field];
+  if (typeof value !== "string" || !/^[A-Z]{3}$/.test(value)) fail(`${field} must be a three-letter upper-case ISO 4217 code`);
+  return value as string;
+}
+
+function requiredProvider(payload: Record<string, unknown>, field: string): ProviderName {
+  const value = payload[field];
+  if (typeof value !== "string" || !(PROVIDER_NAMES as readonly string[]).includes(value)) {
+    fail(`${field} must be one of ${PROVIDER_NAMES.join(", ")}`);
+  }
+  return value as ProviderName;
 }
 
 function requiredId(payload: Record<string, unknown>, field: string): string {
@@ -482,6 +543,67 @@ const RULES: Readonly<Record<string, TypeRules>> = {
           job_id: requiredString(payload, "job_id"),
           outcome,
           completed_at: requiredInstant(payload, "completed_at"),
+        };
+        return canonical;
+      },
+    },
+    tenant: () => null,
+  },
+  "move.payment.provider_captured": {
+    versions: {
+      1: (payload) => {
+        noExtraFields(payload, [
+          "payment_id",
+          "provider",
+          "provider_reference",
+          "amount_minor",
+          "currency",
+          "purpose",
+          "business_reference",
+          "city_id",
+          "captured_at",
+        ]);
+        if (payload["purpose"] !== "driver_subscription") fail(`purpose must be "driver_subscription"`);
+        const canonical: MoveProviderCapturedPayload = {
+          payment_id: requiredId(payload, "payment_id"),
+          provider: requiredProvider(payload, "provider"),
+          provider_reference: boundedString(payload, "provider_reference", 200),
+          amount_minor: requiredAmount(payload, "amount_minor"),
+          currency: requiredCurrency(payload, "currency"),
+          purpose: "driver_subscription",
+          business_reference: boundedString(payload, "business_reference", 200),
+          city_id: boundedString(payload, "city_id", 100),
+          captured_at: requiredInstant(payload, "captured_at"),
+        };
+        return canonical;
+      },
+    },
+    // A driver subscription is not an organization's money, so there is no
+    // tenant to scope it to.
+    tenant: () => null,
+  },
+  "move.payment.provider_refunded": {
+    versions: {
+      1: (payload) => {
+        noExtraFields(payload, [
+          "refund_id",
+          "payment_id",
+          "provider",
+          "provider_refund_reference",
+          "amount_minor",
+          "currency",
+          "reason",
+          "refunded_at",
+        ]);
+        const canonical: MoveProviderRefundedPayload = {
+          refund_id: requiredId(payload, "refund_id"),
+          payment_id: requiredId(payload, "payment_id"),
+          provider: requiredProvider(payload, "provider"),
+          provider_refund_reference: boundedString(payload, "provider_refund_reference", 200),
+          amount_minor: requiredAmount(payload, "amount_minor"),
+          currency: requiredCurrency(payload, "currency"),
+          reason: boundedString(payload, "reason", 500),
+          refunded_at: requiredInstant(payload, "refunded_at"),
         };
         return canonical;
       },

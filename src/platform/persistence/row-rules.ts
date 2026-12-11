@@ -163,7 +163,7 @@ export const VOCABULARIES = {
   wallet_owner_type: ["identity", "organization"],
   wallet_status: ["active", "frozen", "closed"],
   authorization_status: ["authorized", "captured", "partially_captured", "voided"],
-  ledger_kind: ["credit", "capture", "refund"],
+  ledger_kind: ["credit", "capture", "refund", "provider_capture", "provider_refund"],
   fulfillment_status: ["coordinating", "dispatched", "completed", "failed", "cancelled"],
   settlement_state: ["none", "held", "captured", "partially_captured", "released", "unsettled"],
   plan_status: ["draft", "active", "retired"],

@@ -80,7 +80,7 @@
 | `GET /v1/plans/{plan_id}` | http | core | v1 | core | لا مستهلك خارجي | — | — |
 | `GET /v1/reputation/{subject_type}/{subject_id}` | http | core | v1 | core | market (implemented) | — | — |
 | `GET /v1/reputation/{subject_type}/{subject_id}/signals` | http | core | v1 | core | لا مستهلك خارجي | — | — |
-| `GET /v1/sessions/current` | http | core | v1 | core | market (implemented)، trust (implemented) | — | trust:`tests/core-auth.test.ts`<br>trust:`tests/core-live/real-core.test.ts` |
+| `GET /v1/sessions/current` | http | core | v1 | core | market (implemented)، trust (implemented)، tools (implemented) | — | trust:`tests/core-auth.test.ts`<br>trust:`tests/core-live/real-core.test.ts`<br>tools:`tests/identity.test.ts` |
 | `GET /v1/subscriptions/{subscription_id}` | http | core | v1 | core | لا مستهلك خارجي | — | — |
 | `GET /v1/trust/circles/{circle_id}` | http | core | v1 | core | لا مستهلك خارجي | — | — |
 | `GET /v1/trust/overview` | http | core | v1 | core | market (implemented) | — | — |
@@ -94,6 +94,8 @@
 | `move.job.accepted.v1` | event | move-pro | v1 | move-pro (implemented) | core (implemented) | market (test-only) | market:`packages/core-client/src/__tests__/client.test.ts`<br>market:`packages/core-client/src/__tests__/core.integration.test.ts`<br>market:`services/delivery/src/__tests__/core-cross-system.integration.test.ts` |
 | `move.job.completed.v1` | event | move-pro | v1 | move-pro (implemented) | core (implemented) | market (test-only) | market:`services/delivery/src/__tests__/core-cross-system.integration.test.ts`<br>move-pro:`deferred/core-integration/migrations/20260911100000_w4_operational_jobs.sql`<br>move-pro:`deferred/core-integration/migrations/20260911100100_w5_core_inbox_move_outbox.sql` |
 | `move.job.rejected.v1` | event | move-pro | v1 | move-pro (implemented) | core (implemented) | market (test-only) | market:`services/delivery/src/__tests__/core-cross-system.integration.test.ts`<br>move-pro:`deferred/core-integration/migrations/20260911100000_w4_operational_jobs.sql`<br>move-pro:`deferred/core-integration/migrations/20260911100100_w5_core_inbox_move_outbox.sql` |
+| `move.payment.provider_captured.v1` | event | move-pro | v1 | move-pro (planned) | core (implemented) | — | — |
+| `move.payment.provider_refunded.v1` | event | move-pro | v1 | move-pro (planned) | core (implemented) | — | — |
 | `notification-message.v1` | notification-schema | core | v1 | — | لا مستهلك خارجي | — | — |
 | `POST /v1/access/check` | http | core | v1 | core | market (implemented) | — | — |
 | `POST /v1/event-subscriptions` | http | core | v1 | core | لا مستهلك خارجي | market (test-only)، move-pro (test-only)، trust (test-only) | market:`services/delivery/src/__tests__/core-cross-system.integration.test.ts`<br>move-pro:`scripts/live/core-identity-roundtrip-live.ts`<br>move-pro:`scripts/live/core-interop-live.ts` |
@@ -147,6 +149,7 @@
 
 - **`core.identity.verified` → Trust: مُغلقة (2026-12-11).** Trust يستهلك تسليم Core الموقَّع (HMAC) عبر `POST /v1/events/core` باسم المشترك `wasla-trust` (wasla-trust PR #59، `afb2a3a2`)، ويختبره ضد Core حقيقي في CI. v1 لا يحمل إبطالًا أو تعليقًا للهوية: لا عملية في Core تعلّق هوية اليوم، وإن أُضيفت فستكون عقدًا جديدًا (`core.identity.suspended`/`reinstated`) لا تعديلًا على v1.
 - **مُصدر `market.review.rated`/`market.review.retracted` في Market:** الأول له باني مغلّف دون مسار إنتاج يصدره، والثاني غير مبني. مستهلك Core مبني.
+- **مدفوعات مزوّدي Move Pro (W-7، DEP-CORE-002):** مستهلك Core مبني (الترحيل 0024، `docs/settlement.md`)؛ مُنتِج Move Pro مُخطَّط. التسوية إلى الحساب البنكي ورسوم المزوّد والعمولات غير منمذجة ولا عقد لها بعد.
 - **Move Pro:** لا اختبار تشغيلي آلي ضد Core حقيقي في CI (السكربتات الحيّة يدوية). هجرات `deferred/core-integration` لا تُطبّق في الإنتاج.
 - **قراءة الهوية غير محصورة بالمنظمة:** أي خدمة تحمل `identity.read` تقرأ أي هوية. يلزم قرار مالك (حصر بالمنظمة أو بالعلاقة) قبل أن يستهلكها مستهلك ثانٍ.
 - **دقة X4:** المقارنة الآن دلالية لكل عملية HTTP على حدة (بعد حل `$ref`) ولكل مخطط حدث مع الغلاف، وتُهمَل التعديلات الوصفية (`description`/`summary`/`examples`). أي تغيير غير وصفي في عملية يستعملها المستهلك — حتى الإضافي — يُلزمه برفع التثبيت أو بإعفاء مؤقت مبرَّر.

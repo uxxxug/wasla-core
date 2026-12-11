@@ -207,6 +207,7 @@ export async function seedCapturedAuthorization(
         kind: "capture",
         business_reference: `capture:${authorizationId}`,
         authorization_id: authorizationId,
+        provider_payment_id: null,
         occurred_at: NOW,
         entries: [
           {
@@ -532,6 +533,7 @@ export function transaction(walletId: string, id: string = randomUUID()) {
     kind: "credit" as const,
     business_reference: `credit:${id}`,
     authorization_id: null,
+    provider_payment_id: null,
     occurred_at: NOW,
     entries: [
       {

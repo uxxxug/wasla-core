@@ -1,0 +1,43 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.wasla/events/move.payment.provider_captured.v1.schema.json",
+  "title": "move.payment.provider_captured v1",
+  "description": "Produced by MOVE PRO when a payment provider (Tap, Moyasar) confirms it captured money from a driver. CORE records it once in the double-entry ledger (provider:<provider> debit, revenue:move:<purpose> credit) keyed by payment_id; a re-send with the same facts is a no-op and a re-send with different facts is refused. Settlement to bank accounts and fees are not part of v1.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "payment_id",
+    "provider",
+    "provider_reference",
+    "amount_minor",
+    "currency",
+    "purpose",
+    "business_reference",
+    "city_id",
+    "captured_at"
+  ],
+  "properties": {
+    "payment_id": { "type": "string", "format": "uuid" },
+    "provider": { "type": "string", "enum": ["tap", "moyasar"] },
+    "provider_reference": { "type": "string", "minLength": 1, "maxLength": 200 },
+    "amount_minor": { "type": "integer", "minimum": 1 },
+    "currency": { "type": "string", "pattern": "^[A-Z]{3}$" },
+    "purpose": { "type": "string", "enum": ["driver_subscription"] },
+    "business_reference": { "type": "string", "minLength": 1, "maxLength": 200 },
+    "city_id": { "type": "string", "minLength": 1, "maxLength": 100 },
+    "captured_at": { "type": "string", "format": "date-time" }
+  },
+  "examples": [
+    {
+      "payment_id": "6f1c2a8e-3b4d-4e5f-8a9b-0c1d2e3f4a5b",
+      "provider": "moyasar",
+      "provider_reference": "pay_7a6b5c4d3e2f",
+      "amount_minor": 9900,
+      "currency": "SAR",
+      "purpose": "driver_subscription",
+      "business_reference": "driver_subscription:2c9d7e1f:2026-12",
+      "city_id": "riyadh",
+      "captured_at": "2026-12-11T09:30:00.000Z"
+    }
+  ]
+}

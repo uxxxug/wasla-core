@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.wasla/events/move.payment.provider_refunded.v1.schema.json",
+  "title": "move.payment.provider_refunded v1",
+  "description": "Produced by MOVE PRO when a payment provider confirms a refund of a capture previously reported with move.payment.provider_captured. CORE posts the exact reversal (revenue:move:<purpose> debit, provider:<provider> credit) once per refund_id. The refunds of one payment can never exceed what it captured; currency and provider must match the capture. A refund that arrives before its capture is retried until the capture is recorded.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "refund_id",
+    "payment_id",
+    "provider",
+    "provider_refund_reference",
+    "amount_minor",
+    "currency",
+    "reason",
+    "refunded_at"
+  ],
+  "properties": {
+    "refund_id": { "type": "string", "format": "uuid" },
+    "payment_id": { "type": "string", "format": "uuid" },
+    "provider": { "type": "string", "enum": ["tap", "moyasar"] },
+    "provider_refund_reference": { "type": "string", "minLength": 1, "maxLength": 200 },
+    "amount_minor": { "type": "integer", "minimum": 1 },
+    "currency": { "type": "string", "pattern": "^[A-Z]{3}$" },
+    "reason": { "type": "string", "minLength": 1, "maxLength": 500 },
+    "refunded_at": { "type": "string", "format": "date-time" }
+  },
+  "examples": [
+    {
+      "refund_id": "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d",
+      "payment_id": "6f1c2a8e-3b4d-4e5f-8a9b-0c1d2e3f4a5b",
+      "provider": "moyasar",
+      "provider_refund_reference": "rfnd_1a2b3c4d",
+      "amount_minor": 4950,
+      "currency": "SAR",
+      "reason": "driver cancelled within the cooling-off period",
+      "refunded_at": "2026-12-12T10:00:00.000Z"
+    }
+  ]
+}

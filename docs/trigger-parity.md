@@ -46,6 +46,7 @@ reference backend permissive.
 | `reputation_signal_append_only` | `reputation_signal` | `BEFORE UPDATE/DELETE` | immediate rule; the path both backends narrow away is probed by outcome |
 | `ledger_transaction_balance` | `ledger_entry` | constraint, deferred | `deferBalance` on the journal — **added this cycle** |
 | `ledger_transaction_agrees_with_authorization` | `ledger_transaction` | constraint, deferred | `deferLedgerAgreement` |
+| `ledger_transaction_provider_payment_agrees` | `ledger_transaction` | constraint, deferred | `deferProviderAgreement` (migration 0024: one provider capture, refunds within it) |
 | `payment_authorization_agrees_with_ledger` | `payment_authorization` | constraint, deferred | `deferLedgerAgreement` |
 | `subscription_period_money_agrees` | `subscription_period` | constraint, deferred | `deferMoneyAgreement` |
 | `audit_entry_no_mutation` | `audit_entry` | `BEFORE UPDATE/DELETE` | exempt: the port has no mutation |
