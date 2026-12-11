@@ -120,6 +120,19 @@ the status to 2xx. `scope` holds the route template.
 - **The key is scoped to one route.** A key is only unique within the caller's
   own naming; two systems retrying two different calls with the same generated
   string must not be answered from each other's record.
+- **The key is scoped to one caller (migration 0025).** The route was not
+  enough. Replay is answered before the handler, so before its permission
+  check, and with the primary key `(method, scope, key)` a principal holding
+  no permission at all, refused `403` under a fresh key, was answered `201`
+  with another principal's organization by sending that principal's key and
+  body. The record now carries `caller` — the authenticated principal id
+  (`Authenticator.retryCaller`), or `anonymous` on a route that needs no
+  credential — and the primary key is `(caller, method, scope, key)`. Another
+  caller's key is invisible: the same body runs (and is refused on its own
+  merits), and a different body is not told the key is in use. The principal,
+  not the session, owns the record, so a retry sent with a renewed token is
+  still collapsed. Rows recorded before 0025 are `unattributed` and replay to
+  no one; the rollback drops records whose key two callers share.
 - **`response_body` stays nullable**, and SQL `NULL` means "the recorded answer
   carried no body" on both backends. A `jsonb NOT NULL` column would force a
   JSON `null`, which the reference backend cannot express — its rows are

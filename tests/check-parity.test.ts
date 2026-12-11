@@ -254,6 +254,7 @@ const CASES: readonly CheckCase[] = [
       // constraint has to refuse. Probed through the port a caller's request
       // actually reaches, because that is the path a future change would break.
       const lookup = {
+        caller: "check-parity",
         key: "check-parity-refusal",
         method: "POST",
         scope: "/v1/organizations",

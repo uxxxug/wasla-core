@@ -158,7 +158,12 @@ adapter can issue a session for a MOVE courier, and for a `platform_admin`. That
 is **B-42**, recorded rather than half-answered. It is strictly smaller than what
 was closed: it needs a credential CORE issued to a named system, it is revocable,
 and every issuance is audited as `session.issued` against the issuing principal —
-where before it needed nothing at all and named nobody. Scoping it properly means
+where before it needed nothing at all and named nobody. (Corrected 2026-12-11: that
+sentence was not true of the code. The entry named the *subject* as its actor, so
+a `service` minting a session for someone else was recorded as that person issuing
+their own. `issueSession` now takes `issued_by`; the route passes the caller, the
+entry's actor is the issuer, `metadata.principal_id` is the subject, and an
+in-process issuance with no caller — `bootstrap:credential` — is the `system`.) Scoping it properly means
 deciding what a channel adapter is allowed to speak for, which is the same
 ownership question B-39 raised and one direction deeper.
 

@@ -302,6 +302,7 @@ describe.each(harnesses)("keyed retries on $name", (harness) => {
     // The record itself, through the port, so the two backends are compared on
     // what they stored and not only on what the router answered.
     const record = await app.store.retry.find({
+      caller: app.principalId,
       key: "replay-1",
       method: "POST",
       scope: "/v1/organizations",
@@ -378,7 +379,7 @@ describe.each(harnesses)("keyed retries on $name", (harness) => {
     const invalid = await app.post("/v1/organizations", { name: "No Country" }, "refused-1");
     expect(invalid.status).toBe(400);
     expect(
-      await app.store.retry.find({ key: "refused-1", method: "POST", scope: "/v1/organizations" }),
+      await app.store.retry.find({ caller: app.principalId, key: "refused-1", method: "POST", scope: "/v1/organizations" }),
     ).toBeNull();
     const corrected = await app.post("/v1/organizations", ORGANIZATION, "refused-1");
     expect(corrected.status).toBe(201);
@@ -391,12 +392,44 @@ describe.each(harnesses)("keyed retries on $name", (harness) => {
     const forbidden = await app.post("/v1/organizations", ORGANIZATION, "refused-2", app.powerless);
     expect(forbidden.status).toBe(403);
     expect(
-      await app.store.retry.find({ key: "refused-2", method: "POST", scope: "/v1/organizations" }),
+      await app.store.retry.find({ caller: app.powerlessPrincipalId, key: "refused-2", method: "POST", scope: "/v1/organizations" }),
     ).toBeNull();
     const allowed = await app.post("/v1/organizations", ORGANIZATION, "refused-2");
     expect(allowed.status).toBe(201);
     expect(await app.count("organization")).toBe(before + 2);
     expect(await app.count("idempotency_key")).toBe(2);
+  });
+
+  it("never answers one caller from another caller's record (migration 0025)", async () => {
+    // Measured before 0025: the powerless principal, refused 403 under a fresh
+    // key, was answered 201 with the administrator's organization by sending
+    // the administrator's key and body — the replay ran before the handler's
+    // permission check, and the record was keyed by route and key alone.
+    const app = await harness.make();
+    const before = await app.count("organization");
+    const owner = await app.post("/v1/organizations", ORGANIZATION, "cross-caller-1");
+    expect(owner.status).toBe(201);
+    const other = await app.post("/v1/organizations", ORGANIZATION, "cross-caller-1", app.powerless);
+    expect(other.status).toBe(403);
+    expect(other.headers?.["idempotent-replay"]).toBeUndefined();
+    expect(JSON.stringify(other.body)).not.toContain((owner.body as { organization_id: string }).organization_id);
+    // A different body under the same key is not a "reuse" refusal either: the
+    // other caller learns nothing about whether the key exists.
+    const differentBody = await app.post(
+      "/v1/organizations",
+      { ...ORGANIZATION, name: "Someone Else" },
+      "cross-caller-1",
+      app.powerless,
+    );
+    expect(differentBody.status).toBe(403);
+    expect(await app.count("organization")).toBe(before + 1);
+    // And the owner still gets its own replay, with a renewed token too: the
+    // record belongs to the principal, not to the session.
+    const renewed = await app.reissue();
+    const replay = await app.post("/v1/organizations", ORGANIZATION, "cross-caller-1", renewed);
+    expect(replay.status).toBe(201);
+    expect(replay.headers?.["idempotent-replay"]).toBe("true");
+    expect(replay.body).toEqual(owner.body);
   });
 
   it("scopes a key to one route, so the same string on two routes is two records", async () => {
@@ -435,6 +468,7 @@ describe.each(harnesses)("keyed retries on $name", (harness) => {
     const token = await app.reissue();
     expect(
       await app.store.retry.find({
+        caller: app.principalId,
         key: "expiring-1",
         method: "POST",
         scope: "/v1/organizations",

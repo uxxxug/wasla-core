@@ -294,8 +294,9 @@ describe.skipIf(!url)("column parity against the live schema", () => {
     // 313 since 0023 added the trust graph: 5 on `trust_relationship`, 5 on
     // `trust_circle`, 10 on `trust_circle_member`, 6 on `trust_consent_log`
     // and 7 on `trust_endorsement`. 314 since 0024 added
-    // `ledger_transaction.provider_payment_id`.
-    expect(columns.length, "no columns read: the gate would pass vacuously").toBe(314);
+    // `ledger_transaction.provider_payment_id`. 315 since 0025 gave each
+    // Idempotency-Key record its `caller`.
+    expect(columns.length, "no columns read: the gate would pass vacuously").toBe(315);
     const problems: string[] = [];
     for (const column of columns) {
       const shapes = COLUMN_SHAPES[column.table] ?? [];
@@ -378,8 +379,8 @@ describe.skipIf(!url)("column parity against the live schema", () => {
     // nullable ones are the facts that legitimately arrive later or not at all —
     // a consent's circle and subject, an invitation's note, expiry and join
     // time, and the three endorsement timestamps that record a second consent
-    // and two withdrawals.
-    expect(live).toBe(242);
+    // and two withdrawals. 243 since 0025: `idempotency_key.caller` is NOT NULL.
+    expect(live).toBe(243);
   });
 
   it("raises the same message the database raises for the same bad value", async () => {

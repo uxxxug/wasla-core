@@ -283,6 +283,7 @@ export type RetryState = "claimed" | "completed";
  * anything else: null status only ever accompanies `claimed`.
  */
 export interface RetryRecordRow {
+  readonly caller: string;
   readonly key: string;
   readonly method: string;
   readonly scope: string;
@@ -303,8 +304,16 @@ export interface RetryCompletedRow extends RetryRecordRow {
   readonly response_status: number;
 }
 
-/** The three columns that identify a record, which is what a caller's key means. */
+/**
+ * The four columns that identify a record, which is what a caller's key means.
+ *
+ * `caller` since migration 0025: a key is the caller's own name for its own
+ * request, so it is only unique within that caller. Without it a replay —
+ * which is answered before the handler, and so before its permission check —
+ * handed one principal another principal's recorded answer.
+ */
 export interface RetryLookup {
+  readonly caller: string;
   readonly key: string;
   readonly method: string;
   readonly scope: string;
@@ -403,9 +412,9 @@ export class InMemoryRetryRecordStore implements RetryRecordStore {
   /** See `InMemoryInbox` for why the clock is optional and defaults this way. */
   constructor(private readonly clock: Clock = { now: () => new Date() }) {}
 
-  /** The primary key of migration 0020, as one map key. */
+  /** The primary key of migration 0025, as one map key. */
   private id(lookup: RetryLookup): string {
-    return `${lookup.method}\u0000${lookup.scope}\u0000${lookup.key}`;
+    return `${lookup.caller}\u0000${lookup.method}\u0000${lookup.scope}\u0000${lookup.key}`;
   }
 
   /**
@@ -457,6 +466,7 @@ export class InMemoryRetryRecordStore implements RetryRecordStore {
     }
     const token = newId();
     putRow("idempotency_key", this.records, this.id(request), {
+      caller: request.caller,
       key: request.key,
       method: request.method,
       scope: request.scope,

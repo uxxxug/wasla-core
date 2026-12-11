@@ -626,3 +626,37 @@ describe("the contract publishes both refusals", () => {
     expect(unsecured.length).toBe(4);
   });
 });
+
+describe("a session.issued audit entry names who issued it (B-42 attribution)", () => {
+  it("records the issuing service as the actor and the subject in metadata", async () => {
+    const fix = await fixture();
+    const adapter = await principalWith(fix, "issuer-adapter", ["service"]);
+    const subject = await principalWith(fix, "issuer-subject");
+    const issued = await issue(
+      fix.core,
+      { principal_id: subject.principalId, channel_type: "phone" },
+      adapter.token,
+    );
+    expect(issued.status).toBe(201);
+    const sessionId = (issued.body as { session_id: string }).session_id;
+    const entries = (await fix.core.audit.entries()).filter(
+      (e) => e.action === "session.issued" && e.entity_id === sessionId,
+    );
+    expect(entries).toHaveLength(1);
+    expect(entries[0]!.actor_type).toBe("principal");
+    expect(entries[0]!.actor_id).toBe(adapter.principalId);
+    expect(entries[0]!.actor_id).not.toBe(subject.principalId);
+    expect(entries[0]!.metadata).toMatchObject({ principal_id: subject.principalId, channel_type: "phone" });
+  });
+
+  it("records an in-process issuance with no caller as the system, never as the subject", async () => {
+    const fix = await fixture();
+    const subject = await principalWith(fix, "issuer-in-process");
+    const entries = (await fix.core.audit.entries()).filter(
+      (e) => e.action === "session.issued" && e.metadata["principal_id"] === subject.principalId,
+    );
+    expect(entries).toHaveLength(1);
+    expect(entries[0]!.actor_type).toBe("system");
+    expect(entries[0]!.actor_id).toBeNull();
+  });
+});

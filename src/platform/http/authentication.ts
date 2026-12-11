@@ -57,7 +57,16 @@ export function anonymous(reason: string): AuthenticationSpec {
  */
 export interface Authenticator<A> {
   authenticate(credential: string): Promise<A>;
+  /**
+   * Who an authenticated principal is, as the owner of its Idempotency-Key
+   * records (migration 0025). Stable across that principal's sessions, so a
+   * retry sent with a renewed token is still collapsed.
+   */
+  retryCaller(principal: A): string;
 }
+
+/** The owner of Idempotency-Key records sent with no credential. */
+export const ANONYMOUS_RETRY_CALLER = "anonymous";
 
 const BEARER = "Bearer ";
 
