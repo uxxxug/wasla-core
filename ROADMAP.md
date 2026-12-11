@@ -5,6 +5,26 @@
 > `docs/governance/DOCUMENTATION_RULE.md`. This file is the Core ledger the gate requires for every
 > implementation change.
 
+## 2026-12-11 — Core ledger records MOVE PRO's provider payments (W-7, DEP-CORE-002)
+
+**Why:** MOVE PRO PR #50 moved ledger and settlement ownership for driver-subscription payments to Core, but Core had
+no contract for MOVE PRO to report what Tap/Moyasar confirmed and no ledger kind for money that never passed through a
+Core wallet. Measured on `main` d329b7d7: money had `credit`/`capture`/`refund` only, all defined against wallets and
+holds; no fees, commissions or provider settlement existed.
+**What:** two inbound contracts owned by MOVE PRO, `move.payment.provider_captured.v1` and
+`move.payment.provider_refunded.v1` (producer `wasla-move` via `POST /v1/events`), normalised in `normalize.ts` and
+consumed by `MoneyService.consumeProviderCaptured`/`consumeProviderRefunded`. Migration 0024 adds ledger kinds
+`provider_capture`/`provider_refund`, `ledger_transaction.provider_payment_id`, the presence CHECK and the deferred
+trigger `ledger_transaction_provider_payment_agrees` (one capture, refunds only after it, same provider and currency,
+never above it; advisory-locked so racing refunds cannot both commit), with the memory store enforcing the same at
+commit. HTTP capture/refund answers keep their published shape. Registry: Core consumer implemented, MOVE PRO producer
+`planned`. Settlement to bank and provider fees remain a declared gap (`docs/settlement.md`). Also registers wasla-tools (PR #16, `2862f6d7`) as an implemented consumer of
+`GET /v1/sessions/current`, pinned at `d329b7d7`, with its own `/v1/plans` test ignored with a reason.
+**Verification:** `tests/money-provider-payments.test.ts` on memory and PostgreSQL (exactly-once, conflicting re-send,
+ceiling, provider/currency mismatch, malformed payloads, refund-before-capture retried through `POST /v1/events` and the
+dispatcher, racing refunds on Postgres); check/trigger/column parity cases for the new constraint, trigger and column;
+`db-migrate down`/`up` of 0024.
+
 ## 2026-12-11 — Contract gate checks compatibility, Core's own claims and every vendored copy
 
 **Why:** the registry gate (PR #103) compared consumer pins by file bytes (any edit to `core-v1.yaml` flagged every HTTP

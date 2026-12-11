@@ -322,6 +322,7 @@ export const COLUMN_SHAPES: Readonly<Record<string, readonly ColumnShape[]>> = {
     { column: "business_reference", type: "text", notNull: true },
     { column: "occurred_at", type: "timestamptz", notNull: true },
     { column: "authorization_id", type: "uuid", notNull: false },
+    { column: "provider_payment_id", type: "uuid", notNull: false },
   ],
   membership: [
     { column: "membership_id", type: "uuid", notNull: true },

@@ -295,6 +295,11 @@ export const TRIGGER_INVENTORY: Readonly<Record<string, TriggerEnforcement>> = {
     table: "ledger_transaction",
     deferredIn: "InMemoryMoneyRepository.deferLedgerAgreement",
   },
+  ledger_transaction_provider_payment_agrees: {
+    kind: "deferred",
+    table: "ledger_transaction",
+    deferredIn: "InMemoryMoneyRepository.deferProviderAgreement",
+  },
   payment_authorization_agrees_with_ledger: {
     kind: "deferred",
     table: "payment_authorization",

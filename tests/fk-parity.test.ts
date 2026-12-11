@@ -326,6 +326,7 @@ const CASES: readonly KeyCase[] = [
               kind: "capture",
               business_reference: `capture:${transactionId}`,
               authorization_id: absent(),
+              provider_payment_id: null,
             },
             scope,
           );

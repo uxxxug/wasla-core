@@ -304,6 +304,8 @@ describe("inbound event normalisation", () => {
       "move.job.accepted",
       "move.job.completed",
       "move.job.rejected",
+      "move.payment.provider_captured",
+      "move.payment.provider_refunded",
     ]);
   });
 

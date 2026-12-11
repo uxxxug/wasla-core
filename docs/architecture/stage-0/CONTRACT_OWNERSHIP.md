@@ -35,6 +35,8 @@
 | 6 | `market.review.rated` | `core.reputation.market-review` | Market | ❌ `no producer yet` في الكتالوج | `src/app.ts:311` |
 | 7 | `market.review.retracted` | `core.reputation.market-review-retraction` | Market | ❌ `no producer yet` | `src/app.ts:314` |
 | 8 | `market.notification.requested` | `core.notification.product-request` | Market | ⚠️ العقدُ والمستهلكُ مبنيّان؛ مرسلُ Market لم يُبنَ بعد (ADR 0026) | `src/app.ts` |
+| 9 | `move.payment.provider_captured` | `core.money.move-provider-capture` | Move Pro | ❌ مُخطَّط (W-7، DEP-CORE-002) | `src/app.ts` |
+| 10 | `move.payment.provider_refunded` | `core.money.move-provider-refund` | Move Pro | ❌ مُخطَّط | `src/app.ts` |
 
 **لماذا 8 وليسَ 9:** لا يوجدُ في الشجرةِ إلّا ثمانيةُ اشتراكات بعد D-NOTIFICATION-CONTRACT. الرقمُ 9 كانَ خطأً في عنوانِ
 نسخةٍ سابقةٍ من هذه الوثيقة، وصُحِّحَ هنا؛ وليسَ في المستودعِ تسعةُ مستهلكين. الفرقُ ليسَ
@@ -107,6 +109,7 @@
 | `market.review.{rated,retracted}.v1` | **Market** | `reputation` | Core (`reputation`) | v1 | مبنيّ |
 | `move.job.{accepted,rejected,completed}.v1` | **Move** | تطبيقُ Move | Core (`fulfillment`) | v1 | **الشاحنُ مشروطٌ بمتغيّرَين** |
 | `move.identity.linked.v1` | **Move** | `core-event-shipper` (عبرَ outbox) | Core (`identity-access`) | v1 | **بلا مُنادٍ في مسارِ التطبيق** |
+| `move.payment.{provider_captured,provider_refunded}.v1` | **Move Pro** | محوّلاتُ الدفع (Tap، Moyasar) — مُخطَّط | Core (`money`، دفترُ القيد المزدوج، الترحيل 0024) | v1 | **المستهلكُ مبنيٌّ في Core؛ المُنتِجُ مُخطَّط** |
 | `envelope.schema.json` | Core | — | الجميع | — | مغلَّفٌ مشترك |
 | `notifications/notification-message.v1` | Core | `notification` | — | v1 | مبنيّ |
 

@@ -12,7 +12,10 @@ import {
 } from "../../platform/eventing/unit-of-work.js";
 import {
   assertBalanced,
+  moveRevenueAccount,
   normalizeCurrency,
+  providerAccount,
+  providerPaymentProblem,
   refundableAmount,
   remainingHold,
   type LedgerEntry,
@@ -22,6 +25,12 @@ import {
   type WalletOwnerType,
 } from "./domain.js";
 import type { MoneyRepository } from "./repository.js";
+import type { EventEnvelope } from "../../platform/eventing/envelope.js";
+import {
+  canonicalPayload,
+  type MoveProviderCapturedPayload,
+  type MoveProviderRefundedPayload,
+} from "../../platform/eventing/normalize.js";
 
 const PRODUCER = "wasla-core";
 
@@ -517,6 +526,165 @@ export class MoneyService {
   }
 
   /**
+   * Records a capture a payment provider confirmed to MOVE PRO
+   * (`move.payment.provider_captured` v1; W-7, DEP-CORE-002).
+   *
+   * The money never passed through a CORE wallet: the provider collected it
+   * from a driver. So this is not `capture` — there is no hold — but a
+   * balanced posting of its own kind: the provider account is debited (it now
+   * owes WASLA the money) and MOVE PRO revenue for the purpose credited.
+   *
+   * Exactly once per `payment_id`. A re-delivery with the same money facts
+   * returns the stored transaction; one that disagrees (amount, currency,
+   * provider or purpose) is refused, because two different captures under one
+   * id is a producer defect, and silently keeping either would make the ledger
+   * disagree with the provider's statement. Settlement to WASLA's bank account
+   * and provider fees are not modelled yet; see docs/settlement.md.
+   */
+  async consumeProviderCaptured(event: EventEnvelope): Promise<LedgerTransaction> {
+    const payload = canonicalPayload<MoveProviderCapturedPayload>(event, "move.payment.provider_captured");
+    const reference = `provider_capture:${payload.payment_id}`;
+    const debit = providerAccount(payload.provider);
+    const credit = moveRevenueAccount(payload.purpose);
+    const existing = await this.repo.findTransactionByReference(reference);
+    if (existing) {
+      this.assertSameMovement(existing, "provider_capture", payload.payment_id, debit, credit, payload.amount_minor, payload.currency);
+      return existing;
+    }
+    // Positive on the provider account, matching `credit` (wallet +, clearing
+    // -): the account that now holds the money is the positive leg.
+    const transaction = this.transaction(
+      "provider_capture",
+      reference,
+      payload.currency,
+      debit,
+      credit,
+      payload.amount_minor,
+      null,
+      payload.payment_id,
+    );
+    await withTransaction(this.tx, async (uow) => {
+      uow.stage((scope) => this.repo.insertTransaction(transaction, scope));
+      uow.audit({
+        actor_type: "service",
+        actor_id: null,
+        action: "provider_payment.captured",
+        entity_type: "provider_payment",
+        entity_id: payload.payment_id,
+        correlation_id: event.correlation_id,
+        metadata: {
+          amount_minor: payload.amount_minor,
+          currency: payload.currency,
+          provider: payload.provider,
+          provider_reference: payload.provider_reference,
+          purpose: payload.purpose,
+          business_reference: payload.business_reference,
+          city_id: payload.city_id,
+          captured_at: payload.captured_at,
+          event_id: event.event_id,
+        },
+      });
+    });
+    return transaction;
+  }
+
+  /**
+   * Records a provider refund of a capture recorded by
+   * `consumeProviderCaptured` (`move.payment.provider_refunded` v1).
+   *
+   * The exact reversal of the capture's posting, once per `refund_id`. Refused
+   * while the capture is unknown — the inbound dispatcher retries, so a refund
+   * that overtook its capture lands once the capture does — and refused for
+   * good when it disagrees with the capture (provider, currency) or would
+   * refund more than was captured. The same ceiling is enforced at commit by
+   * both stores, so two racing refunds cannot both pass this read.
+   */
+  async consumeProviderRefunded(event: EventEnvelope): Promise<LedgerTransaction> {
+    const payload = canonicalPayload<MoveProviderRefundedPayload>(event, "move.payment.provider_refunded");
+    const reference = `provider_refund:${payload.refund_id}`;
+    const providerLeg = providerAccount(payload.provider);
+    const history = await this.repo.providerTransactions(payload.payment_id);
+    const capture = history.find((item) => item.kind === "provider_capture");
+    const existing = await this.repo.findTransactionByReference(reference);
+    if (existing) {
+      const revenue = existing.entries.find((entry) => entry.account_reference !== providerLeg)?.account_reference ?? "";
+      this.assertSameMovement(existing, "provider_refund", payload.payment_id, revenue, providerLeg, payload.amount_minor, payload.currency);
+      return existing;
+    }
+    if (!capture) {
+      throw conflict(`provider payment ${payload.payment_id} has no recorded capture yet; the refund is retried until it does`);
+    }
+    const capturedLeg = capture.entries.find((entry) => entry.amount_minor > 0)!;
+    const revenue = capture.entries.find((entry) => entry.amount_minor < 0)!.account_reference;
+    if (capturedLeg.account_reference !== providerLeg) {
+      throw conflict(`refund names provider ${payload.provider} but the capture was recorded against ${capturedLeg.account_reference}`);
+    }
+    if (capturedLeg.currency !== payload.currency) {
+      throw conflict(`refund currency ${payload.currency} differs from the capture's ${capturedLeg.currency}`);
+    }
+    const transaction = this.transaction(
+      "provider_refund",
+      reference,
+      payload.currency,
+      revenue,
+      providerLeg,
+      payload.amount_minor,
+      null,
+      payload.payment_id,
+    );
+    const problem = providerPaymentProblem([...history, transaction]);
+    if (problem) throw conflict(`refund ${payload.refund_id} refused: ${problem}`);
+    await withTransaction(this.tx, async (uow) => {
+      uow.stage((scope) => this.repo.insertTransaction(transaction, scope));
+      uow.audit({
+        actor_type: "service",
+        actor_id: null,
+        action: "provider_payment.refunded",
+        entity_type: "provider_payment",
+        entity_id: payload.payment_id,
+        correlation_id: event.correlation_id,
+        metadata: {
+          amount_minor: payload.amount_minor,
+          currency: payload.currency,
+          provider: payload.provider,
+          refund_id: payload.refund_id,
+          provider_refund_reference: payload.provider_refund_reference,
+          reason: payload.reason,
+          refunded_at: payload.refunded_at,
+          event_id: event.event_id,
+        },
+      });
+    });
+    return transaction;
+  }
+
+  /** A re-delivered provider movement must repeat the stored one exactly. */
+  private assertSameMovement(
+    existing: LedgerTransaction,
+    kind: LedgerTransaction["kind"],
+    providerPaymentId: string,
+    positiveAccount: string,
+    negativeAccount: string,
+    amount: number,
+    currency: string,
+  ): void {
+    const positive = existing.entries.find((entry) => entry.amount_minor > 0);
+    const negative = existing.entries.find((entry) => entry.amount_minor < 0);
+    const same =
+      existing.kind === kind &&
+      existing.provider_payment_id === providerPaymentId &&
+      positive?.account_reference === positiveAccount &&
+      negative?.account_reference === negativeAccount &&
+      positive.amount_minor === amount &&
+      positive.currency === currency;
+    if (!same) {
+      throw conflict(
+        `${existing.business_reference} was already recorded with different facts; a corrected movement needs a new id`,
+      );
+    }
+  }
+
+  /**
    * Releases whatever is still held, without moving money. Idempotent: voiding
    * an already closed authorization returns it unchanged; a fully captured one
    * cannot be voided because there is nothing left to release.
@@ -669,6 +837,7 @@ export class MoneyService {
     debitAccount: string,
     amount: number,
     authorizationId: string | null = null,
+    providerPaymentId: string | null = null,
   ): LedgerTransaction {
     const transactionId = newId();
     const entries: LedgerEntry[] = [
@@ -680,6 +849,7 @@ export class MoneyService {
       transaction_id: transactionId,
       kind,
       authorization_id: authorizationId,
+      provider_payment_id: providerPaymentId,
       business_reference: reference,
       occurred_at: this.clock.now().toISOString(),
       entries,

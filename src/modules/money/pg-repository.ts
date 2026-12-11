@@ -54,6 +54,7 @@ interface TransactionRow {
   business_reference: string;
   occurred_at: Date;
   authorization_id: string | null;
+  provider_payment_id: string | null;
 }
 
 interface EntryRow {
@@ -303,14 +304,15 @@ export class PgMoneyRepository implements MoneyRepository {
 
     await client.query(
       `insert into ledger_transaction
-         (transaction_id, kind, business_reference, occurred_at, authorization_id)
-       values ($1,$2,$3,$4,$5)`,
+         (transaction_id, kind, business_reference, occurred_at, authorization_id, provider_payment_id)
+       values ($1,$2,$3,$4,$5,$6)`,
       [
         transaction.transaction_id,
         transaction.kind,
         transaction.business_reference,
         transaction.occurred_at,
         transaction.authorization_id,
+        transaction.provider_payment_id,
       ],
     );
 
@@ -331,7 +333,7 @@ export class PgMoneyRepository implements MoneyRepository {
 
   async findTransactionByReference(reference: string): Promise<LedgerTransaction | undefined> {
     const result = await this.pool.query<TransactionRow>(
-      `select transaction_id, kind, business_reference, occurred_at, authorization_id
+      `select transaction_id, kind, business_reference, occurred_at, authorization_id, provider_payment_id
        from ledger_transaction where business_reference = $1`,
       [reference],
     );
@@ -340,9 +342,24 @@ export class PgMoneyRepository implements MoneyRepository {
     return { ...this.header(row), entries: await this.entriesFor([row.transaction_id]) };
   }
 
+  async providerTransactions(providerPaymentId: string): Promise<readonly LedgerTransaction[]> {
+    const result = await this.pool.query<TransactionRow>(
+      `select transaction_id, kind, business_reference, occurred_at, authorization_id, provider_payment_id
+       from ledger_transaction where provider_payment_id = $1
+       order by occurred_at, transaction_id`,
+      [providerPaymentId],
+    );
+    if (result.rows.length === 0) return [];
+    const entries = await this.entriesFor(result.rows.map((row) => row.transaction_id));
+    return result.rows.map((row) => ({
+      ...this.header(row),
+      entries: entries.filter((entry) => entry.transaction_id === row.transaction_id),
+    }));
+  }
+
   async transactions(): Promise<readonly LedgerTransaction[]> {
     const result = await this.pool.query<TransactionRow>(
-      `select transaction_id, kind, business_reference, occurred_at, authorization_id
+      `select transaction_id, kind, business_reference, occurred_at, authorization_id, provider_payment_id
        from ledger_transaction order by occurred_at, transaction_id`,
     );
     if (result.rows.length === 0) return [];
@@ -369,6 +386,7 @@ export class PgMoneyRepository implements MoneyRepository {
       business_reference: row.business_reference,
       occurred_at: isoRequired(row.occurred_at),
       authorization_id: row.authorization_id,
+      provider_payment_id: row.provider_payment_id,
     };
   }
 

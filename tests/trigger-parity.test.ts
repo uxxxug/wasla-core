@@ -358,6 +358,7 @@ const CASES: readonly TriggerCase[] = [
                   kind: "credit",
                   business_reference: `credit:${transactionId}`,
                   authorization_id: null,
+                  provider_payment_id: null,
                   occurred_at: NOW,
                   entries: [entries[0]!, { ...entries[1]!, amount_minor: 999 }],
                 },
@@ -395,12 +396,72 @@ const CASES: readonly TriggerCase[] = [
                   kind: "capture",
                   business_reference: `capture:${authorizationId}`,
                   authorization_id: authorizationId,
+                  provider_payment_id: null,
                   occurred_at: NOW,
                   entries: captureEntries(transactionId, walletId, 1_000),
                 },
                 scope,
               );
             }),
+          );
+        },
+      },
+    ],
+  },
+  {
+    trigger: "ledger_transaction_provider_payment_agrees",
+    refusals: [
+      {
+        what: "refunds a provider payment for more than it captured, which pays back money WASLA never received",
+        says: "exceed the capture of",
+        async run(store) {
+          const paymentId = randomUUID();
+          const posting = (kind: "provider_capture" | "provider_refund", amount: number) => {
+            const transactionId = randomUUID();
+            const sign = kind === "provider_capture" ? 1 : -1;
+            return {
+              transaction_id: transactionId,
+              kind,
+              business_reference: `${kind}:${randomUUID()}`,
+              authorization_id: null,
+              provider_payment_id: paymentId,
+              occurred_at: NOW,
+              entries: [
+                { entry_id: randomUUID(), transaction_id: transactionId, account_reference: "provider:tap", amount_minor: sign * amount, currency: "SAR" },
+                { entry_id: randomUUID(), transaction_id: transactionId, account_reference: "revenue:move:driver_subscription", amount_minor: -sign * amount, currency: "SAR" },
+              ],
+            };
+          };
+          await store.boundary.run((scope) => store.money.insertTransaction(posting("provider_capture", 1_000), scope));
+          return refuse(() =>
+            store.boundary.run((scope) => store.money.insertTransaction(posting("provider_refund", 1_001), scope)),
+          );
+        },
+      },
+      {
+        what: "refunds a provider payment whose capture was never recorded",
+        says: "refund recorded before its capture",
+        async run(store) {
+          const paymentId = randomUUID();
+          const transactionId = randomUUID();
+          return refuse(() =>
+            store.boundary.run((scope) =>
+              store.money.insertTransaction(
+                {
+                  transaction_id: transactionId,
+                  kind: "provider_refund",
+                  business_reference: `provider_refund:${randomUUID()}`,
+                  authorization_id: null,
+                  provider_payment_id: paymentId,
+                  occurred_at: NOW,
+                  entries: [
+                    { entry_id: randomUUID(), transaction_id: transactionId, account_reference: "revenue:move:driver_subscription", amount_minor: 500, currency: "SAR" },
+                    { entry_id: randomUUID(), transaction_id: transactionId, account_reference: "provider:tap", amount_minor: -500, currency: "SAR" },
+                  ],
+                },
+                scope,
+              ),
+            ),
           );
         },
       },
@@ -705,7 +766,8 @@ describe.skipIf(!url)("trigger parity against the live schema", () => {
   it("accounts for every trigger the live schema installs", async () => {
     const postgres = backends.find((candidate) => candidate.name === "postgres");
     const live = (await postgres?.triggers?.()) ?? [];
-    expect(live.length, "no triggers read from the catalog: the gate would pass vacuously").toBe(12);
+    // 13 since 0024 added ledger_transaction_provider_payment_agrees.
+    expect(live.length, "no triggers read from the catalog: the gate would pass vacuously").toBe(13);
     const inventoried = new Set(inventoriedTriggers());
     const unaccounted = live
       .map((trigger) => trigger.trigger)

@@ -318,6 +318,7 @@ const CASES: readonly ParityCase[] = [
         kind: "credit" as const,
         business_reference: "credit:parity",
         authorization_id: null,
+        provider_payment_id: null,
         occurred_at: NOW,
         entries: [
           {

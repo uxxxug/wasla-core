@@ -297,6 +297,7 @@ async function populate(store: Persistence): Promise<Population> {
           kind: "credit",
           business_reference: `credit:${index}`,
           authorization_id: null,
+          provider_payment_id: null,
           occurred_at: occurred[index] as string,
           entries: [
             {

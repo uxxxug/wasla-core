@@ -293,8 +293,9 @@ describe.skipIf(!url)("column parity against the live schema", () => {
     // 280 since 0022 added the five columns of `identity_public_handle`.
     // 313 since 0023 added the trust graph: 5 on `trust_relationship`, 5 on
     // `trust_circle`, 10 on `trust_circle_member`, 6 on `trust_consent_log`
-    // and 7 on `trust_endorsement`.
-    expect(columns.length, "no columns read: the gate would pass vacuously").toBe(313);
+    // and 7 on `trust_endorsement`. 314 since 0024 added
+    // `ledger_transaction.provider_payment_id`.
+    expect(columns.length, "no columns read: the gate would pass vacuously").toBe(314);
     const problems: string[] = [];
     for (const column of columns) {
       const shapes = COLUMN_SHAPES[column.table] ?? [];

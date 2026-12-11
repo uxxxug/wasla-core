@@ -4,7 +4,7 @@ import { natural } from "../../platform/http/retry.js";
 import type { Router } from "../../platform/http/router.js";
 import { requirePrincipal } from "../identity-access/http.js";
 import type { AuthenticatedPrincipal, IdentityService } from "../identity-access/service.js";
-import type { WalletOwnerType } from "./domain.js";
+import type { LedgerTransaction, WalletOwnerType } from "./domain.js";
 import type { MoneyService } from "./service.js";
 
 export function registerMoneyRoutes(router: Router<AuthenticatedPrincipal>, money: MoneyService, identity: IdentityService): void {
@@ -105,7 +105,7 @@ export function registerMoneyRoutes(router: Router<AuthenticatedPrincipal>, mone
       ...(typeof amount === "number" ? { amount_minor: amount } : {}),
       ...(typeof reference === "string" ? { capture_reference: reference } : {}),
     } as Parameters<MoneyService["capture"]>[0]);
-    return { status: 200, body: transaction };
+    return { status: 200, body: walletMovement(transaction) };
   });
 
   router.post(
@@ -124,7 +124,7 @@ export function registerMoneyRoutes(router: Router<AuthenticatedPrincipal>, mone
     const amount = ctx.input.number("amount_minor");
     return {
       status: 200,
-      body: await money.refund({
+      body: walletMovement(await money.refund({
         authorization_id: ctx.params["authorization_id"] ?? "",
         // Required, unlike capture: there is no "the" refund of an
         // authorization, so there is no key CORE could derive on the
@@ -133,7 +133,19 @@ export function registerMoneyRoutes(router: Router<AuthenticatedPrincipal>, mone
         reason: ctx.input.requiredText("reason"),
         correlation_id: ctx.correlation_id,
         ...(typeof amount === "number" ? { amount_minor: amount } : {}),
-      }),
+      })),
     };
   });
+}
+
+/**
+ * The published shape of a wallet movement (`LedgerTransaction` in
+ * core-v1.yaml). `provider_payment_id` (migration 0024) is null on every
+ * movement these routes can return — it belongs to provider postings, which
+ * have no HTTP surface — so it is left out rather than added to a contract
+ * every HTTP consumer is pinned against.
+ */
+function walletMovement(transaction: LedgerTransaction): Omit<LedgerTransaction, "provider_payment_id"> {
+  const { provider_payment_id: _omitted, ...published } = transaction;
+  return published;
 }

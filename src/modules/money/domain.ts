@@ -53,7 +53,7 @@ export interface LedgerEntry {
 
 export interface LedgerTransaction {
   transaction_id: string;
-  kind: "credit" | "capture" | "refund";
+  kind: LedgerKind;
   business_reference: string;
   /**
    * Which hold this movement belongs to. Null only for a credit, which has no
@@ -63,8 +63,34 @@ export interface LedgerTransaction {
    * audit trail is money nobody can reconcile.
    */
   authorization_id: string | null;
+  /**
+   * Which provider payment this movement belongs to (migration 0024). Set
+   * exactly for `provider_capture` and `provider_refund`, which record money a
+   * payment provider moved outside any CORE wallet, so they have no hold. A
+   * column rather than a parse of `business_reference`, for the same reason as
+   * `authorization_id`: the refund ceiling is enforced against it.
+   */
+  provider_payment_id: string | null;
   occurred_at: string;
   entries: readonly LedgerEntry[];
+}
+
+/**
+ * `credit`, `capture` and `refund` move money between CORE wallets and its
+ * clearing accounts. `provider_capture` and `provider_refund` record what a
+ * payment provider confirmed to MOVE PRO (W-7, DEP-CORE-002): the provider
+ * account is debited and the revenue account credited, or the reverse.
+ */
+export type LedgerKind = "credit" | "capture" | "refund" | "provider_capture" | "provider_refund";
+
+/** Ledger account holding what a payment provider collected for WASLA. */
+export function providerAccount(provider: string): string {
+  return `provider:${provider}`;
+}
+
+/** Ledger account recognising MOVE PRO revenue for a purpose. */
+export function moveRevenueAccount(purpose: string): string {
+  return `revenue:move:${purpose}`;
 }
 
 /**
@@ -114,4 +140,40 @@ export function assertBalanced(entries: readonly LedgerEntry[]): void {
   if (entries.reduce((sum, entry) => sum + entry.amount_minor, 0) !== 0) {
     throw new Error(`ledger transaction ${id} is not balanced`);
   }
+}
+/**
+ * What is wrong with the movements of one provider payment, or null.
+ *
+ * The single statement of the rule both backends enforce at commit (the
+ * memory store through its journal, Postgres through the deferred trigger
+ * `ledger_transaction_provider_payment_agrees` in migration 0024), and that
+ * `MoneyService` checks first so a refusal carries a readable reason:
+ *
+ * - at most one `provider_capture`;
+ * - no `provider_refund` without it;
+ * - every movement in the capture's currency and against its provider account;
+ * - refunds summing to no more than the capture.
+ *
+ * Amounts are read from the provider account leg: +amount on a capture,
+ * -amount on a refund.
+ */
+export function providerPaymentProblem(transactions: readonly LedgerTransaction[]): string | null {
+  const captures = transactions.filter((item) => item.kind === "provider_capture");
+  const refunds = transactions.filter((item) => item.kind === "provider_refund");
+  if (captures.length > 1) return "more than one provider capture";
+  const capture = captures[0];
+  if (!capture) return refunds.length > 0 ? "refund recorded before its capture" : null;
+  const providerLeg = capture.entries.find((entry) => entry.account_reference.startsWith("provider:"));
+  if (!providerLeg || providerLeg.amount_minor <= 0) return "capture has no positive provider leg";
+  let refunded = 0;
+  for (const refund of refunds) {
+    const leg = refund.entries.find((entry) => entry.account_reference === providerLeg.account_reference);
+    if (!leg || leg.amount_minor >= 0) return "refund does not reverse the capture's provider account";
+    if (leg.currency !== providerLeg.currency) return "refund currency differs from the capture";
+    refunded -= leg.amount_minor;
+  }
+  if (refunded > providerLeg.amount_minor) {
+    return `refunds of ${refunded} exceed the capture of ${providerLeg.amount_minor}`;
+  }
+  return null;
 }

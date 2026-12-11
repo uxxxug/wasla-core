@@ -293,6 +293,16 @@ export function createCoreApp(
     await fulfillment.consumeMoveCompletion(event);
   });
 
+  // W-7 / DEP-CORE-002: MOVE PRO relays what its payment providers confirmed,
+  // and CORE owns the ledger. One consumer per type, so a refund waiting for
+  // its capture cannot stall captures behind it.
+  bus.subscribe("core.money.move-provider-capture", "move.payment.provider_captured", async (event) => {
+    await money.consumeProviderCaptured(event);
+  });
+  bus.subscribe("core.money.move-provider-refund", "move.payment.provider_refunded", async (event) => {
+    await money.consumeProviderRefunded(event);
+  });
+
   // ADR 0339 stage I1: MOVE announces a person it already knows, with the
   // Wasla ID it issued. One consumer name, so its delivery position is its own
   // and a poisoned link cannot stall reputation or fulfillment behind it.
