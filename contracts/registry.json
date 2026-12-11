@@ -1,0 +1,1715 @@
+{
+  "$comment": "Cross-repository contract registry. Source of truth for docs/governance/CONTRACT_REGISTRY.md §2; enforced by scripts/check-contract-registry.mjs (local in check:contracts, cross-repository in .github/workflows/contract-registry.yml).",
+  "contracts": [
+    {
+      "id": "core.fulfillment.cancelled.v1",
+      "kind": "event",
+      "file": "contracts/events/core.fulfillment.cancelled.v1.schema.json",
+      "owner": "wasla-core",
+      "version": "v1",
+      "compatibility": "Additive optional fields only within v1; removing/renaming a field or changing a type requires a new .vN schema file and both versions published during migration (R-2/R-3).",
+      "parties": [
+        {
+          "repo": "wasla-core",
+          "role": "producer",
+          "status": "implemented"
+        },
+        {
+          "repo": "wasla-market",
+          "role": "consumer",
+          "status": "implemented",
+          "evidence": [
+            "services/delivery/src/core-bridge/handlers.ts"
+          ],
+          "tests": [
+            "services/delivery/src/__tests__/core-bridge.integration.test.ts",
+            "services/delivery/src/__tests__/core-cross-system.integration.test.ts"
+          ]
+        },
+        {
+          "repo": "wasla-move-pro",
+          "role": "consumer",
+          "status": "implemented",
+          "evidence": [
+            "packages/application/wasla/fulfillment-lifecycle.ts",
+            "packages/domain/wasla/event-envelope.ts",
+            "packages/domain/wasla/operational-job.ts"
+          ],
+          "tests": [
+            "deferred/core-integration/migrations/20260911100100_w5_core_inbox_move_outbox.sql",
+            "deferred/core-integration/migrations/20261214120000_p17_core_identity_linked.sql",
+            "deferred/core-integration/tests/wasla-fulfillment-lifecycle.test.ts",
+            "tests/unit/core-contract-parity.test.ts",
+            "tests/unit/vendored-pin-follows-bytes.test.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "core.fulfillment.completed.v1",
+      "kind": "event",
+      "file": "contracts/events/core.fulfillment.completed.v1.schema.json",
+      "owner": "wasla-core",
+      "version": "v1",
+      "compatibility": "Additive optional fields only within v1; removing/renaming a field or changing a type requires a new .vN schema file and both versions published during migration (R-2/R-3).",
+      "parties": [
+        {
+          "repo": "wasla-core",
+          "role": "producer",
+          "status": "implemented"
+        },
+        {
+          "repo": "wasla-market",
+          "role": "consumer",
+          "status": "implemented",
+          "evidence": [
+            "services/delivery/src/core-bridge/handlers.ts"
+          ],
+          "tests": [
+            "services/delivery/src/__tests__/core-bridge.integration.test.ts",
+            "services/delivery/src/__tests__/core-cross-system.integration.test.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "core.fulfillment.created.v1",
+      "kind": "event",
+      "file": "contracts/events/core.fulfillment.created.v1.schema.json",
+      "owner": "wasla-core",
+      "version": "v1",
+      "compatibility": "Additive optional fields only within v1; removing/renaming a field or changing a type requires a new .vN schema file and both versions published during migration (R-2/R-3).",
+      "parties": [
+        {
+          "repo": "wasla-core",
+          "role": "producer",
+          "status": "implemented"
+        },
+        {
+          "repo": "wasla-market",
+          "role": "consumer",
+          "status": "implemented",
+          "evidence": [
+            "services/delivery/src/core-bridge/handlers.ts"
+          ],
+          "tests": [
+            "services/delivery/src/__tests__/core-bridge.integration.test.ts",
+            "services/delivery/src/__tests__/core-cross-system.integration.test.ts"
+          ]
+        },
+        {
+          "repo": "wasla-move-pro",
+          "role": "consumer",
+          "status": "implemented",
+          "evidence": [
+            "packages/application/wasla/fulfillment-lifecycle.ts",
+            "packages/domain/wasla/event-envelope.ts",
+            "packages/domain/wasla/operational-job.ts",
+            "packages/shared/config/move-event-outbox.ts",
+            "packages/shared/config/queue-backpressure.ts"
+          ],
+          "tests": [
+            "deferred/core-integration/migrations/20260911100100_w5_core_inbox_move_outbox.sql",
+            "deferred/core-integration/migrations/20261214120000_p17_core_identity_linked.sql",
+            "deferred/core-integration/tests/wasla-core-transport.test.ts",
+            "deferred/core-integration/tests/wasla-fulfillment-lifecycle.test.ts",
+            "scripts/live/core-interop-live.ts",
+            "tests/unit/core-contract-parity.test.ts",
+            "tests/unit/gateway-core-event-intake.test.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "core.fulfillment.dispatched.v1",
+      "kind": "event",
+      "file": "contracts/events/core.fulfillment.dispatched.v1.schema.json",
+      "owner": "wasla-core",
+      "version": "v1",
+      "compatibility": "Additive optional fields only within v1; removing/renaming a field or changing a type requires a new .vN schema file and both versions published during migration (R-2/R-3).",
+      "parties": [
+        {
+          "repo": "wasla-core",
+          "role": "producer",
+          "status": "implemented"
+        },
+        {
+          "repo": "wasla-market",
+          "role": "consumer",
+          "status": "implemented",
+          "evidence": [
+            "packages/core-client/src/webhook.ts",
+            "services/delivery/src/core-bridge/handlers.ts"
+          ],
+          "tests": [
+            "packages/core-client/src/__tests__/client.test.ts",
+            "services/delivery/src/__tests__/core-bridge.integration.test.ts",
+            "services/delivery/src/__tests__/core-cross-system.integration.test.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "core.fulfillment.executed_after_cancellation.v1",
+      "kind": "event",
+      "file": "contracts/events/core.fulfillment.executed_after_cancellation.v1.schema.json",
+      "owner": "wasla-core",
+      "version": "v1",
+      "compatibility": "Additive optional fields only within v1; removing/renaming a field or changing a type requires a new .vN schema file and both versions published during migration (R-2/R-3).",
+      "parties": [
+        {
+          "repo": "wasla-core",
+          "role": "producer",
+          "status": "implemented"
+        },
+        {
+          "repo": "wasla-market",
+          "role": "consumer",
+          "status": "implemented",
+          "evidence": [
+            "services/delivery/src/core-bridge/handlers.ts"
+          ],
+          "tests": [
+            "services/delivery/src/__tests__/core-cross-system.integration.test.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "core.identity.linked.v1",
+      "kind": "event",
+      "file": "contracts/events/core.identity.linked.v1.schema.json",
+      "owner": "wasla-core",
+      "version": "v1",
+      "compatibility": "Additive optional fields only within v1; removing/renaming a field or changing a type requires a new .vN schema file and both versions published during migration (R-2/R-3).",
+      "parties": [
+        {
+          "repo": "wasla-core",
+          "role": "producer",
+          "status": "implemented"
+        },
+        {
+          "repo": "wasla-move-pro",
+          "role": "consumer",
+          "status": "implemented",
+          "evidence": [
+            "packages/application/wasla/fulfillment-lifecycle.ts",
+            "packages/domain/wasla/event-envelope.ts",
+            "packages/domain/wasla/operational-job.ts"
+          ],
+          "tests": [
+            "deferred/core-integration/migrations/20261213120000_i1_move_identity_linked.sql",
+            "deferred/core-integration/migrations/20261214120000_p17_core_identity_linked.sql",
+            "deferred/core-integration/tests/core-identity-linked.test.ts",
+            "scripts/lib/skip-registry.ts",
+            "scripts/live/core-identity-roundtrip-live.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "core.identity.verified.v1",
+      "kind": "event",
+      "file": "contracts/events/core.identity.verified.v1.schema.json",
+      "owner": "wasla-core",
+      "version": "v1",
+      "compatibility": "Additive optional fields only within v1; removing/renaming a field or changing a type requires a new .vN schema file and both versions published during migration (R-2/R-3).",
+      "parties": [
+        {
+          "repo": "wasla-core",
+          "role": "producer",
+          "status": "implemented"
+        },
+        {
+          "repo": "wasla-trust",
+          "role": "consumer",
+          "status": "simulated",
+          "evidence": [
+            "migrations/0002_neutral_person.sql",
+            "src/trust/enrollment.ts",
+            "src/trust/store/memory.ts"
+          ],
+          "tests": [],
+          "note": "Trust only simulates the verified flag in TRUST_DEV_AUTH enrollment (src/trust/enrollment.ts); no subscription to Core's core.identity.verified delivery exists yet, so production verification state cannot reach Trust."
+        }
+      ]
+    },
+    {
+      "id": "core.money.credited.v1",
+      "kind": "event",
+      "file": "contracts/events/core.money.credited.v1.schema.json",
+      "owner": "wasla-core",
+      "version": "v1",
+      "compatibility": "Additive optional fields only within v1; removing/renaming a field or changing a type requires a new .vN schema file and both versions published during migration (R-2/R-3).",
+      "parties": [
+        {
+          "repo": "wasla-core",
+          "role": "producer",
+          "status": "implemented"
+        }
+      ]
+    },
+    {
+      "id": "core.notification.issued.v1",
+      "kind": "event",
+      "file": "contracts/events/core.notification.issued.v1.schema.json",
+      "owner": "wasla-core",
+      "version": "v1",
+      "compatibility": "Additive optional fields only within v1; removing/renaming a field or changing a type requires a new .vN schema file and both versions published during migration (R-2/R-3).",
+      "parties": [
+        {
+          "repo": "wasla-core",
+          "role": "producer",
+          "status": "implemented"
+        }
+      ]
+    },
+    {
+      "id": "core.payment.authorized.v1",
+      "kind": "event",
+      "file": "contracts/events/core.payment.authorized.v1.schema.json",
+      "owner": "wasla-core",
+      "version": "v1",
+      "compatibility": "Additive optional fields only within v1; removing/renaming a field or changing a type requires a new .vN schema file and both versions published during migration (R-2/R-3).",
+      "parties": [
+        {
+          "repo": "wasla-core",
+          "role": "producer",
+          "status": "implemented"
+        }
+      ]
+    },
+    {
+      "id": "core.payment.captured.v1",
+      "kind": "event",
+      "file": "contracts/events/core.payment.captured.v1.schema.json",
+      "owner": "wasla-core",
+      "version": "v1",
+      "compatibility": "Additive optional fields only within v1; removing/renaming a field or changing a type requires a new .vN schema file and both versions published during migration (R-2/R-3).",
+      "parties": [
+        {
+          "repo": "wasla-core",
+          "role": "producer",
+          "status": "implemented"
+        },
+        {
+          "repo": "wasla-market",
+          "role": "consumer",
+          "status": "test-only",
+          "evidence": [],
+          "tests": [
+            "packages/core-client/src/__tests__/client.test.ts"
+          ]
+        },
+        {
+          "repo": "wasla-move-pro",
+          "role": "consumer",
+          "status": "test-only",
+          "evidence": [],
+          "tests": [
+            "deferred/core-integration/tests/wasla-fulfillment-lifecycle.test.ts",
+            "tests/unit/gateway-core-event-intake.test.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "core.payment.refunded.v1",
+      "kind": "event",
+      "file": "contracts/events/core.payment.refunded.v1.schema.json",
+      "owner": "wasla-core",
+      "version": "v1",
+      "compatibility": "Additive optional fields only within v1; removing/renaming a field or changing a type requires a new .vN schema file and both versions published during migration (R-2/R-3).",
+      "parties": [
+        {
+          "repo": "wasla-core",
+          "role": "producer",
+          "status": "implemented"
+        }
+      ]
+    },
+    {
+      "id": "core.payment.voided.v1",
+      "kind": "event",
+      "file": "contracts/events/core.payment.voided.v1.schema.json",
+      "owner": "wasla-core",
+      "version": "v1",
+      "compatibility": "Additive optional fields only within v1; removing/renaming a field or changing a type requires a new .vN schema file and both versions published during migration (R-2/R-3).",
+      "parties": [
+        {
+          "repo": "wasla-core",
+          "role": "producer",
+          "status": "implemented"
+        }
+      ]
+    },
+    {
+      "id": "core.reputation.signal_recorded.v1",
+      "kind": "event",
+      "file": "contracts/events/core.reputation.signal_recorded.v1.schema.json",
+      "owner": "wasla-core",
+      "version": "v1",
+      "compatibility": "Additive optional fields only within v1; removing/renaming a field or changing a type requires a new .vN schema file and both versions published during migration (R-2/R-3).",
+      "parties": [
+        {
+          "repo": "wasla-core",
+          "role": "producer",
+          "status": "implemented"
+        }
+      ]
+    },
+    {
+      "id": "core.reputation.signal_retracted.v1",
+      "kind": "event",
+      "file": "contracts/events/core.reputation.signal_retracted.v1.schema.json",
+      "owner": "wasla-core",
+      "version": "v1",
+      "compatibility": "Additive optional fields only within v1; removing/renaming a field or changing a type requires a new .vN schema file and both versions published during migration (R-2/R-3).",
+      "parties": [
+        {
+          "repo": "wasla-core",
+          "role": "producer",
+          "status": "implemented"
+        }
+      ]
+    },
+    {
+      "id": "core.subscription.cancelled.v1",
+      "kind": "event",
+      "file": "contracts/events/core.subscription.cancelled.v1.schema.json",
+      "owner": "wasla-core",
+      "version": "v1",
+      "compatibility": "Additive optional fields only within v1; removing/renaming a field or changing a type requires a new .vN schema file and both versions published during migration (R-2/R-3).",
+      "parties": [
+        {
+          "repo": "wasla-core",
+          "role": "producer",
+          "status": "implemented"
+        }
+      ]
+    },
+    {
+      "id": "core.subscription.created.v1",
+      "kind": "event",
+      "file": "contracts/events/core.subscription.created.v1.schema.json",
+      "owner": "wasla-core",
+      "version": "v1",
+      "compatibility": "Additive optional fields only within v1; removing/renaming a field or changing a type requires a new .vN schema file and both versions published during migration (R-2/R-3).",
+      "parties": [
+        {
+          "repo": "wasla-core",
+          "role": "producer",
+          "status": "implemented"
+        }
+      ]
+    },
+    {
+      "id": "core.subscription.expired.v1",
+      "kind": "event",
+      "file": "contracts/events/core.subscription.expired.v1.schema.json",
+      "owner": "wasla-core",
+      "version": "v1",
+      "compatibility": "Additive optional fields only within v1; removing/renaming a field or changing a type requires a new .vN schema file and both versions published during migration (R-2/R-3).",
+      "parties": [
+        {
+          "repo": "wasla-core",
+          "role": "producer",
+          "status": "implemented"
+        }
+      ]
+    },
+    {
+      "id": "core.subscription.past_due.v1",
+      "kind": "event",
+      "file": "contracts/events/core.subscription.past_due.v1.schema.json",
+      "owner": "wasla-core",
+      "version": "v1",
+      "compatibility": "Additive optional fields only within v1; removing/renaming a field or changing a type requires a new .vN schema file and both versions published during migration (R-2/R-3).",
+      "parties": [
+        {
+          "repo": "wasla-core",
+          "role": "producer",
+          "status": "implemented"
+        }
+      ]
+    },
+    {
+      "id": "core.subscription.period_settled.v1",
+      "kind": "event",
+      "file": "contracts/events/core.subscription.period_settled.v1.schema.json",
+      "owner": "wasla-core",
+      "version": "v1",
+      "compatibility": "Additive optional fields only within v1; removing/renaming a field or changing a type requires a new .vN schema file and both versions published during migration (R-2/R-3).",
+      "parties": [
+        {
+          "repo": "wasla-core",
+          "role": "producer",
+          "status": "implemented"
+        }
+      ]
+    },
+    {
+      "id": "core.subscription.renewed.v1",
+      "kind": "event",
+      "file": "contracts/events/core.subscription.renewed.v1.schema.json",
+      "owner": "wasla-core",
+      "version": "v1",
+      "compatibility": "Additive optional fields only within v1; removing/renaming a field or changing a type requires a new .vN schema file and both versions published during migration (R-2/R-3).",
+      "parties": [
+        {
+          "repo": "wasla-core",
+          "role": "producer",
+          "status": "implemented"
+        }
+      ]
+    },
+    {
+      "id": "market.notification.requested.v1",
+      "kind": "event",
+      "file": "contracts/events/market.notification.requested.v1.schema.json",
+      "owner": "wasla-market",
+      "version": "v1",
+      "compatibility": "Additive optional fields only within v1; removing/renaming a field or changing a type requires a new .vN schema file and both versions published during migration (R-2/R-3).",
+      "parties": [
+        {
+          "repo": "wasla-core",
+          "role": "consumer",
+          "status": "implemented"
+        },
+        {
+          "repo": "wasla-market",
+          "role": "producer",
+          "status": "implemented",
+          "evidence": [
+            "packages/core-client/src/envelopes.ts",
+            "services/delivery/drizzle/0008_core_notification_requests.sql",
+            "services/delivery/src/core-bridge/main.ts",
+            "services/delivery/src/core-bridge/notification-relay.ts"
+          ],
+          "tests": [
+            "packages/core-client/src/__tests__/client.test.ts",
+            "services/delivery/src/__tests__/core-cross-system.integration.test.ts",
+            "services/delivery/src/__tests__/core-notification.integration.test.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "market.order.created.v1",
+      "kind": "event",
+      "file": "contracts/events/market.order.created.v1.schema.json",
+      "owner": "wasla-market",
+      "version": "v1",
+      "compatibility": "Additive optional fields only within v1; removing/renaming a field or changing a type requires a new .vN schema file and both versions published during migration (R-2/R-3).",
+      "parties": [
+        {
+          "repo": "wasla-core",
+          "role": "consumer",
+          "status": "implemented"
+        },
+        {
+          "repo": "wasla-market",
+          "role": "producer",
+          "status": "implemented",
+          "evidence": [
+            "packages/core-client/src/envelopes.ts",
+            "services/delivery/drizzle/0007_core_fulfillment_bridge.sql",
+            "services/delivery/src/core-bridge/main.ts",
+            "services/delivery/src/core-bridge/relay.ts",
+            "services/delivery/src/http/app.ts",
+            "services/delivery/src/ports.ts",
+            "services/delivery/src/use-cases/confirm-store-order.ts"
+          ],
+          "tests": [
+            "packages/core-client/src/__tests__/client.test.ts",
+            "packages/core-client/src/__tests__/core.integration.test.ts",
+            "services/delivery/src/__tests__/core-bridge.integration.test.ts",
+            "services/delivery/src/__tests__/core-cross-system.integration.test.ts"
+          ]
+        },
+        {
+          "repo": "wasla-move-pro",
+          "role": "simulator",
+          "status": "test-only",
+          "evidence": [],
+          "tests": [
+            "scripts/live/core-interop-live.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "market.review.rated.v1",
+      "kind": "event",
+      "file": "contracts/events/market.review.rated.v1.schema.json",
+      "owner": "wasla-market",
+      "version": "v1",
+      "compatibility": "Additive optional fields only within v1; removing/renaming a field or changing a type requires a new .vN schema file and both versions published during migration (R-2/R-3).",
+      "parties": [
+        {
+          "repo": "wasla-core",
+          "role": "consumer",
+          "status": "implemented"
+        },
+        {
+          "repo": "wasla-market",
+          "role": "producer",
+          "status": "deferred",
+          "evidence": [
+            "packages/core-client/src/envelopes.ts"
+          ],
+          "tests": [],
+          "note": "Envelope builder exists (packages/core-client/src/envelopes.ts) but no production code path emits it; Core consumer is built."
+        }
+      ]
+    },
+    {
+      "id": "market.review.retracted.v1",
+      "kind": "event",
+      "file": "contracts/events/market.review.retracted.v1.schema.json",
+      "owner": "wasla-market",
+      "version": "v1",
+      "compatibility": "Additive optional fields only within v1; removing/renaming a field or changing a type requires a new .vN schema file and both versions published during migration (R-2/R-3).",
+      "parties": [
+        {
+          "repo": "wasla-core",
+          "role": "consumer",
+          "status": "implemented"
+        },
+        {
+          "repo": "wasla-market",
+          "role": "producer",
+          "status": "planned",
+          "evidence": [],
+          "tests": [],
+          "note": "No Market envelope or emitter for review retraction yet; Core consumer is built."
+        }
+      ]
+    },
+    {
+      "id": "move.identity.linked.v1",
+      "kind": "event",
+      "file": "contracts/events/move.identity.linked.v1.schema.json",
+      "owner": "wasla-move-pro",
+      "version": "v1",
+      "compatibility": "Additive optional fields only within v1; removing/renaming a field or changing a type requires a new .vN schema file and both versions published during migration (R-2/R-3).",
+      "parties": [
+        {
+          "repo": "wasla-core",
+          "role": "consumer",
+          "status": "implemented"
+        },
+        {
+          "repo": "wasla-move-pro",
+          "role": "producer",
+          "status": "implemented",
+          "evidence": [
+            "packages/domain/identity/core-link.ts",
+            "packages/domain/wasla/event-envelope.ts",
+            "packages/infrastructure/identity/core-identity-link.ts"
+          ],
+          "tests": [
+            "deferred/core-integration/migrations/20261213120000_i1_move_identity_linked.sql",
+            "deferred/core-integration/migrations/20261214120000_p17_core_identity_linked.sql",
+            "deferred/core-integration/tests/core-identity-linked.test.ts",
+            "deferred/core-integration/tests/move-identity-linked.test.ts",
+            "scripts/lib/skip-registry.ts",
+            "scripts/live/core-identity-link-live.ts",
+            "scripts/live/core-identity-roundtrip-live.ts",
+            "tests/unit/move-identity-linked.test.ts",
+            "tests/unit/skip-audit.test.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "move.job.accepted.v1",
+      "kind": "event",
+      "file": "contracts/events/move.job.accepted.v1.schema.json",
+      "owner": "wasla-move-pro",
+      "version": "v1",
+      "compatibility": "Additive optional fields only within v1; removing/renaming a field or changing a type requires a new .vN schema file and both versions published during migration (R-2/R-3).",
+      "parties": [
+        {
+          "repo": "wasla-core",
+          "role": "consumer",
+          "status": "implemented"
+        },
+        {
+          "repo": "wasla-market",
+          "role": "simulator",
+          "status": "test-only",
+          "evidence": [],
+          "tests": [
+            "packages/core-client/src/__tests__/client.test.ts",
+            "packages/core-client/src/__tests__/core.integration.test.ts",
+            "services/delivery/src/__tests__/core-cross-system.integration.test.ts"
+          ]
+        },
+        {
+          "repo": "wasla-move-pro",
+          "role": "producer",
+          "status": "implemented",
+          "evidence": [
+            "packages/domain/wasla/event-envelope.ts",
+            "packages/domain/wasla/operational-job.ts"
+          ],
+          "tests": [
+            "deferred/core-integration/migrations/20260911100100_w5_core_inbox_move_outbox.sql",
+            "deferred/core-integration/migrations/20261213120000_i1_move_identity_linked.sql",
+            "deferred/core-integration/tests/wasla-core-transport.test.ts",
+            "deferred/core-integration/tests/wasla-fulfillment-lifecycle.test.ts",
+            "tests/unit/core-contract-parity.test.ts",
+            "tests/unit/core-event-shipper.test.ts",
+            "tests/unit/operational-job-state-machine.test.ts",
+            "tests/unit/ship-due-move-events.test.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "move.job.completed.v1",
+      "kind": "event",
+      "file": "contracts/events/move.job.completed.v1.schema.json",
+      "owner": "wasla-move-pro",
+      "version": "v1",
+      "compatibility": "Additive optional fields only within v1; removing/renaming a field or changing a type requires a new .vN schema file and both versions published during migration (R-2/R-3).",
+      "parties": [
+        {
+          "repo": "wasla-core",
+          "role": "consumer",
+          "status": "implemented"
+        },
+        {
+          "repo": "wasla-market",
+          "role": "simulator",
+          "status": "test-only",
+          "evidence": [],
+          "tests": [
+            "services/delivery/src/__tests__/core-cross-system.integration.test.ts"
+          ]
+        },
+        {
+          "repo": "wasla-move-pro",
+          "role": "producer",
+          "status": "implemented",
+          "evidence": [
+            "packages/domain/wasla/event-envelope.ts",
+            "packages/domain/wasla/operational-job.ts"
+          ],
+          "tests": [
+            "deferred/core-integration/migrations/20260911100000_w4_operational_jobs.sql",
+            "deferred/core-integration/migrations/20260911100100_w5_core_inbox_move_outbox.sql",
+            "deferred/core-integration/migrations/20261213120000_i1_move_identity_linked.sql",
+            "deferred/core-integration/tests/wasla-fulfillment-lifecycle.test.ts",
+            "tests/unit/core-contract-parity.test.ts",
+            "tests/unit/operational-job-state-machine.test.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "move.job.rejected.v1",
+      "kind": "event",
+      "file": "contracts/events/move.job.rejected.v1.schema.json",
+      "owner": "wasla-move-pro",
+      "version": "v1",
+      "compatibility": "Additive optional fields only within v1; removing/renaming a field or changing a type requires a new .vN schema file and both versions published during migration (R-2/R-3).",
+      "parties": [
+        {
+          "repo": "wasla-core",
+          "role": "consumer",
+          "status": "implemented"
+        },
+        {
+          "repo": "wasla-market",
+          "role": "simulator",
+          "status": "test-only",
+          "evidence": [],
+          "tests": [
+            "services/delivery/src/__tests__/core-cross-system.integration.test.ts"
+          ]
+        },
+        {
+          "repo": "wasla-move-pro",
+          "role": "producer",
+          "status": "implemented",
+          "evidence": [
+            "packages/domain/wasla/event-envelope.ts",
+            "packages/domain/wasla/operational-job.ts"
+          ],
+          "tests": [
+            "deferred/core-integration/migrations/20260911100000_w4_operational_jobs.sql",
+            "deferred/core-integration/migrations/20260911100100_w5_core_inbox_move_outbox.sql",
+            "deferred/core-integration/migrations/20261213120000_i1_move_identity_linked.sql",
+            "deferred/core-integration/tests/wasla-fulfillment-lifecycle.test.ts",
+            "tests/unit/operational-job-state-machine.test.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "notification-message.v1",
+      "kind": "notification-schema",
+      "file": "contracts/notifications/notification-message.v1.schema.json",
+      "owner": "wasla-core",
+      "version": "v1",
+      "compatibility": "Additive optional fields only within v1; removing/renaming a field or changing a type requires a new .vN schema file and both versions published during migration (R-2/R-3).",
+      "parties": []
+    },
+    {
+      "id": "tool-manifest.v1",
+      "kind": "tool-schema",
+      "file": "contracts/tools/tool-manifest.v1.schema.json",
+      "owner": "wasla-core",
+      "version": "v1",
+      "compatibility": "Additive optional fields only within v1; removing/renaming a field or changing a type requires a new .vN schema file and both versions published during migration (R-2/R-3).",
+      "parties": [
+        {
+          "repo": "wasla-tools",
+          "role": "consumer",
+          "status": "implemented",
+          "evidence": [
+            "schemas/PIN.json",
+            "schemas/tool-manifest.v1.schema.json",
+            "schemas/tool-record.v1.schema.json",
+            "src/validate.ts"
+          ],
+          "tests": [
+            "tests/contract-parity.test.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "tool-record.v1",
+      "kind": "tool-schema",
+      "file": "contracts/tools/tool-record.v1.schema.json",
+      "owner": "wasla-core",
+      "version": "v1",
+      "compatibility": "Additive optional fields only within v1; removing/renaming a field or changing a type requires a new .vN schema file and both versions published during migration (R-2/R-3).",
+      "parties": [
+        {
+          "repo": "wasla-tools",
+          "role": "consumer",
+          "status": "implemented",
+          "evidence": [
+            "schemas/PIN.json",
+            "schemas/tool-record.v1.schema.json"
+          ],
+          "tests": [
+            "tests/contract-parity.test.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "GET /health",
+      "kind": "http",
+      "file": "contracts/openapi/core-v1.yaml",
+      "owner": "wasla-core",
+      "version": "v1",
+      "compatibility": "OpenAPI v1: additive changes only (new optional request fields, new response fields, new operations); breaking changes require /v2 (R-2).",
+      "generic": true,
+      "parties": []
+    },
+    {
+      "id": "GET /ready",
+      "kind": "http",
+      "file": "contracts/openapi/core-v1.yaml",
+      "owner": "wasla-core",
+      "version": "v1",
+      "compatibility": "OpenAPI v1: additive changes only (new optional request fields, new response fields, new operations); breaking changes require /v2 (R-2).",
+      "generic": true,
+      "parties": []
+    },
+    {
+      "id": "POST /v1/identities",
+      "kind": "http",
+      "file": "contracts/openapi/core-v1.yaml",
+      "owner": "wasla-core",
+      "version": "v1",
+      "compatibility": "OpenAPI v1: additive changes only (new optional request fields, new response fields, new operations); breaking changes require /v2 (R-2).",
+      "parties": [
+        {
+          "repo": "wasla-market",
+          "role": "consumer",
+          "status": "implemented",
+          "evidence": [
+            "packages/core-client/src/client.ts"
+          ],
+          "tests": [
+            "services/delivery/src/__tests__/core-cross-system.integration.test.ts"
+          ]
+        },
+        {
+          "repo": "wasla-trust",
+          "role": "consumer",
+          "status": "test-only",
+          "evidence": [],
+          "tests": [
+            "tests/core-live/real-core.test.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "POST /v1/sessions",
+      "kind": "http",
+      "file": "contracts/openapi/core-v1.yaml",
+      "owner": "wasla-core",
+      "version": "v1",
+      "compatibility": "OpenAPI v1: additive changes only (new optional request fields, new response fields, new operations); breaking changes require /v2 (R-2).",
+      "parties": [
+        {
+          "repo": "wasla-market",
+          "role": "consumer",
+          "status": "implemented",
+          "evidence": [
+            "packages/core-client/src/client.ts"
+          ],
+          "tests": []
+        },
+        {
+          "repo": "wasla-trust",
+          "role": "consumer",
+          "status": "test-only",
+          "evidence": [],
+          "tests": [
+            "tests/core-live/real-core.test.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "GET /v1/identities/{identity_id}",
+      "kind": "http",
+      "file": "contracts/openapi/core-v1.yaml",
+      "owner": "wasla-core",
+      "version": "v1",
+      "compatibility": "OpenAPI v1: additive changes only (new optional request fields, new response fields, new operations); breaking changes require /v2 (R-2).",
+      "parties": [
+        {
+          "repo": "wasla-market",
+          "role": "consumer",
+          "status": "implemented",
+          "evidence": [
+            "packages/core-client/src/client.ts"
+          ],
+          "tests": [
+            "services/marketplace/src/__tests__/core-owner-http.integration.test.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "GET /v1/sessions/current",
+      "kind": "http",
+      "file": "contracts/openapi/core-v1.yaml",
+      "owner": "wasla-core",
+      "version": "v1",
+      "compatibility": "OpenAPI v1: additive changes only (new optional request fields, new response fields, new operations); breaking changes require /v2 (R-2).",
+      "parties": [
+        {
+          "repo": "wasla-market",
+          "role": "consumer",
+          "status": "implemented",
+          "evidence": [
+            "packages/core-client/src/client.ts"
+          ],
+          "tests": []
+        },
+        {
+          "repo": "wasla-trust",
+          "role": "consumer",
+          "status": "implemented",
+          "evidence": [
+            "src/http/auth.ts"
+          ],
+          "tests": [
+            "tests/core-auth.test.ts",
+            "tests/core-live/real-core.test.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "POST /v1/sessions/revoke",
+      "kind": "http",
+      "file": "contracts/openapi/core-v1.yaml",
+      "owner": "wasla-core",
+      "version": "v1",
+      "compatibility": "OpenAPI v1: additive changes only (new optional request fields, new response fields, new operations); breaking changes require /v2 (R-2).",
+      "parties": [
+        {
+          "repo": "wasla-market",
+          "role": "consumer",
+          "status": "implemented",
+          "evidence": [
+            "packages/core-client/src/client.ts"
+          ],
+          "tests": []
+        },
+        {
+          "repo": "wasla-trust",
+          "role": "consumer",
+          "status": "test-only",
+          "evidence": [],
+          "tests": [
+            "tests/core-live/real-core.test.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "POST /v1/access/check",
+      "kind": "http",
+      "file": "contracts/openapi/core-v1.yaml",
+      "owner": "wasla-core",
+      "version": "v1",
+      "compatibility": "OpenAPI v1: additive changes only (new optional request fields, new response fields, new operations); breaking changes require /v2 (R-2).",
+      "parties": [
+        {
+          "repo": "wasla-market",
+          "role": "consumer",
+          "status": "implemented",
+          "evidence": [
+            "packages/core-client/src/client.ts",
+            "packages/core-client/src/session-verifier.ts"
+          ],
+          "tests": []
+        }
+      ]
+    },
+    {
+      "id": "POST /v1/memberships",
+      "kind": "http",
+      "file": "contracts/openapi/core-v1.yaml",
+      "owner": "wasla-core",
+      "version": "v1",
+      "compatibility": "OpenAPI v1: additive changes only (new optional request fields, new response fields, new operations); breaking changes require /v2 (R-2).",
+      "parties": [
+        {
+          "repo": "wasla-market",
+          "role": "consumer",
+          "status": "test-only",
+          "evidence": [],
+          "tests": [
+            "packages/core-client/src/__tests__/core.integration.test.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "POST /v1/organizations",
+      "kind": "http",
+      "file": "contracts/openapi/core-v1.yaml",
+      "owner": "wasla-core",
+      "version": "v1",
+      "compatibility": "OpenAPI v1: additive changes only (new optional request fields, new response fields, new operations); breaking changes require /v2 (R-2).",
+      "parties": []
+    },
+    {
+      "id": "GET /v1/organizations/{organization_id}",
+      "kind": "http",
+      "file": "contracts/openapi/core-v1.yaml",
+      "owner": "wasla-core",
+      "version": "v1",
+      "compatibility": "OpenAPI v1: additive changes only (new optional request fields, new response fields, new operations); breaking changes require /v2 (R-2).",
+      "parties": []
+    },
+    {
+      "id": "POST /v1/wallets",
+      "kind": "http",
+      "file": "contracts/openapi/core-v1.yaml",
+      "owner": "wasla-core",
+      "version": "v1",
+      "compatibility": "OpenAPI v1: additive changes only (new optional request fields, new response fields, new operations); breaking changes require /v2 (R-2).",
+      "parties": []
+    },
+    {
+      "id": "GET /v1/wallets/{wallet_id}/balance",
+      "kind": "http",
+      "file": "contracts/openapi/core-v1.yaml",
+      "owner": "wasla-core",
+      "version": "v1",
+      "compatibility": "OpenAPI v1: additive changes only (new optional request fields, new response fields, new operations); breaking changes require /v2 (R-2).",
+      "parties": []
+    },
+    {
+      "id": "POST /v1/payment-authorizations",
+      "kind": "http",
+      "file": "contracts/openapi/core-v1.yaml",
+      "owner": "wasla-core",
+      "version": "v1",
+      "compatibility": "OpenAPI v1: additive changes only (new optional request fields, new response fields, new operations); breaking changes require /v2 (R-2).",
+      "parties": []
+    },
+    {
+      "id": "POST /v1/payment-authorizations/{authorization_id}/capture",
+      "kind": "http",
+      "file": "contracts/openapi/core-v1.yaml",
+      "owner": "wasla-core",
+      "version": "v1",
+      "compatibility": "OpenAPI v1: additive changes only (new optional request fields, new response fields, new operations); breaking changes require /v2 (R-2).",
+      "parties": []
+    },
+    {
+      "id": "POST /v1/payment-authorizations/{authorization_id}/refund",
+      "kind": "http",
+      "file": "contracts/openapi/core-v1.yaml",
+      "owner": "wasla-core",
+      "version": "v1",
+      "compatibility": "OpenAPI v1: additive changes only (new optional request fields, new response fields, new operations); breaking changes require /v2 (R-2).",
+      "parties": []
+    },
+    {
+      "id": "POST /v1/payment-authorizations/{authorization_id}/void",
+      "kind": "http",
+      "file": "contracts/openapi/core-v1.yaml",
+      "owner": "wasla-core",
+      "version": "v1",
+      "compatibility": "OpenAPI v1: additive changes only (new optional request fields, new response fields, new operations); breaking changes require /v2 (R-2).",
+      "parties": []
+    },
+    {
+      "id": "POST /v1/plans",
+      "kind": "http",
+      "file": "contracts/openapi/core-v1.yaml",
+      "owner": "wasla-core",
+      "version": "v1",
+      "compatibility": "OpenAPI v1: additive changes only (new optional request fields, new response fields, new operations); breaking changes require /v2 (R-2).",
+      "parties": [],
+      "ignoreReferences": [
+        {
+          "repo": "wasla-tools",
+          "path": "src/server.ts",
+          "reason": "Tool Plane serves its own /v1/plans (execution plans); unrelated to Core billing plans"
+        },
+        {
+          "repo": "wasla-tools",
+          "path": "tests/e2e.test.ts",
+          "reason": "exercises the Tool Plane's own /v1/plans route, not Core"
+        },
+        {
+          "repo": "wasla-tools",
+          "path": "tests/server.test.ts",
+          "reason": "exercises the Tool Plane's own /v1/plans route, not Core"
+        }
+      ]
+    },
+    {
+      "id": "GET /v1/plans",
+      "kind": "http",
+      "file": "contracts/openapi/core-v1.yaml",
+      "owner": "wasla-core",
+      "version": "v1",
+      "compatibility": "OpenAPI v1: additive changes only (new optional request fields, new response fields, new operations); breaking changes require /v2 (R-2).",
+      "parties": [],
+      "ignoreReferences": [
+        {
+          "repo": "wasla-tools",
+          "path": "src/server.ts",
+          "reason": "Tool Plane serves its own /v1/plans (execution plans); unrelated to Core billing plans"
+        },
+        {
+          "repo": "wasla-tools",
+          "path": "tests/e2e.test.ts",
+          "reason": "exercises the Tool Plane's own /v1/plans route, not Core"
+        },
+        {
+          "repo": "wasla-tools",
+          "path": "tests/server.test.ts",
+          "reason": "exercises the Tool Plane's own /v1/plans route, not Core"
+        }
+      ]
+    },
+    {
+      "id": "GET /v1/plans/{plan_id}",
+      "kind": "http",
+      "file": "contracts/openapi/core-v1.yaml",
+      "owner": "wasla-core",
+      "version": "v1",
+      "compatibility": "OpenAPI v1: additive changes only (new optional request fields, new response fields, new operations); breaking changes require /v2 (R-2).",
+      "parties": []
+    },
+    {
+      "id": "POST /v1/plans/{plan_id}/activate",
+      "kind": "http",
+      "file": "contracts/openapi/core-v1.yaml",
+      "owner": "wasla-core",
+      "version": "v1",
+      "compatibility": "OpenAPI v1: additive changes only (new optional request fields, new response fields, new operations); breaking changes require /v2 (R-2).",
+      "parties": []
+    },
+    {
+      "id": "POST /v1/plans/{plan_id}/retire",
+      "kind": "http",
+      "file": "contracts/openapi/core-v1.yaml",
+      "owner": "wasla-core",
+      "version": "v1",
+      "compatibility": "OpenAPI v1: additive changes only (new optional request fields, new response fields, new operations); breaking changes require /v2 (R-2).",
+      "parties": []
+    },
+    {
+      "id": "POST /v1/subscriptions",
+      "kind": "http",
+      "file": "contracts/openapi/core-v1.yaml",
+      "owner": "wasla-core",
+      "version": "v1",
+      "compatibility": "OpenAPI v1: additive changes only (new optional request fields, new response fields, new operations); breaking changes require /v2 (R-2).",
+      "parties": []
+    },
+    {
+      "id": "GET /v1/subscriptions/{subscription_id}",
+      "kind": "http",
+      "file": "contracts/openapi/core-v1.yaml",
+      "owner": "wasla-core",
+      "version": "v1",
+      "compatibility": "OpenAPI v1: additive changes only (new optional request fields, new response fields, new operations); breaking changes require /v2 (R-2).",
+      "parties": []
+    },
+    {
+      "id": "POST /v1/subscriptions/{subscription_id}/cancel",
+      "kind": "http",
+      "file": "contracts/openapi/core-v1.yaml",
+      "owner": "wasla-core",
+      "version": "v1",
+      "compatibility": "OpenAPI v1: additive changes only (new optional request fields, new response fields, new operations); breaking changes require /v2 (R-2).",
+      "parties": []
+    },
+    {
+      "id": "POST /v1/subscriptions/{subscription_id}/usage",
+      "kind": "http",
+      "file": "contracts/openapi/core-v1.yaml",
+      "owner": "wasla-core",
+      "version": "v1",
+      "compatibility": "OpenAPI v1: additive changes only (new optional request fields, new response fields, new operations); breaking changes require /v2 (R-2).",
+      "parties": []
+    },
+    {
+      "id": "POST /v1/subscription-periods/{period_id}/collect",
+      "kind": "http",
+      "file": "contracts/openapi/core-v1.yaml",
+      "owner": "wasla-core",
+      "version": "v1",
+      "compatibility": "OpenAPI v1: additive changes only (new optional request fields, new response fields, new operations); breaking changes require /v2 (R-2).",
+      "parties": []
+    },
+    {
+      "id": "GET /v1/geography/countries",
+      "kind": "http",
+      "file": "contracts/openapi/core-v1.yaml",
+      "owner": "wasla-core",
+      "version": "v1",
+      "compatibility": "OpenAPI v1: additive changes only (new optional request fields, new response fields, new operations); breaking changes require /v2 (R-2).",
+      "parties": []
+    },
+    {
+      "id": "POST /v1/geography/countries",
+      "kind": "http",
+      "file": "contracts/openapi/core-v1.yaml",
+      "owner": "wasla-core",
+      "version": "v1",
+      "compatibility": "OpenAPI v1: additive changes only (new optional request fields, new response fields, new operations); breaking changes require /v2 (R-2).",
+      "parties": []
+    },
+    {
+      "id": "GET /v1/geography/countries/{country_code}/regions",
+      "kind": "http",
+      "file": "contracts/openapi/core-v1.yaml",
+      "owner": "wasla-core",
+      "version": "v1",
+      "compatibility": "OpenAPI v1: additive changes only (new optional request fields, new response fields, new operations); breaking changes require /v2 (R-2).",
+      "parties": []
+    },
+    {
+      "id": "GET /v1/geography/regions/{region_id}/cities",
+      "kind": "http",
+      "file": "contracts/openapi/core-v1.yaml",
+      "owner": "wasla-core",
+      "version": "v1",
+      "compatibility": "OpenAPI v1: additive changes only (new optional request fields, new response fields, new operations); breaking changes require /v2 (R-2).",
+      "parties": []
+    },
+    {
+      "id": "POST /v1/geography/regions",
+      "kind": "http",
+      "file": "contracts/openapi/core-v1.yaml",
+      "owner": "wasla-core",
+      "version": "v1",
+      "compatibility": "OpenAPI v1: additive changes only (new optional request fields, new response fields, new operations); breaking changes require /v2 (R-2).",
+      "parties": []
+    },
+    {
+      "id": "POST /v1/geography/cities",
+      "kind": "http",
+      "file": "contracts/openapi/core-v1.yaml",
+      "owner": "wasla-core",
+      "version": "v1",
+      "compatibility": "OpenAPI v1: additive changes only (new optional request fields, new response fields, new operations); breaking changes require /v2 (R-2).",
+      "parties": []
+    },
+    {
+      "id": "POST /v1/geography/service-areas",
+      "kind": "http",
+      "file": "contracts/openapi/core-v1.yaml",
+      "owner": "wasla-core",
+      "version": "v1",
+      "compatibility": "OpenAPI v1: additive changes only (new optional request fields, new response fields, new operations); breaking changes require /v2 (R-2).",
+      "parties": []
+    },
+    {
+      "id": "GET /v1/geography/service-areas/resolve",
+      "kind": "http",
+      "file": "contracts/openapi/core-v1.yaml",
+      "owner": "wasla-core",
+      "version": "v1",
+      "compatibility": "OpenAPI v1: additive changes only (new optional request fields, new response fields, new operations); breaking changes require /v2 (R-2).",
+      "parties": []
+    },
+    {
+      "id": "GET /v1/fulfillments/reconciliation/inconsistent",
+      "kind": "http",
+      "file": "contracts/openapi/core-v1.yaml",
+      "owner": "wasla-core",
+      "version": "v1",
+      "compatibility": "OpenAPI v1: additive changes only (new optional request fields, new response fields, new operations); breaking changes require /v2 (R-2).",
+      "parties": []
+    },
+    {
+      "id": "GET /v1/fulfillments/reconciliation/pending-financial-decision",
+      "kind": "http",
+      "file": "contracts/openapi/core-v1.yaml",
+      "owner": "wasla-core",
+      "version": "v1",
+      "compatibility": "OpenAPI v1: additive changes only (new optional request fields, new response fields, new operations); breaking changes require /v2 (R-2).",
+      "parties": []
+    },
+    {
+      "id": "GET /v1/fulfillments/reconciliation/stale-holds",
+      "kind": "http",
+      "file": "contracts/openapi/core-v1.yaml",
+      "owner": "wasla-core",
+      "version": "v1",
+      "compatibility": "OpenAPI v1: additive changes only (new optional request fields, new response fields, new operations); breaking changes require /v2 (R-2).",
+      "parties": []
+    },
+    {
+      "id": "GET /v1/fulfillments/{fulfillment_id}",
+      "kind": "http",
+      "file": "contracts/openapi/core-v1.yaml",
+      "owner": "wasla-core",
+      "version": "v1",
+      "compatibility": "OpenAPI v1: additive changes only (new optional request fields, new response fields, new operations); breaking changes require /v2 (R-2).",
+      "parties": [
+        {
+          "repo": "wasla-market",
+          "role": "consumer",
+          "status": "test-only",
+          "evidence": [],
+          "tests": [
+            "services/delivery/src/__tests__/core-cross-system.integration.test.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "POST /v1/fulfillments/{fulfillment_id}/cancel",
+      "kind": "http",
+      "file": "contracts/openapi/core-v1.yaml",
+      "owner": "wasla-core",
+      "version": "v1",
+      "compatibility": "OpenAPI v1: additive changes only (new optional request fields, new response fields, new operations); breaking changes require /v2 (R-2).",
+      "parties": []
+    },
+    {
+      "id": "POST /v1/events",
+      "kind": "http",
+      "file": "contracts/openapi/core-v1.yaml",
+      "owner": "wasla-core",
+      "version": "v1",
+      "compatibility": "OpenAPI v1: additive changes only (new optional request fields, new response fields, new operations); breaking changes require /v2 (R-2).",
+      "parties": [
+        {
+          "repo": "wasla-market",
+          "role": "consumer",
+          "status": "implemented",
+          "evidence": [
+            "packages/core-client/src/client.ts",
+            "packages/core-client/src/event-sink.ts",
+            "services/delivery/src/core-bridge/main.ts",
+            "services/delivery/src/core-bridge/notification-relay.ts",
+            "services/delivery/src/core-bridge/relay.ts"
+          ],
+          "tests": [
+            "services/delivery/src/__tests__/core-cross-system.integration.test.ts"
+          ]
+        },
+        {
+          "repo": "wasla-move-pro",
+          "role": "consumer",
+          "status": "implemented",
+          "evidence": [
+            "packages/application/wasla/fulfillment-lifecycle.ts",
+            "packages/infrastructure/wasla/core-event-shipper.ts",
+            "packages/shared/config/core-event-transport.ts",
+            "packages/shared/wasla/egress-registry.ts"
+          ],
+          "tests": [
+            "deferred/core-integration/tests/wasla-core-transport.test.ts",
+            "scripts/live/core-identity-link-live.ts",
+            "scripts/live/core-identity-roundtrip-live.ts",
+            "scripts/live/core-interop-live.ts",
+            "tests/unit/core-event-shipper.test.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "POST /v1/event-subscriptions",
+      "kind": "http",
+      "file": "contracts/openapi/core-v1.yaml",
+      "owner": "wasla-core",
+      "version": "v1",
+      "compatibility": "OpenAPI v1: additive changes only (new optional request fields, new response fields, new operations); breaking changes require /v2 (R-2).",
+      "parties": [
+        {
+          "repo": "wasla-market",
+          "role": "consumer",
+          "status": "test-only",
+          "evidence": [],
+          "tests": [
+            "services/delivery/src/__tests__/core-cross-system.integration.test.ts"
+          ]
+        },
+        {
+          "repo": "wasla-move-pro",
+          "role": "consumer",
+          "status": "test-only",
+          "evidence": [],
+          "tests": [
+            "scripts/live/core-identity-roundtrip-live.ts",
+            "scripts/live/core-interop-live.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "GET /v1/event-subscriptions",
+      "kind": "http",
+      "file": "contracts/openapi/core-v1.yaml",
+      "owner": "wasla-core",
+      "version": "v1",
+      "compatibility": "OpenAPI v1: additive changes only (new optional request fields, new response fields, new operations); breaking changes require /v2 (R-2).",
+      "parties": [
+        {
+          "repo": "wasla-market",
+          "role": "consumer",
+          "status": "test-only",
+          "evidence": [],
+          "tests": [
+            "services/delivery/src/__tests__/core-cross-system.integration.test.ts"
+          ]
+        },
+        {
+          "repo": "wasla-move-pro",
+          "role": "consumer",
+          "status": "test-only",
+          "evidence": [],
+          "tests": [
+            "scripts/live/core-identity-roundtrip-live.ts",
+            "scripts/live/core-interop-live.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "POST /v1/event-subscriptions/{subscription_id}/deactivate",
+      "kind": "http",
+      "file": "contracts/openapi/core-v1.yaml",
+      "owner": "wasla-core",
+      "version": "v1",
+      "compatibility": "OpenAPI v1: additive changes only (new optional request fields, new response fields, new operations); breaking changes require /v2 (R-2).",
+      "parties": []
+    },
+    {
+      "id": "POST /v1/event-subscriptions/{subscription_id}/activate",
+      "kind": "http",
+      "file": "contracts/openapi/core-v1.yaml",
+      "owner": "wasla-core",
+      "version": "v1",
+      "compatibility": "OpenAPI v1: additive changes only (new optional request fields, new response fields, new operations); breaking changes require /v2 (R-2).",
+      "parties": []
+    },
+    {
+      "id": "GET /v1/event-deliveries/undelivered",
+      "kind": "http",
+      "file": "contracts/openapi/core-v1.yaml",
+      "owner": "wasla-core",
+      "version": "v1",
+      "compatibility": "OpenAPI v1: additive changes only (new optional request fields, new response fields, new operations); breaking changes require /v2 (R-2).",
+      "parties": [],
+      "ignoreReferences": [
+        {
+          "repo": "wasla-move-pro",
+          "path": "apps/gateway/src/routes/core-event-intake.ts",
+          "reason": "design note only; Move Pro intake is push-based (Core outbound delivery), it does not poll this endpoint"
+        }
+      ]
+    },
+    {
+      "id": "POST /v1/notification-recipients",
+      "kind": "http",
+      "file": "contracts/openapi/core-v1.yaml",
+      "owner": "wasla-core",
+      "version": "v1",
+      "compatibility": "OpenAPI v1: additive changes only (new optional request fields, new response fields, new operations); breaking changes require /v2 (R-2).",
+      "parties": [
+        {
+          "repo": "wasla-market",
+          "role": "consumer",
+          "status": "test-only",
+          "evidence": [],
+          "tests": [
+            "services/delivery/src/__tests__/core-cross-system.integration.test.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "GET /v1/notification-recipients",
+      "kind": "http",
+      "file": "contracts/openapi/core-v1.yaml",
+      "owner": "wasla-core",
+      "version": "v1",
+      "compatibility": "OpenAPI v1: additive changes only (new optional request fields, new response fields, new operations); breaking changes require /v2 (R-2).",
+      "parties": [
+        {
+          "repo": "wasla-market",
+          "role": "consumer",
+          "status": "test-only",
+          "evidence": [],
+          "tests": [
+            "services/delivery/src/__tests__/core-cross-system.integration.test.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "POST /v1/notification-recipients/{recipient_id}/deactivate",
+      "kind": "http",
+      "file": "contracts/openapi/core-v1.yaml",
+      "owner": "wasla-core",
+      "version": "v1",
+      "compatibility": "OpenAPI v1: additive changes only (new optional request fields, new response fields, new operations); breaking changes require /v2 (R-2).",
+      "parties": []
+    },
+    {
+      "id": "GET /v1/notifications",
+      "kind": "http",
+      "file": "contracts/openapi/core-v1.yaml",
+      "owner": "wasla-core",
+      "version": "v1",
+      "compatibility": "OpenAPI v1: additive changes only (new optional request fields, new response fields, new operations); breaking changes require /v2 (R-2).",
+      "parties": [
+        {
+          "repo": "wasla-market",
+          "role": "consumer",
+          "status": "implemented",
+          "evidence": [
+            "services/delivery/src/core-bridge/notification-relay.ts"
+          ],
+          "tests": [
+            "services/delivery/src/__tests__/core-cross-system.integration.test.ts"
+          ]
+        }
+      ],
+      "ignoreReferences": [
+        {
+          "repo": "wasla-move-pro",
+          "path": "apps/gateway/src/rate-limit/policy.ts",
+          "reason": "rate-limit policy for Move Pro's own /v1/notifications route"
+        },
+        {
+          "repo": "wasla-move-pro",
+          "path": "apps/gateway/src/routes/notifications.ts",
+          "reason": "Move Pro gateway serves its own rider notification centre at /v1/notifications"
+        },
+        {
+          "repo": "wasla-move-pro",
+          "path": "apps/miniapp/src/surfaces/rider/notifications/notifications-api.ts",
+          "reason": "Move Pro mini app calls its own gateway route, not Core"
+        },
+        {
+          "repo": "wasla-move-pro",
+          "path": "apps/miniapp/src/surfaces/rider/notifications/notifications-contract.ts",
+          "reason": "Move Pro mini app contract for its own gateway route"
+        },
+        {
+          "repo": "wasla-move-pro",
+          "path": "tests/unit/notification-center-route.test.ts",
+          "reason": "tests Move Pro's own /v1/notifications route"
+        }
+      ]
+    },
+    {
+      "id": "GET /metrics",
+      "kind": "http",
+      "file": "contracts/openapi/core-v1.yaml",
+      "owner": "wasla-core",
+      "version": "v1",
+      "compatibility": "OpenAPI v1: additive changes only (new optional request fields, new response fields, new operations); breaking changes require /v2 (R-2).",
+      "generic": true,
+      "parties": []
+    },
+    {
+      "id": "GET /v1/reputation/{subject_type}/{subject_id}",
+      "kind": "http",
+      "file": "contracts/openapi/core-v1.yaml",
+      "owner": "wasla-core",
+      "version": "v1",
+      "compatibility": "OpenAPI v1: additive changes only (new optional request fields, new response fields, new operations); breaking changes require /v2 (R-2).",
+      "parties": [
+        {
+          "repo": "wasla-market",
+          "role": "consumer",
+          "status": "implemented",
+          "evidence": [
+            "packages/core-client/src/client.ts"
+          ],
+          "tests": []
+        }
+      ]
+    },
+    {
+      "id": "GET /v1/reputation/{subject_type}/{subject_id}/signals",
+      "kind": "http",
+      "file": "contracts/openapi/core-v1.yaml",
+      "owner": "wasla-core",
+      "version": "v1",
+      "compatibility": "OpenAPI v1: additive changes only (new optional request fields, new response fields, new operations); breaking changes require /v2 (R-2).",
+      "parties": []
+    },
+    {
+      "id": "POST /v1/trust/commands",
+      "kind": "http",
+      "file": "contracts/openapi/core-v1.yaml",
+      "owner": "wasla-core",
+      "version": "v1",
+      "compatibility": "OpenAPI v1: additive changes only (new optional request fields, new response fields, new operations); breaking changes require /v2 (R-2).",
+      "parties": []
+    },
+    {
+      "id": "GET /v1/trust/people/{wasla_code}",
+      "kind": "http",
+      "file": "contracts/openapi/core-v1.yaml",
+      "owner": "wasla-core",
+      "version": "v1",
+      "compatibility": "OpenAPI v1: additive changes only (new optional request fields, new response fields, new operations); breaking changes require /v2 (R-2).",
+      "parties": []
+    },
+    {
+      "id": "GET /v1/trust/overview",
+      "kind": "http",
+      "file": "contracts/openapi/core-v1.yaml",
+      "owner": "wasla-core",
+      "version": "v1",
+      "compatibility": "OpenAPI v1: additive changes only (new optional request fields, new response fields, new operations); breaking changes require /v2 (R-2).",
+      "parties": [
+        {
+          "repo": "wasla-market",
+          "role": "consumer",
+          "status": "implemented",
+          "evidence": [
+            "packages/core-client/src/client.ts"
+          ],
+          "tests": []
+        }
+      ]
+    },
+    {
+      "id": "GET /v1/trust/circles/{circle_id}",
+      "kind": "http",
+      "file": "contracts/openapi/core-v1.yaml",
+      "owner": "wasla-core",
+      "version": "v1",
+      "compatibility": "OpenAPI v1: additive changes only (new optional request fields, new response fields, new operations); breaking changes require /v2 (R-2).",
+      "parties": []
+    }
+  ],
+  "vendored": [
+    {
+      "repo": "wasla-move-pro",
+      "path": "docs/contracts/core/core.fulfillment.cancelled.v1.schema.json",
+      "core": "contracts/events/core.fulfillment.cancelled.v1.schema.json"
+    },
+    {
+      "repo": "wasla-move-pro",
+      "path": "docs/contracts/core/core.fulfillment.created.v1.schema.json",
+      "core": "contracts/events/core.fulfillment.created.v1.schema.json"
+    },
+    {
+      "repo": "wasla-move-pro",
+      "path": "docs/contracts/core/core.identity.linked.v1.schema.json",
+      "core": "contracts/events/core.identity.linked.v1.schema.json"
+    },
+    {
+      "repo": "wasla-move-pro",
+      "path": "docs/contracts/core/envelope.schema.json",
+      "core": "contracts/events/envelope.schema.json"
+    },
+    {
+      "repo": "wasla-move-pro",
+      "path": "docs/contracts/core/move.identity.linked.v1.schema.json",
+      "core": "contracts/events/move.identity.linked.v1.schema.json"
+    },
+    {
+      "repo": "wasla-move-pro",
+      "path": "docs/contracts/core/move.job.accepted.v1.schema.json",
+      "core": "contracts/events/move.job.accepted.v1.schema.json"
+    },
+    {
+      "repo": "wasla-move-pro",
+      "path": "docs/contracts/core/move.job.completed.v1.schema.json",
+      "core": "contracts/events/move.job.completed.v1.schema.json"
+    },
+    {
+      "repo": "wasla-move-pro",
+      "path": "docs/contracts/core/move.job.rejected.v1.schema.json",
+      "core": "contracts/events/move.job.rejected.v1.schema.json"
+    },
+    {
+      "repo": "wasla-move-pro",
+      "path": "docs/contracts/core/transport/core-v1.yaml",
+      "core": "contracts/openapi/core-v1.yaml"
+    },
+    {
+      "repo": "wasla-tools",
+      "path": "schemas/tool-manifest.v1.schema.json",
+      "core": "contracts/tools/tool-manifest.v1.schema.json"
+    },
+    {
+      "repo": "wasla-tools",
+      "path": "schemas/tool-record.v1.schema.json",
+      "core": "contracts/tools/tool-record.v1.schema.json"
+    }
+  ],
+  "corePins": [
+    {
+      "repo": "wasla-market",
+      "file": ".github/workflows/ci.yml",
+      "pattern": "WASLA_CORE_SHA:\\s*([0-9a-f]{40})"
+    },
+    {
+      "repo": "wasla-trust",
+      "file": ".github/workflows/ci.yml",
+      "pattern": "WASLA_CORE_SHA:\\s*([0-9a-f]{40})"
+    },
+    {
+      "repo": "wasla-tools",
+      "file": "schemas/PIN.json",
+      "pattern": "\"commit\":\\s*\"([0-9a-f]{40})\""
+    }
+  ]
+}
