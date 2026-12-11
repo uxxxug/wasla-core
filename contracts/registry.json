@@ -232,7 +232,8 @@
             "migrations/0003_core_identity_inbox.sql",
             "src/http/boot.ts",
             "src/trust/enrollment.ts",
-            "migrations/0002_neutral_person.sql"
+            "migrations/0002_neutral_person.sql",
+            "src/trust/contracts.ts"
           ],
           "tests": [
             "tests/conformance/core-identity-events.test.ts",
