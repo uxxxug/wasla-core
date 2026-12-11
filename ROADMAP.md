@@ -5,6 +5,25 @@
 > `docs/governance/DOCUMENTATION_RULE.md`. This file is the Core ledger the gate requires for every
 > implementation change.
 
+## 2026-12-11 — The registry stops claiming Market consumers no deployed Market path calls
+
+**Why:** a cross-repository audit compared every `wasla-market` consumer marked `implemented` with Market's production
+code. Only `POST /v1/events` (delivery core-bridge relays) and `GET /v1/identities/{id}` (marketplace store-owner
+directory) are called by a deployed path; `GET /v1/notifications` is read only by the cross-system test. `POST /v1/identities`, `POST /v1/sessions`,
+`GET /v1/sessions/current`, `POST /v1/sessions/revoke`, `POST /v1/access/check`, `GET /v1/reputation/...` and
+`GET /v1/trust/overview` cite only `packages/core-client/src/client.ts`: the bot edges wire the session ports to
+functions that throw, no service imports the session verifier, and Market users (`WS-` ids) have no Core identity link.
+The registry overstated the integration. Separately, Move Pro `main` (WR-84) names `move.payment.provider_refunded` in
+`scripts/lib/wasla-boundary-registry.ts` without emitting it, so the cross-repository gate (X2) failed against current
+`main` of all five repositories.
+**What:** `contracts/registry.json`: `POST /v1/identities` and `GET /v1/notifications` → `test-only` (only the cross-system
+test uses them); the six others → `deferred`, each with a note naming the missing production path and the condition to re-mark
+`implemented`. `GET /v1/identities/{id}` gains a note naming its production caller. `move.payment.provider_refunded.v1`
+gains an `ignoreReferences` entry with its reason; its Move Pro producer stays `planned`. The §2 table in
+`docs/governance/CONTRACT_REGISTRY.md` is regenerated. No schema, no route and no Core code changes.
+**Verification:** `node scripts/check-contract-registry.mjs --repos ..` against `main` of the five repositories: 91 entries,
+cross-repository checks pass (before: 1 X2 failure). `npm run check:contracts` and `npm run check:governance` pass.
+
 ## 2026-12-11 — An Idempotency-Key replays only to its own caller; a session's issuer is audited
 
 **Why:** a review of identity, sessions and idempotency found two defects on `main`. (1) Idempotency-Key records were

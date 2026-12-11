@@ -805,6 +805,13 @@
           "status": "planned",
           "note": "W-7 / DEP-CORE-002: Move Pro's payment adapters (Tap, Moyasar) will relay provider confirmations to POST /v1/events as producer wasla-move; the producer PR is owned by the Move Pro engineer and not merged yet."
         }
+      ],
+      "ignoreReferences": [
+        {
+          "repo": "wasla-move-pro",
+          "path": "scripts/lib/wasla-boundary-registry.ts",
+          "reason": "Boundary classification text (WR-84) naming where a provider refund will be published; Move Pro does not emit the event yet, so the producer stays planned."
+        }
       ]
     },
     {
@@ -893,13 +900,14 @@
         {
           "repo": "wasla-market",
           "role": "consumer",
-          "status": "implemented",
+          "status": "test-only",
           "evidence": [
             "packages/core-client/src/client.ts"
           ],
           "tests": [
             "services/delivery/src/__tests__/core-cross-system.integration.test.ts"
-          ]
+          ],
+          "note": "Used only by services/delivery core-cross-system.integration.test.ts to seed Core identities. No Market production path provisions Core identities (Market users have no Core identity link)."
         },
         {
           "repo": "wasla-trust",
@@ -924,11 +932,12 @@
         {
           "repo": "wasla-market",
           "role": "consumer",
-          "status": "implemented",
+          "status": "deferred",
           "evidence": [
             "packages/core-client/src/client.ts"
           ],
-          "tests": []
+          "tests": [],
+          "note": "Client method only (packages/core-client/src/client.ts). No Market production path calls it: the customer and driver bot edges wire issueSession/exchangeSession/revokeSession to ports that throw, and Market users (WS- ids) have no Core identity link. Re-mark implemented when a deployed Market path calls it, with a test."
         },
         {
           "repo": "wasla-trust",
@@ -959,7 +968,8 @@
           ],
           "tests": [
             "services/marketplace/src/__tests__/core-owner-http.integration.test.ts"
-          ]
+          ],
+          "note": "Production path: services/marketplace/src/http/core-identity-directory.ts verifies a store owner's Core identity through CoreClient.getIdentity (client.ts holds the literal path)."
         }
       ]
     },
@@ -974,11 +984,12 @@
         {
           "repo": "wasla-market",
           "role": "consumer",
-          "status": "implemented",
+          "status": "deferred",
           "evidence": [
             "packages/core-client/src/client.ts"
           ],
-          "tests": []
+          "tests": [],
+          "note": "Client method only (packages/core-client/src/client.ts). No Market production path calls it: the customer and driver bot edges wire issueSession/exchangeSession/revokeSession to ports that throw, and Market users (WS- ids) have no Core identity link. Re-mark implemented when a deployed Market path calls it, with a test."
         },
         {
           "repo": "wasla-trust",
@@ -1018,11 +1029,12 @@
         {
           "repo": "wasla-market",
           "role": "consumer",
-          "status": "implemented",
+          "status": "deferred",
           "evidence": [
             "packages/core-client/src/client.ts"
           ],
-          "tests": []
+          "tests": [],
+          "note": "Client method only (packages/core-client/src/client.ts). No Market production path calls it: the customer and driver bot edges wire issueSession/exchangeSession/revokeSession to ports that throw, and Market users (WS- ids) have no Core identity link. Re-mark implemented when a deployed Market path calls it, with a test."
         },
         {
           "repo": "wasla-trust",
@@ -1046,12 +1058,13 @@
         {
           "repo": "wasla-market",
           "role": "consumer",
-          "status": "implemented",
+          "status": "deferred",
           "evidence": [
             "packages/core-client/src/client.ts",
             "packages/core-client/src/session-verifier.ts"
           ],
-          "tests": []
+          "tests": [],
+          "note": "Client method and packages/core-client/src/session-verifier.ts exist, but no Market service imports the verifier. Re-mark implemented when a deployed Market path calls it, with a test."
         }
       ]
     },
@@ -1630,13 +1643,14 @@
         {
           "repo": "wasla-market",
           "role": "consumer",
-          "status": "implemented",
+          "status": "test-only",
           "evidence": [
             "services/delivery/src/core-bridge/notification-relay.ts"
           ],
           "tests": [
             "services/delivery/src/__tests__/core-cross-system.integration.test.ts"
-          ]
+          ],
+          "note": "Read only by services/delivery core-cross-system.integration.test.ts to verify delivery; notification-relay.ts names it in a comment (delivery status lives in CORE's log). No Market production path reads it."
         }
       ],
       "ignoreReferences": [
@@ -1688,11 +1702,12 @@
         {
           "repo": "wasla-market",
           "role": "consumer",
-          "status": "implemented",
+          "status": "deferred",
           "evidence": [
             "packages/core-client/src/client.ts"
           ],
-          "tests": []
+          "tests": [],
+          "note": "Client method only (packages/core-client/src/client.ts). No Market production path calls it: the customer and driver bot edges wire issueSession/exchangeSession/revokeSession to ports that throw, and Market users (WS- ids) have no Core identity link. Re-mark implemented when a deployed Market path calls it, with a test."
         }
       ]
     },
@@ -1734,11 +1749,12 @@
         {
           "repo": "wasla-market",
           "role": "consumer",
-          "status": "implemented",
+          "status": "deferred",
           "evidence": [
             "packages/core-client/src/client.ts"
           ],
-          "tests": []
+          "tests": [],
+          "note": "Client method only (packages/core-client/src/client.ts). No Market production path calls it: the customer and driver bot edges wire issueSession/exchangeSession/revokeSession to ports that throw, and Market users (WS- ids) have no Core identity link. Re-mark implemented when a deployed Market path calls it, with a test."
         }
       ]
     },
