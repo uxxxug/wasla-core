@@ -5,6 +5,21 @@
 > `docs/governance/DOCUMENTATION_RULE.md`. This file is the Core ledger the gate requires for every
 > implementation change.
 
+## 2026-12-12 — ADR 0027 pin waivers retired; Market review signals declared
+
+**Why:** the three time-boxed waivers ADR 0027 added (Market `7dcd07fe`, Trust `d329b7d7`, Move Pro `15d470ab`) existed only
+until each consumer re-pinned Core. Market #56 (`WASLA_CORE_SHA` → `709c6b00`), Trust #65 (Core pin → `709c6b0`) and Move
+Pro #53 (re-vendored `core-v1.yaml`) did that, so the waivers are now unused and the checker rejects unused waivers. Market
+#56 also shipped customer reviews (Market ADR-078), whose production code emits `market.review.rated.v1` and
+`market.review.retracted.v1` through a durable outbox and `review-relay` to `POST /v1/events`; the registry still called
+the producer `deferred`/`planned`, and X2 failed on the undeclared references.
+**What:** `registry.waivers` is empty. The `wasla-market` producer of both review events is `implemented`, with the exact
+evidence and test paths the cross-repository scan finds; the note states the limit (tested in-process with a substitute
+sender; core-e2e does not yet send review signals to a real CORE). `POST /v1/events` lists Market's review integration
+test. The §2 table of `docs/governance/CONTRACT_REGISTRY.md` is regenerated.
+**Verification:** `node scripts/check-contract-registry.mjs --repos ..` against `main` of the five repositories (94 entries,
+cross-repository checks passed, no waivers); `npm run check:contracts`; `tests/contract-registry.test.ts` 12/12.
+
 ## 2026-12-12 — Per-product identities; CORE becomes the account-link layer (ADR 0027)
 
 **Why:** the owner's master completion directive (2026-12-12) decides that MOVE PRO, MARKET and TRUST each keep an
