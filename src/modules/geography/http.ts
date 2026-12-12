@@ -102,7 +102,6 @@ export function registerGeographyRoutes(
     objectBody(
       { name: "region_id", kind: "text", required: true },
       { name: "name", kind: "text", required: true },
-      { name: "name_en", kind: "text" },
       { name: "latitude", kind: "number", required: true },
       { name: "longitude", kind: "number", required: true },
     ),
@@ -117,9 +116,6 @@ export function registerGeographyRoutes(
       body: await geography.addCity({
         region_id: ctx.input.requiredText("region_id"),
         name: ctx.input.requiredText("name"),
-        ...(typeof ctx.input.text("name_en") === "string"
-          ? { name_en: ctx.input.text("name_en") as string }
-          : {}),
         latitude: ctx.input.requiredNumber("latitude"),
         longitude: ctx.input.requiredNumber("longitude"),
         correlation_id: ctx.correlation_id,

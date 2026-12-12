@@ -298,7 +298,7 @@ describe.skipIf(!url)("column parity against the live schema", () => {
     // Idempotency-Key record its `caller`. 325 since 0026 added the ten
     // columns of `account_link` (ADR 0027). 343 since 0027 added the 18 columns
     // of `account_link_review_case` (ADR 0031).
-    expect(columns.length, "no columns read: the gate would pass vacuously").toBe(343);
+    expect(columns.length, "no columns read: the gate would pass vacuously").toBe(344);
     const problems: string[] = [];
     for (const column of columns) {
       const shapes = COLUMN_SHAPES[column.table] ?? [];

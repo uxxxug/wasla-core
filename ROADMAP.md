@@ -8446,11 +8446,12 @@ in a change that touches no verifier file, and the next change moves the files t
   `column-shapes.ts` as nullable so the reference store refuses exactly what
   PostgreSQL refuses. `name_en` travels through the domain, the service, both
   repositories and the `City` response schema.
-- `POST /v1/geography/cities` accepts `name_en` as an **optional** body field —
-  the v1 contract permits new optional request fields and forbids new required
-  ones, so a stable `city_code` was deliberately not introduced here: it would
-  have required a breaking change or a v2 operation, and neither is taken
-  without an owner decision.
+- The v1 HTTP contract is deliberately unchanged. Exposing `name_en` on
+  `POST /v1/geography/cities` would require the OpenAPI file to change, and the
+  cross-repository rule X3 demands the vendored copy in Move Pro match Core in
+  the same breath; a stable `city_code` would additionally need a new required
+  request field, which v1 forbids. Neither is taken without an owner decision,
+  so the capability stops at the domain and persistence boundary for now.
 - Proven with unit tests over the bilingual path and the blank-name refusal, the
   new `city_name_en_check` probe in `tests/check-parity.test.ts` against both
   backends, and the column-shape gate. The two `contract-registry` failures in
