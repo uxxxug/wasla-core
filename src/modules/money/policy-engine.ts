@@ -1,0 +1,331 @@
+/**
+ * The finance policy engine (ADR 0029 §6).
+ *
+ * It turns a policy and a base amount into an amount of money to charge, credit
+ * or tax — or refuses, with a reason, when the policy cannot honestly produce
+ * one. The refusals are the point of this module as much as the arithmetic:
+ *
+ * - In **production** it refuses any policy whose provenance is not `approved`,
+ *   and any claim of approval that lacks an approver, a reference or a valid
+ *   timestamp. A policy cannot be activated by shipping it; only an owner
+ *   approval record can.
+ * - In **either** mode it refuses a policy with a `null` value. `null` means
+ *   unknown, and CORE does not invent a rate. A real `0` is a value and is
+ *   computed normally.
+ *
+ * Rates are integer basis points and amounts integer minor units, so no
+ * floating-point value ever enters a money decision. Basis-point products are
+ * rounded half-even, explicitly, because "round however JavaScript does" is a
+ * policy nobody signed.
+ *
+ * Tiered commission is banded: the tier whose inclusive upper bound contains
+ * the base sets the rate applied to the whole base. That interpretation is
+ * documented here and in `docs/finance-policies.md`; every shipped tiered
+ * template is empty, so no owner rate depends on it yet.
+ */
+import {
+  FINANCE_BOOKS,
+  PolicyError,
+  type AnyFinancePolicy,
+  type CommissionPolicy,
+  type CommissionTier,
+  type DeploymentMode,
+  type DiscountPolicy,
+  type FeePolicy,
+  type FinanceBook,
+  type PlanPolicy,
+  type PolicyProvenance,
+  type TaxPolicy,
+} from "./policy.js";
+
+/** The outcome of an honest computation, carrying the provenance that allowed it. */
+export interface PolicyResult {
+  readonly amount_minor: number;
+  readonly policy_id: string;
+  readonly book: FinanceBook;
+  readonly provenance: PolicyProvenance;
+  readonly mode: DeploymentMode;
+}
+
+const BPS_PER_UNIT = 10_000n;
+
+/**
+ * `base * rate_bps / 10_000`, rounded to the nearest minor unit, half-even.
+ *
+ * Integer-only: `BigInt` keeps the product exact, and the tie test compares the
+ * remainder with the denominator rather than trusting binary floating point.
+ */
+function applyRateBps(baseMinor: number, rateBps: number): number {
+  const numerator = BigInt(baseMinor) * BigInt(rateBps);
+  const quotient = numerator / BPS_PER_UNIT;
+  const remainder = numerator % BPS_PER_UNIT;
+  const doubled = remainder * 2n;
+  if (doubled > BPS_PER_UNIT || (doubled === BPS_PER_UNIT && quotient % 2n !== 0n)) {
+    return Number(quotient + 1n);
+  }
+  return Number(quotient);
+}
+
+const BOOK_SET: ReadonlySet<string> = new Set<string>(FINANCE_BOOKS);
+
+function isFinanceBook(value: string): value is FinanceBook {
+  return BOOK_SET.has(value);
+}
+
+function isTimestamp(value: unknown): boolean {
+  return typeof value === "string" && value.trim() !== "" && !Number.isNaN(Date.parse(value));
+}
+
+/**
+ * A required policy number: present and well-formed, or refused.
+ *
+ * `field` names the value so the refusal says which one is missing, which is
+ * what an owner needs to fill it in.
+ */
+function requireValue(value: number | null, policyId: string, field: string): number {
+  if (value === null) {
+    throw new PolicyError(
+      "missing_rate",
+      `policy ${policyId} has no ${field}; CORE does not invent rates or prices`,
+    );
+  }
+  if (!Number.isSafeInteger(value) || value < 0) {
+    throw new PolicyError(
+      "invalid_amount",
+      `policy ${policyId} has an invalid ${field} (${String(value)}); expected a non-negative integer`,
+    );
+  }
+  return value;
+}
+
+function requireRate(value: number | null, policyId: string, field: string): number {
+  if (value === null) {
+    throw new PolicyError(
+      "missing_rate",
+      `policy ${policyId} has no ${field}; CORE does not invent rates`,
+    );
+  }
+  if (!Number.isSafeInteger(value) || value < 0) {
+    throw new PolicyError(
+      "invalid_rate",
+      `policy ${policyId} has an invalid ${field} (${String(value)}); expected non-negative basis points`,
+    );
+  }
+  return value;
+}
+
+function assertBase(baseMinor: number, policyId: string): void {
+  if (!Number.isSafeInteger(baseMinor) || baseMinor < 0) {
+    throw new PolicyError(
+      "invalid_amount",
+      `policy ${policyId} was asked to compute on an invalid base amount (${String(baseMinor)})`,
+    );
+  }
+}
+
+/**
+ * Checks a policy's book and provenance, and — in production — that it is
+ * approved. Returns nothing: the caller already holds the policy.
+ */
+function assertUsable(
+  policy: { policy_id: string; book: FinanceBook; provenance: PolicyProvenance },
+  mode: DeploymentMode,
+): void {
+  const id = policy.policy_id;
+  if (!isFinanceBook(policy.book)) {
+    throw new PolicyError("unknown_book", `policy ${id} names an unknown book (${String(policy.book)})`);
+  }
+  const provenance = policy.provenance;
+  if (provenance === null || typeof provenance !== "object") {
+    throw new PolicyError("invalid_provenance", `policy ${id} has no provenance`);
+  }
+  if (provenance.status !== "non_production" && provenance.status !== "approved") {
+    throw new PolicyError(
+      "invalid_provenance",
+      `policy ${id} has an unknown provenance status (${String(provenance.status)})`,
+    );
+  }
+  if (typeof provenance.source !== "string" || provenance.source.trim() === "") {
+    throw new PolicyError("invalid_provenance", `policy ${id} has no provenance source`);
+  }
+  if (provenance.status === "approved") {
+    const complete =
+      typeof provenance.approved_by === "string" &&
+      provenance.approved_by.trim() !== "" &&
+      typeof provenance.approval_reference === "string" &&
+      provenance.approval_reference.trim() !== "" &&
+      isTimestamp(provenance.approved_at);
+    if (!complete) {
+      throw new PolicyError(
+        "incomplete_approval",
+        `policy ${id} claims approval without a complete approver, reference and timestamp`,
+      );
+    }
+  }
+  if (mode === "production" && provenance.status !== "approved") {
+    throw new PolicyError(
+      "unapproved_in_production",
+      `policy ${id} is ${provenance.status} and cannot be used in production without an owner approval record`,
+    );
+  }
+}
+
+function resolveTierRate(tiers: readonly CommissionTier[] | null, baseMinor: number, policyId: string): number {
+  if (tiers === null) {
+    throw new PolicyError(
+      "missing_rate",
+      `policy ${policyId} has no tiering; CORE does not invent rates`,
+    );
+  }
+  if (tiers.length === 0) {
+    throw new PolicyError("invalid_tiering", `policy ${policyId} declares no tiers`);
+  }
+
+  let previousBound = -1;
+  let openBands = 0;
+  for (let index = 0; index < tiers.length; index += 1) {
+    const tier = tiers[index]!;
+    if (tier.up_to_minor === null) {
+      openBands += 1;
+      if (index !== tiers.length - 1) {
+        throw new PolicyError(
+          "invalid_tiering",
+          `policy ${policyId} has an open tier before its last tier`,
+        );
+      }
+    } else {
+      if (!Number.isSafeInteger(tier.up_to_minor) || tier.up_to_minor < 0) {
+        throw new PolicyError(
+          "invalid_tiering",
+          `policy ${policyId} has an invalid tier bound (${String(tier.up_to_minor)})`,
+        );
+      }
+      if (tier.up_to_minor <= previousBound) {
+        throw new PolicyError(
+          "invalid_tiering",
+          `policy ${policyId} has tier bounds that do not strictly increase`,
+        );
+      }
+      previousBound = tier.up_to_minor;
+    }
+  }
+  if (openBands > 1) {
+    throw new PolicyError("invalid_tiering", `policy ${policyId} has more than one open tier`);
+  }
+
+  const band = tiers.find((tier) => tier.up_to_minor === null || baseMinor <= tier.up_to_minor);
+  if (band === undefined) {
+    throw new PolicyError(
+      "invalid_tiering",
+      `policy ${policyId} has no tier that covers the base amount ${baseMinor}`,
+    );
+  }
+  return requireRate(band.rate_bps, policyId, "tier rate_bps");
+}
+
+/** The engine. One instance per deployment mode. */
+export class FinancePolicyEngine {
+  constructor(readonly mode: DeploymentMode) {}
+
+  /** Commission for a base amount: percentage, fixed, tiered or combined. */
+  commission(policy: CommissionPolicy, baseMinor: number): PolicyResult {
+    const id = (policy as { policy_id?: string }).policy_id ?? "unknown";
+    assertUsable(policy, this.mode);
+    assertBase(baseMinor, id);
+    let amount: number;
+    switch (policy.kind) {
+      case "commission_percentage":
+        amount = applyRateBps(baseMinor, requireRate(policy.rate_bps, id, "commission rate_bps"));
+        break;
+      case "commission_fixed":
+        amount = requireValue(policy.fixed_minor, id, "commission fixed_minor");
+        break;
+      case "commission_combined":
+        amount =
+          applyRateBps(baseMinor, requireRate(policy.rate_bps, id, "commission rate_bps")) +
+          requireValue(policy.fixed_minor, id, "commission fixed_minor");
+        break;
+      case "commission_tiered":
+        amount = applyRateBps(baseMinor, resolveTierRate(policy.tiers, baseMinor, id));
+        break;
+      default:
+        throw new PolicyError(
+          "unknown_policy_kind",
+          `policy ${id} has an unknown commission kind (${String((policy as { kind?: string }).kind)})`,
+        );
+    }
+    return this.result(policy, amount);
+  }
+
+  /** A fixed plus variable fee. */
+  fee(policy: FeePolicy, baseMinor: number): PolicyResult {
+    const id = policy.policy_id;
+    assertUsable(policy, this.mode);
+    assertBase(baseMinor, id);
+    if (policy.kind !== "fee") {
+      throw new PolicyError("unknown_policy_kind", `policy ${id} is not a fee policy`);
+    }
+    const amount =
+      requireValue(policy.fixed_minor, id, "fee fixed_minor") +
+      applyRateBps(baseMinor, requireRate(policy.variable_bps, id, "fee variable_bps"));
+    return this.result(policy, amount);
+  }
+
+  /** A discount: a percentage of the base or a fixed amount off it. */
+  discount(policy: DiscountPolicy, baseMinor: number): PolicyResult {
+    const id = (policy as { policy_id?: string }).policy_id ?? "unknown";
+    assertUsable(policy, this.mode);
+    assertBase(baseMinor, id);
+    let amount: number;
+    switch (policy.kind) {
+      case "discount_percentage":
+        amount = applyRateBps(baseMinor, requireRate(policy.rate_bps, id, "discount rate_bps"));
+        break;
+      case "discount_fixed":
+        amount = requireValue(policy.fixed_minor, id, "discount fixed_minor");
+        break;
+      default:
+        throw new PolicyError(
+          "unknown_policy_kind",
+          `policy ${id} has an unknown discount kind (${String((policy as { kind?: string }).kind)})`,
+        );
+    }
+    return this.result(policy, amount);
+  }
+
+  /** Tax for a country, as a percentage of the base. */
+  tax(policy: TaxPolicy, baseMinor: number): PolicyResult {
+    const id = policy.policy_id;
+    assertUsable(policy, this.mode);
+    assertBase(baseMinor, id);
+    if (policy.kind !== "tax") {
+      throw new PolicyError("unknown_policy_kind", `policy ${id} is not a tax policy`);
+    }
+    if (typeof policy.country_code !== "string" || policy.country_code.trim() === "") {
+      throw new PolicyError("invalid_provenance", `policy ${id} does not name a country`);
+    }
+    const amount = applyRateBps(baseMinor, requireRate(policy.rate_bps, id, "tax rate_bps"));
+    return this.result(policy, amount);
+  }
+
+  /** A plan's price. No base amount: the price is the whole number. */
+  planPrice(policy: PlanPolicy): PolicyResult {
+    const id = policy.policy_id;
+    assertUsable(policy, this.mode);
+    if (policy.kind !== "plan") {
+      throw new PolicyError("unknown_policy_kind", `policy ${id} is not a plan policy`);
+    }
+    const amount = requireValue(policy.price_minor, id, "plan price_minor");
+    return this.result(policy, amount);
+  }
+
+  private result(policy: AnyFinancePolicy, amountMinor: number): PolicyResult {
+    return {
+      amount_minor: amountMinor,
+      policy_id: policy.policy_id,
+      book: policy.book,
+      provenance: policy.provenance,
+      mode: this.mode,
+    };
+  }
+}
