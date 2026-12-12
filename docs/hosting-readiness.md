@@ -156,3 +156,18 @@ are not discovered on the VM:
   in `ROADMAP.md` (milestone 8), not a regression, but it means a query that forgets `organization_id` is not stopped by
   the database.
 
+
+## بذرُ الجغرافيا السعوديّة على المضيف
+
+أوّلُ ما يحتاجُه مضيفٌ بعد `db:up` هو المناطقُ الإدارية، لأنّ كلَّ مدينةٍ ومنطقةِ خدمةٍ تعلّقُ بها.
+الأمرُ واحدٌ وآمنُ التكرار:
+
+```bash
+DATABASE_URL=… npm run geography:seed
+```
+
+يطبعُ سطرَ JSON واحداً فيه `registry` و`provenance` و`created` و`existing` وعددُ المناطق، ثمّ يخرج
+بالرمز ٠. ويرفضُ بخطأِ استخدامٍ (الرمز ٢) أمرَين: أن يُشغَّلَ بلا `DATABASE_URL` — لأنّ البذرَ في
+الذاكرةِ يزولُ بزوالِ العمليةِ فيُبلِّغُ نجاحاً كاذباً — وأن يُبذَرَ سجلٌّ متناقض، فلا يُكتبُ نصفُ
+المناطق. إعادةُ التشغيلِ على قاعدةٍ مبذورةٍ تُبلِّغُ بالرموزِ الثلاثةَ عشرَ في `existing` ولا تُنشئُ
+صفاً. التفاصيلُ وما لا تحملُه اللقطةُ في [`geography-registry.md`](geography-registry.md).

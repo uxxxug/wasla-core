@@ -230,6 +230,14 @@ jobs:
   container:
     name: Independent host bundle (image, TLS edge, restart, backup, restore drill)
     runs-on: ubuntu-latest
+    # Push and pull_request runs for one commit start seconds apart and both
+    # reach this job at once; the second `compose up` then cannot bind the
+    # edge's host port 127.0.0.2:443 and the whole bundle fails with "address
+    # already in use" - measured on PR #116, run 48997827636. Queued, not
+    # cancelled: a gate that never ran proves nothing.
+    concurrency:
+      group: host-bundle-${{ github.sha }}
+      cancel-in-progress: false
     env:
       CORE_ENV_FILE: deploy/ci.env
     steps:

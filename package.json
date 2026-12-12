@@ -25,6 +25,7 @@
     "db:status": "node scripts/db-migrate.mjs status",
     "db:up": "node scripts/db-migrate.mjs up",
     "db:down": "node scripts/db-migrate.mjs down",
+    "geography:seed": "vite-node src/modules/geography/seed-main.ts --",
     "test:suite": "WASLA_TEST_PASS=suite vitest run",
     "test:cluster": "WASLA_TEST_PASS=cluster vitest run"
   },
