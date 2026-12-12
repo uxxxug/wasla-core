@@ -85,6 +85,17 @@ export interface TransitionRule {
 
 const text = (row: Row, field: string): string => String(row[field]);
 const num = (row: Row, field: string): number => Number(row[field]);
+/**
+ * Postgres compares `jsonb` by value, so `evidence = '{}'::jsonb` and a rebuilt
+ * empty object are the same evidence. A reference store that compared recipes
+ * by identity would refuse an update Postgres accepts, so object-valued fields
+ * are compared through their canonical JSON instead.
+ */
+const sameValue = (left: unknown, right: unknown): boolean =>
+  left === right ||
+  (typeof left === "object" && typeof right === "object" && left !== null && right !== null
+    ? JSON.stringify(left) === JSON.stringify(right)
+    : false);
 
 /**
  * `plan_terms_immutable` (migration 0010), `BEFORE UPDATE ON plan`.
@@ -287,6 +298,53 @@ const accountLinkTransition: TransitionRule = {
   },
 };
 
+/**
+ * `account_link_review_transition` (migration 0027, ADR 0031). A case's
+ * evidence is fixed when it opens; only its handling moves. The permitted moves
+ * are the same table `REVIEW_TRANSITIONS` states in the module and the
+ * migration restates in SQL — three copies on purpose, and a test requires
+ * them to agree.
+ */
+const accountLinkReviewTransition: TransitionRule = {
+  trigger: "account_link_review_transition",
+  on: ["update"],
+  reads: [],
+  refusal(_op, next, previous) {
+    if (!previous) return undefined;
+    const id = text(previous, "review_case_id");
+    const frozen = [
+      "system",
+      "account_id",
+      "conflict_kind",
+      "existing_account_link_id",
+      "existing_identity_id",
+      "claimed_identity_id",
+      "channel_type",
+      "channel_external_id",
+      "evidence",
+      "opened_at",
+    ];
+    if (frozen.some((field) => field in next && !sameValue(previous[field], next[field]))) {
+      return `account_link_review_case ${id}: evidence is immutable`;
+    }
+    const from = text(previous, "status");
+    const to = text(next, "status");
+    if (from === to) return undefined;
+    const allowed: Readonly<Record<string, readonly string[]>> = {
+      open: ["in_review"],
+      in_review: ["awaiting_information", "resolved_upheld", "resolved_dismissed"],
+      awaiting_information: ["in_review"],
+      resolved_upheld: ["reopened"],
+      resolved_dismissed: ["reopened"],
+      reopened: ["in_review"],
+    };
+    if (!(allowed[from] ?? []).includes(to)) {
+      return `account_link_review_case ${id}: ${from} -> ${to} is not a permitted transition`;
+    }
+    return undefined;
+  },
+};
+
 /** The immediate triggers, by the table they fire on. */
 export const TRANSITION_RULES: Readonly<Record<string, readonly TransitionRule[]>> = {
   plan: [planTermsImmutable],
@@ -295,6 +353,7 @@ export const TRANSITION_RULES: Readonly<Record<string, readonly TransitionRule[]
   usage_record: [usageWithinPeriod],
   reputation_signal: [reputationAppendOnly],
   account_link: [accountLinkTransition],
+  account_link_review_case: [accountLinkReviewTransition],
 };
 
 /**
@@ -343,6 +402,12 @@ export const TRIGGER_INVENTORY: Readonly<Record<string, TriggerEnforcement>> = {
     deferredIn: "InMemorySubscriptionRepository.deferMoneyAgreement",
   },
   account_link_transition: { kind: "immediate", table: "account_link" },
+  account_link_review_transition: { kind: "immediate", table: "account_link_review_case" },
+  account_link_review_no_delete: {
+    kind: "exempt",
+    table: "account_link_review_case",
+    why: "the identity port has no operation that deletes a review case; cases are closed by transition, and the port has no deleteReviewCase to refuse",
+  },
   account_link_no_delete: {
     kind: "exempt",
     table: "account_link",

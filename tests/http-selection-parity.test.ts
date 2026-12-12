@@ -137,6 +137,47 @@ async function populate(core: CoreApp, store: Persistence): Promise<Population> 
     correlation_id: "http-parity",
   });
 
+  // ── account-link review cases (ADR 0031): newest first, ties by case id ──
+  // Inserted oldest-first and one pair sharing `opened_at`, so insertion order
+  // cannot stand in for the sort and a non-total order has a tie to get wrong.
+  const reviewCase = (
+    reviewCaseId: string,
+    status: "open" | "in_review",
+    openedAt: string,
+    accountId: string,
+  ) => ({
+    review_case_id: reviewCaseId,
+    system: "wasla-market" as const,
+    account_id: accountId,
+    conflict_kind: "account_linked_elsewhere" as const,
+    existing_account_link_id: null,
+    existing_identity_id: registered.identity.identity_id,
+    claimed_identity_id: null,
+    channel_type: "telegram" as const,
+    channel_external_id: `http-parity-${accountId}`,
+    status,
+    assigned_reviewer_principal_id: status === "in_review" ? principalId : null,
+    evidence: {},
+    opened_at: openedAt,
+    updated_at: openedAt,
+    resolved_at: null,
+    resolved_by_principal_id: null,
+    decision: null,
+    decision_reason: null,
+  });
+  await store.identity.insertReviewCase(
+    reviewCase(id(0x311), "open", "2026-06-01T00:00:01.000Z", "parity-review-b"),
+    NO_SCOPE,
+  );
+  await store.identity.insertReviewCase(
+    reviewCase(id(0x310), "open", "2026-06-01T00:00:01.000Z", "parity-review-c"),
+    NO_SCOPE,
+  );
+  await store.identity.insertReviewCase(
+    reviewCase(id(0x312), "in_review", "2026-06-01T00:00:02.000Z", "parity-review-a"),
+    NO_SCOPE,
+  );
+
   // ── geography: countries by code, regions by code, cities by (name, id) ──
   // Countries inserted descending. `SA` already exists from `seedTenant`.
   for (const code of ["QA", "KW", "BH"]) {
@@ -443,6 +484,20 @@ const short = (value: string): string => value.slice(-3);
 
 const LIST_CASES: readonly ListCase[] = [
   {
+    name: "GET /v1/account-link-review-cases — by (opened_at desc, review_case_id)",
+    path: () => "/v1/account-link-review-cases",
+    field: "cases",
+    order: () => [id(0x312), id(0x310), id(0x311)].map(short),
+    key: (item) => short(String(item["review_case_id"])),
+  },
+  {
+    name: "GET /v1/account-link-review-cases?status=in_review — filtered, same order",
+    path: () => "/v1/account-link-review-cases?status=in_review",
+    field: "cases",
+    order: () => [id(0x312)].map(short),
+    key: (item) => short(String(item["review_case_id"])),
+  },
+  {
     name: "GET /v1/geography/countries — by country_code",
     path: () => "/v1/geography/countries",
     field: "countries",
@@ -601,6 +656,7 @@ const NOT_LISTINGS: Readonly<Record<string, string>> = {
   "/metrics": "Prometheus exposition, not JSON rows",
   "/v1/sessions/current": "the caller's own session, one object",
   "/v1/account-links/:account_id": "one product account's active link, by its key, or a 404",
+  "/v1/account-link-review-cases/:review_case_id": "one review case by id, or the same 404 for another product's case",
   "/v1/organizations/:organization_id": "one organization by id",
   "/v1/fulfillments/:fulfillment_id": "one fulfillment by id",
   "/v1/plans/:plan_id": "one plan; its grants are gated by the module parity suite",

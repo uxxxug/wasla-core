@@ -413,7 +413,9 @@ describe.skipIf(!url)("delete-path parity against the live schema", () => {
     // `circle_id` is a plain uuid with no key, because a log that cascades with
     // the circle it records is not a log.
     // 42 since 0026: account_link.identity_id references identity (ADR 0027).
-    expect(keys.length, "no keys read: the gate would pass vacuously").toBe(42);
+    // 47 since 0027: the review case's five keys — the link it conflicts with,
+    // the holder and claimant, the assigned reviewer and the resolver.
+    expect(keys.length, "no keys read: the gate would pass vacuously").toBe(47);
     const mismatches: string[] = [];
     for (const key of keys) {
       const declared = REFERENTIAL_ACTIONS[key.conname];

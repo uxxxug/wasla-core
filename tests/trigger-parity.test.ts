@@ -586,6 +586,76 @@ const CASES: readonly TriggerCase[] = [
     ],
   },
   {
+    trigger: "account_link_review_transition",
+    refusals: [
+      {
+        what: "moves an open review case straight to a resolution, skipping the review that decides it",
+        says: "is not a permitted transition",
+        async run(store) {
+          const { identityId, principalId } = await seedPrincipal(store);
+          const reviewCaseId = randomUUID();
+          const openedAt = NOW;
+          await store.identity.insertReviewCase(
+            {
+              review_case_id: reviewCaseId,
+              system: "wasla-market" as const,
+              account_id: `parity-review-${reviewCaseId}`,
+              conflict_kind: "account_linked_elsewhere" as const,
+              existing_account_link_id: null,
+              existing_identity_id: identityId,
+              claimed_identity_id: null,
+              channel_type: "telegram" as const,
+              channel_external_id: `parity-review-${reviewCaseId}`,
+              status: "open" as const,
+              assigned_reviewer_principal_id: null,
+              evidence: {},
+              opened_at: openedAt,
+              updated_at: openedAt,
+              resolved_at: null,
+              resolved_by_principal_id: null,
+              decision: null,
+              decision_reason: null,
+            },
+            NO_SCOPE,
+          );
+          return refuse(() =>
+            store.identity.updateReviewCase(
+              {
+                review_case_id: reviewCaseId,
+                system: "wasla-market",
+                account_id: `parity-review-${reviewCaseId}`,
+                conflict_kind: "account_linked_elsewhere",
+                existing_account_link_id: null,
+                existing_identity_id: identityId,
+                claimed_identity_id: null,
+                channel_type: "telegram",
+                channel_external_id: `parity-review-${reviewCaseId}`,
+                status: "resolved_dismissed",
+                assigned_reviewer_principal_id: principalId,
+                evidence: {},
+                opened_at: openedAt,
+                updated_at: LATER,
+                resolved_at: LATER,
+                resolved_by_principal_id: principalId,
+                decision: "dismissed",
+                decision_reason: "parity probe",
+              },
+              "open",
+              NO_SCOPE,
+            ),
+          );
+        },
+      },
+    ],
+  },
+  {
+    trigger: "account_link_review_no_delete",
+    absentOperations: [
+      { port: "identity", method: "deleteReviewCase" },
+      { port: "identity", method: "removeReviewCase" },
+    ],
+  },
+  {
     trigger: "usage_record_append_only",
     absentOperations: [
       { port: "subscription", method: "updateUsage" },
@@ -809,7 +879,8 @@ describe.skipIf(!url)("trigger parity against the live schema", () => {
     const live = (await postgres?.triggers?.()) ?? [];
     // 13 since 0024 added ledger_transaction_provider_payment_agrees.
     // 15 since 0026 added account_link_transition and account_link_no_delete.
-    expect(live.length, "no triggers read from the catalog: the gate would pass vacuously").toBe(15);
+    // 17 since 0027 added the account-link review case's transition and no-delete triggers (ADR 0031).
+    expect(live.length, "no triggers read from the catalog: the gate would pass vacuously").toBe(17);
     const inventoried = new Set(inventoriedTriggers());
     const unaccounted = live
       .map((trigger) => trigger.trigger)

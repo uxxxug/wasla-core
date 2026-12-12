@@ -434,6 +434,29 @@ describe("event payload declaration", () => {
     );
     // core.identity.linked emitted
 
+    // ── account-link review case opened on a conflict (ADR 0031) ──
+    // Emitted by the same service call the conflict path makes, so the payload
+    // validated here is the one a real refusal would leave in the outbox.
+    const { identity: reviewHolder } = await core.identity.registerIdentity({
+      channel_type: "telegram",
+      external_id: "payload-gate-review-holder",
+      correlation_id: CORR,
+    });
+    await core.accountLinkReviews.openCaseForConflict({
+      system: "wasla-market",
+      account_id: "payload-gate-review-account",
+      conflict_kind: "account_linked_elsewhere",
+      existing_link: null,
+      existing_identity_id: reviewHolder.identity_id,
+      claimed_identity_id: null,
+      channel_type: "telegram",
+      channel_external_id: "payload-gate-review-channel",
+      correlation_id: CORR,
+      opened_by_principal_id: principalId,
+      evidence: { source: "event-payload-gate" },
+    });
+    // core.identity.account_link_review.opened emitted
+
     // ── product notification request (D-NOTIFICATION-CONTRACT) ──
     // The request is inbound; the event CORE emits is `core.notification.issued`,
     // recorded in the same transaction as the queued message.

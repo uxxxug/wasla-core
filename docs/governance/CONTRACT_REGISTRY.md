@@ -43,6 +43,7 @@
 | `core.fulfillment.created.v1` | event | core | v1 | core (implemented) | market (implemented)، move-pro (implemented) | — | market:`services/delivery/src/__tests__/core-bridge.integration.test.ts`<br>market:`services/delivery/src/__tests__/core-cross-system.integration.test.ts`<br>move-pro:`deferred/core-integration/migrations/20260911100100_w5_core_inbox_move_outbox.sql` |
 | `core.fulfillment.dispatched.v1` | event | core | v1 | core (implemented) | market (implemented) | — | market:`packages/core-client/src/__tests__/client.test.ts`<br>market:`services/delivery/src/__tests__/core-bridge.integration.test.ts`<br>market:`services/delivery/src/__tests__/core-cross-system.integration.test.ts` |
 | `core.fulfillment.executed_after_cancellation.v1` | event | core | v1 | core (implemented) | market (implemented) | — | market:`services/delivery/src/__tests__/core-cross-system.integration.test.ts` |
+| `core.identity.account_link_review.opened.v1` | event | core | v1 | core (implemented) | لا مستهلك خارجي | — | — |
 | `core.identity.linked.v1` | event | core | v1 | core (implemented) | move-pro (implemented) | — | move-pro:`deferred/core-integration/migrations/20261213120000_i1_move_identity_linked.sql`<br>move-pro:`deferred/core-integration/migrations/20261214120000_p17_core_identity_linked.sql`<br>move-pro:`deferred/core-integration/tests/core-identity-linked.test.ts` |
 | `core.identity.verified.v1` | event | core | v1 | core (implemented) | trust (implemented) | — | trust:`tests/conformance/core-identity-events.test.ts`<br>trust:`tests/core-live/identity-events.test.ts`<br>trust:`tests/pg/schema.test.ts` |
 | `core.money.credited.v1` | event | core | v1 | core (implemented) | لا مستهلك خارجي | — | — |
@@ -62,6 +63,8 @@
 | `GET /health` | http | core | v1 | core | عامّ (منصّات التشغيل) | — | — |
 | `GET /metrics` | http | core | v1 | core | عامّ (منصّات التشغيل) | — | — |
 | `GET /ready` | http | core | v1 | core | عامّ (منصّات التشغيل) | — | — |
+| `GET /v1/account-link-review-cases` | http | core | v1 | core (implemented) | لا مستهلك خارجي | — | — |
+| `GET /v1/account-link-review-cases/{review_case_id}` | http | core | v1 | core (implemented) | لا مستهلك خارجي | — | — |
 | `GET /v1/account-links/{account_id}` | http | core | v1 | core | market (planned)، trust (planned) | move-pro (test-only) | move-pro:`tests/unit/core-account-link-client.test.ts` |
 | `GET /v1/event-deliveries/undelivered` | http | core | v1 | core | لا مستهلك خارجي | — | — |
 | `GET /v1/event-subscriptions` | http | core | v1 | core | لا مستهلك خارجي | market (test-only)، move-pro (test-only)، trust (test-only) | market:`services/delivery/src/__tests__/core-cross-system.integration.test.ts`<br>move-pro:`scripts/live/core-identity-roundtrip-live.ts`<br>move-pro:`scripts/live/core-interop-live.ts` |
@@ -99,6 +102,11 @@
 | `move.payment.provider_refunded.v1` | event | move-pro | v1 | move-pro (planned) | core (implemented) | — | — |
 | `notification-message.v1` | notification-schema | core | v1 | — | لا مستهلك خارجي | — | — |
 | `POST /v1/access/check` | http | core | v1 | core | market (deferred) | — | — |
+| `POST /v1/account-link-review-cases/{review_case_id}/appeal` | http | core | v1 | core (implemented) | لا مستهلك خارجي | — | — |
+| `POST /v1/account-link-review-cases/{review_case_id}/assign` | http | core | v1 | core (implemented) | لا مستهلك خارجي | — | — |
+| `POST /v1/account-link-review-cases/{review_case_id}/decision` | http | core | v1 | core (implemented) | لا مستهلك خارجي | — | — |
+| `POST /v1/account-link-review-cases/{review_case_id}/information-request` | http | core | v1 | core (implemented) | لا مستهلك خارجي | — | — |
+| `POST /v1/account-link-review-cases/{review_case_id}/information-response` | http | core | v1 | core (implemented) | لا مستهلك خارجي | — | — |
 | `POST /v1/account-links` | http | core | v1 | core | market (planned)، trust (planned) | move-pro (test-only) | move-pro:`tests/unit/core-account-link-client.test.ts` |
 | `POST /v1/account-links/unlink` | http | core | v1 | core | market (planned)، trust (planned) | move-pro (test-only) | move-pro:`tests/unit/core-account-link-client.test.ts` |
 | `POST /v1/event-subscriptions` | http | core | v1 | core | لا مستهلك خارجي | market (test-only)، move-pro (test-only)، trust (test-only) | market:`services/delivery/src/__tests__/core-cross-system.integration.test.ts`<br>move-pro:`scripts/live/core-identity-roundtrip-live.ts`<br>move-pro:`scripts/live/core-interop-live.ts` |

@@ -18,7 +18,7 @@ not the products'), Organization, Membership, Geography registry, the ledger
 **engine** and payment layer (the money in each book is the product's),
 Reputation signal and the central rating policy, Notification routing, Audit
 entry, Outbox, Inbox, Channel, Channel adapter, Integration, Fulfillment,
-contracts and the contract registry.
+contracts and the contract registry. The account-link review case — its evidence, assignment, decision, decision reason and appeal — is CORE's record too; a reviewer's decision is a finding, never a link change, so a product reads the case through CORE's API and keeps no parallel review queue of its own.
 
 Former CORE claims now owned elsewhere: KYC record, Document, Network
 relationship, Endorsement, Circle, Circle membership, Circle consent log, Trust

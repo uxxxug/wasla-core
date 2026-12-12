@@ -103,6 +103,16 @@ export const FOREIGN_KEYS = {
   ],
   identity_link: [fk("identity_link_identity_id_fkey", "identity_id", "identity")],
   account_link: [fk("account_link_identity_id_fkey", "identity_id", "identity")],
+  // A review case names the link it conflicts with, the person who holds the
+  // account, the person claiming it, and the reviewer answerable for it. Every
+  // one of those is a live row or null, never a dangling id.
+  account_link_review_case: [
+    fk("account_link_review_case_existing_account_link_id_fkey", "existing_account_link_id", "account_link", true),
+    fk("account_link_review_case_existing_identity_id_fkey", "existing_identity_id", "identity"),
+    fk("account_link_review_case_claimed_identity_id_fkey", "claimed_identity_id", "identity", true),
+    fk("account_link_review_case_assigned_reviewer_principal_id_fkey", "assigned_reviewer_principal_id", "principal", true),
+    fk("account_link_review_case_resolved_by_principal_id_fkey", "resolved_by_principal_id", "principal", true),
+  ],
   // A handle naming no identity would be a printed card that resolves to nobody.
   identity_public_handle: [
     fk("identity_public_handle_identity_id_fkey", "identity_id", "identity"),

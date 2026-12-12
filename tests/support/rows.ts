@@ -16,6 +16,7 @@ import { publicHandleFromBytes } from "../../src/modules/identity-access/public-
 import { makeEvent } from "../../src/platform/eventing/envelope.js";
 import type { Persistence } from "../../src/platform/persistence/backends.js";
 import { NO_SCOPE } from "../../src/platform/persistence/transaction.js";
+import type { AccountLinkReviewCase } from "../../src/modules/identity-access/account-link-review.js";
 
 /** What a probed write did. `accepted` is always a parity failure. */
 export type Verdict =
@@ -69,6 +70,34 @@ export function accountLink(identityId: string, overrides: Record<string, unknow
     unlinked_at: null as string | null,
     ...overrides,
   };
+}
+
+/** A valid open review case, so a probe only has to break the field it names. */
+export function reviewCase(
+  existingIdentityId: string,
+  overrides: Record<string, unknown> = {},
+): AccountLinkReviewCase {
+  return {
+    review_case_id: randomUUID(),
+    system: "wasla-market" as const,
+    account_id: `review-${randomUUID()}`,
+    conflict_kind: "account_linked_elsewhere" as const,
+    existing_account_link_id: null as string | null,
+    existing_identity_id: existingIdentityId,
+    claimed_identity_id: null as string | null,
+    channel_type: "telegram" as const,
+    channel_external_id: `tg-review-${randomUUID()}`,
+    status: "open" as const,
+    assigned_reviewer_principal_id: null as string | null,
+    evidence: {} as Record<string, unknown>,
+    opened_at: NOW,
+    updated_at: NOW,
+    resolved_at: null as string | null,
+    resolved_by_principal_id: null as string | null,
+    decision: null as string | null,
+    decision_reason: null as string | null,
+    ...overrides,
+  } as AccountLinkReviewCase;
 }
 
 export function identity(id: string, legacy: string | null = null) {

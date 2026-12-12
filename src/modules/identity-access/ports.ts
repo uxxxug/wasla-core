@@ -1,5 +1,6 @@
 import type { TransactionScope } from "../../platform/persistence/transaction.js";
 import type { AccountLink, AccountSystem, ChannelType, Identity, IdentityLink, Membership, Principal, Session } from "./domain.js";
+import type { AccountLinkReviewCase, ReviewStatus } from "./account-link-review.js";
 import type { IdentityPublicHandle } from "./public-handle.js";
 
 export interface IdentityRepository {
@@ -21,6 +22,23 @@ export interface IdentityRepository {
     system: AccountSystem,
   ): Promise<AccountLink | undefined>;
   listAccountLinksForIdentity(identityId: string): Promise<AccountLink[]>;
+
+  // Account-link review cases (migration 0027, ADR 0031). A case records a
+  // conflict and its handling; it never writes an account_link.
+  insertReviewCase(reviewCase: AccountLinkReviewCase, scope: TransactionScope): Promise<void>;
+  getReviewCase(reviewCaseId: string): Promise<AccountLinkReviewCase | undefined>;
+  findActiveReviewCase(system: AccountSystem, accountId: string): Promise<AccountLinkReviewCase | undefined>;
+  listReviewCases(status: ReviewStatus | undefined, limit: number): Promise<AccountLinkReviewCase[]>;
+  /**
+   * Conditional update: applies only when the stored status still equals
+   * `expectedStatus`, and reports whether it did. A false return means a
+   * concurrent action moved the case first; the caller reloads and decides.
+   */
+  updateReviewCase(
+    reviewCase: AccountLinkReviewCase,
+    expectedStatus: ReviewStatus,
+    scope: TransactionScope,
+  ): Promise<boolean>;
 
   insertPrincipal(principal: Principal, scope: TransactionScope): Promise<void>;
   getPrincipal(principalId: string): Promise<Principal | undefined>;

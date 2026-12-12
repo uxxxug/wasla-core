@@ -123,6 +123,13 @@ export const REFERENTIAL_ACTIONS: Readonly<Record<string, ReferentialActionRule>
   identity_canonical_identity_id_fkey: NO_ACTION,
   identity_link_identity_id_fkey: NO_ACTION,
   account_link_identity_id_fkey: NO_ACTION,
+  // A review case is evidence: no delete path touches it, and the rows it
+  // names cannot leave it pointing at nothing.
+  account_link_review_case_existing_account_link_id_fkey: NO_ACTION,
+  account_link_review_case_existing_identity_id_fkey: NO_ACTION,
+  account_link_review_case_claimed_identity_id_fkey: NO_ACTION,
+  account_link_review_case_assigned_reviewer_principal_id_fkey: NO_ACTION,
+  account_link_review_case_resolved_by_principal_id_fkey: NO_ACTION,
   identity_public_handle_identity_id_fkey: NO_ACTION,
   principal_identity_id_fkey: NO_ACTION,
   session_principal_id_fkey: NO_ACTION,

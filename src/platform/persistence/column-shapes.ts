@@ -258,6 +258,29 @@ export const COLUMN_SHAPES: Readonly<Record<string, readonly ColumnShape[]>> = {
     { column: "linked_at", type: "timestamptz", notNull: true },
     { column: "unlinked_at", type: "timestamptz", notNull: false },
   ],
+  // The core account-link review queue (migration 0027, ADR 0031). A case
+  // records a conflict and the reviewer's finding; nothing here writes a link,
+  // so `resolved_*` describes a decision, not a repair.
+  account_link_review_case: [
+    { column: "review_case_id", type: "uuid", notNull: true },
+    { column: "system", type: "text", notNull: true },
+    { column: "account_id", type: "text", notNull: true },
+    { column: "conflict_kind", type: "text", notNull: true },
+    { column: "existing_account_link_id", type: "uuid", notNull: false },
+    { column: "existing_identity_id", type: "uuid", notNull: true },
+    { column: "claimed_identity_id", type: "uuid", notNull: false },
+    { column: "channel_type", type: "text", notNull: true },
+    { column: "channel_external_id", type: "text", notNull: true },
+    { column: "status", type: "text", notNull: true },
+    { column: "assigned_reviewer_principal_id", type: "uuid", notNull: false },
+    { column: "evidence", type: "jsonb", notNull: true },
+    { column: "opened_at", type: "timestamptz", notNull: true },
+    { column: "updated_at", type: "timestamptz", notNull: true },
+    { column: "resolved_at", type: "timestamptz", notNull: false },
+    { column: "resolved_by_principal_id", type: "uuid", notNull: false },
+    { column: "decision", type: "text", notNull: false },
+    { column: "decision_reason", type: "text", notNull: false },
+  ],
   // The public handle of an identity (migration 0022, ADR 0021). Phase 0: the
   // shape exists so a later link moves a value into a column that already has
   // its rules; no producer writes it yet.

@@ -117,7 +117,7 @@ describe("declared response headers", () => {
   it("answers every operation with a correlation id that matches the body's", async () => {
     const scenario = await runScenario();
     // 60 since ADR 0027 added the three account-link operations.
-    expect(scenario.answers.size).toBe(60);
+    expect(scenario.answers.size).toBe(67);
     const shape = declaredResponseHeader("x-correlation-id")!.shape;
     const missing: string[] = [];
     for (const [label, answer] of scenario.answers) {

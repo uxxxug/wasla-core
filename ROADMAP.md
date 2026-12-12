@@ -8378,3 +8378,32 @@ in a change that touches no verifier file, and the next change moves the files t
   content missing from main. `docs/EXECUTION_STATE_2026-12.md` is the resume file.
 - Code: comments only (`public-handle.ts`, its test). No route, contract,
   migration or behaviour change. Local run on this head: see the PR.
+
+## 2026-12-12 · W3 P0 — account-link review cases (ADR 0031)
+
+- A refused link no longer dead-ends at `409`: the same request opens an
+  `account_link_review_case` (migration `0027_account_link_review.sql`) and
+  answers with `review_case_id`. One live case per `(system, account_id)` by a
+  partial unique index, so a repeat is the same case and a race produces one.
+- Full lifecycle in `src/modules/identity-access/account-link-review.ts` and its
+  HTTP routes: reviewer queue, assignment, information request/response,
+  decision, and a 72-hour appeal. `platform_admin`/`support_agent` authorize;
+  only the assigned reviewer decides. States and immutable evidence are
+  enforced by `account_link_review_transition` and the same table in code.
+- No write to `account_link` anywhere in the module: a decision is a finding,
+  never an automatic merge or unlink. Every action appends one audit entry in
+  the transaction that changes the case; opening also emits
+  `core.identity.account_link_review.opened.v1` through the outbox.
+- `tests/account-link-review.test.ts` covers the conflict-to-case path,
+  idempotency, product isolation, assignment authority, the state machine,
+  the appeal window, unchanged links, append-only audit and a lost conditional
+  update. Docs: `docs/account-links.md`, ADR 0031 and its index row.
+  The case table is probed against the live schema rather than described:
+  `tests/schema-probes.test.ts` covers all ten CHECK constraints, the five foreign
+  keys and the partial unique index, and `delete-actions.ts`/`reference-keys.ts`
+  declare the new table so a cascade probe sees it. The PostgreSQL lifecycle
+  run truncates the review table between tests, matching the account-link suite,
+  because a reused database carried one reviewer queue into the next test.
+  CORE merges before the consumer can vendor the new surface, so the registry
+  carries one time-boxed vendored waiver for `wasla-move-pro` at `b8fc6df`; the
+  consumer's refresh retires it and a follow-up removes the entry.

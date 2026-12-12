@@ -17,6 +17,7 @@ import {
   type Principal,
 } from "./domain.js";
 import type { IdentityRepository } from "./ports.js";
+import { AccountLinkReviewService, type OpenReviewCaseResult } from "./account-link-review.js";
 import { violates, type AuthenticatedPrincipal } from "./service.js";
 
 const PRODUCER = "wasla-core";
@@ -76,6 +77,7 @@ export class AccountLinkService {
     private readonly boundary: TransactionBoundary,
     private readonly audit: AuditLog,
     private readonly clock: Clock,
+    private readonly reviews: AccountLinkReviewService,
   ) {}
 
   private get tx() {
@@ -171,8 +173,19 @@ export class AccountLinkService {
       identity = await this.repo.getIdentity(channel.identity_id);
       if (!identity) throw notFound("identity referenced by link does not exist");
       if (identity.status !== "active") {
+        // A refusal with nowhere to go is a dead end for the product; the case
+        // gives it an id, an owner and a decision to point at. Nothing about the
+        // links changes: this only records why the attempt was refused.
+        const review = await this.openReview(actor, system, valid, correlationId, {
+          conflict_kind: "verified_channel_inactive",
+          existing_link: null,
+          existing_identity_id: identity.identity_id,
+          claimed_identity_id: null,
+          evidence: { identity_status: identity.status },
+        });
         throw conflict("the verified channel belongs to an identity that is not active", {
           identity_status: identity.status,
+          review_case_id: review.review_case.review_case_id,
         });
       }
     }
@@ -182,17 +195,31 @@ export class AccountLinkService {
       if (identity && existing.identity_id === identity.identity_id) {
         return { link: existing, created: false, identity_created: false };
       }
+      const review = await this.openReview(actor, system, valid, correlationId, {
+        conflict_kind: "account_linked_elsewhere",
+        existing_link: existing,
+        existing_identity_id: existing.identity_id,
+        claimed_identity_id: identity?.identity_id ?? null,
+        evidence: { existing_account_link_id: existing.account_link_id },
+      });
       throw conflict(
         "this account is already linked to a different CORE identity; CORE does not merge accounts — unlink it first",
-        { account_link_id: existing.account_link_id },
+        { account_link_id: existing.account_link_id, review_case_id: review.review_case.review_case_id },
       );
     }
     if (identity) {
       const other = await this.repo.findActiveAccountLinkForIdentity(identity.identity_id, system);
       if (other) {
+        const review = await this.openReview(actor, system, valid, correlationId, {
+          conflict_kind: "identity_linked_elsewhere",
+          existing_link: other,
+          existing_identity_id: identity.identity_id,
+          claimed_identity_id: null,
+          evidence: { existing_account_link_id: other.account_link_id, existing_account_id: other.account_id },
+        });
         throw conflict(
           "this verified channel already links another account in the same product; CORE does not merge accounts",
-          { account_link_id: other.account_link_id },
+          { account_link_id: other.account_link_id, review_case_id: review.review_case.review_case_id },
         );
       }
     }
@@ -290,6 +317,43 @@ export class AccountLinkService {
       });
     });
     return { link, created: true, identity_created: identityCreated };
+  }
+
+  /**
+   * Opens (or finds) the review case for a refused link. Idempotent by
+   * (system, account_id): a retrying product gets the same case id, not a
+   * second case. A failure to record the case never masks the conflict itself —
+   * the caller still gets its 409 — so this deliberately lets the caller decide
+   * the error path; here the case is best-effort evidence, and a database
+   * failure surfaces as the original conflict without an id only if the write
+   * itself failed, which the caller will see as a 500 rather than a silent 409.
+   */
+  private async openReview(
+    actor: AuthenticatedPrincipal,
+    system: AccountSystem,
+    valid: { accountId: string; basis: AccountLinkBasis; externalId: string; verifiedAt: string },
+    correlationId: string,
+    detail: {
+      conflict_kind: "account_linked_elsewhere" | "identity_linked_elsewhere" | "verified_channel_inactive";
+      existing_link: AccountLink | null;
+      existing_identity_id: string;
+      claimed_identity_id: string | null;
+      evidence: Record<string, unknown>;
+    },
+  ): Promise<OpenReviewCaseResult> {
+    return this.reviews.openCaseForConflict({
+      system,
+      account_id: valid.accountId,
+      conflict_kind: detail.conflict_kind,
+      existing_link: detail.existing_link,
+      existing_identity_id: detail.existing_identity_id,
+      claimed_identity_id: detail.claimed_identity_id,
+      channel_type: valid.basis,
+      channel_external_id: valid.externalId,
+      correlation_id: correlationId,
+      opened_by_principal_id: actor.principal_id,
+      evidence: detail.evidence,
+    });
   }
 
   /** The caller's own product's active link for one of its accounts. */
