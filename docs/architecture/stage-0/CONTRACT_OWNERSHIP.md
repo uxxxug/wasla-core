@@ -100,6 +100,7 @@
 | --- | --- | --- | --- | --- | --- |
 | `core.identity.verified.v1` | Core | `identity-access` | Trust (`src/events/core-identity.ts`، PR #59) | v1 | مبنيّ، يستهلكه Trust عبر webhook موقَّع |
 | `core.identity.linked.v1` | Core | `identity-access` (`consumeIdentityLinked`، معاملةٌ واحدة) | Move (`wasla_identities.core_identity_id`) | v1 | **مبنيٌّ في Core** (ADR 0024)؛ المستهلكُ في Move ضمنَ O-8 |
+| `core.identity.account_link_review.opened.v1` | Core | `identity-access` (نفسُ معاملةِ فتحِ الحالة، ADR 0031) | لا مستهلكَ بعد؛ المنتجاتُ تقرأُ الحالةَ عبرَ HTTP | v1 | **مبنيٌّ في Core**؛ لا يُغيّرُ أيَّ رابط |
 | `core.money.credited.v1` | Core | `money` | — | v1 | مبنيّ |
 | `core.payment.{authorized,captured,refunded,voided}.v1` | Core | `money` | — | v1 | مبنيّ |
 | `core.fulfillment.{created,dispatched,completed,cancelled,executed_after_cancellation}.v1` | Core | `fulfillment` | Market (`delivery/core-bridge` — غيرُ مُشغَّل)؛ Move: لا مستهلكَ | v1 | **مبنيّ، لا مُنتِجَ حقيقيّ** (المُنتِجُ يحتاجُ Market) |
@@ -142,9 +143,10 @@
 
 | السطح | المالك | الشكل | ما ينقص |
 | --- | --- | --- | --- |
-| `contracts/openapi/core-v1.yaml` | Core | 49 مساراً، 9 وسوم | `operationId`، أمثلةٌ، حدودُ أخطاءٍ موثَّقة |
+| `contracts/openapi/core-v1.yaml` | Core | 56 مساراً، 9 وسوم | `operationId`، أمثلةٌ، حدودُ أخطاءٍ موثَّقة |
 | `@wasla/core-client` | Market (عميلٌ) | 8 دوالَّ (resolveIdentity, issueSession, currentSession, revokeSession, checkAccess, submitEvent, getReputation, trustOverview) | نشرٌ + اختبارُ تعاقدٍ ضدَّ Core حيّ |
 | شاحنُ Move | Move (عميلٌ) | `POST /v1/events` | حدثُ عودةِ الهويّة |
+| مراجعةُ تعارضاتِ ربطِ الحسابات (ADR 0031، 2026-12-12) | Core | سبعةُ مساراتٍ تحت `/v1/account-link-review-cases`: الطابورُ والقراءةُ والتعيينُ وطلبُ المعلومات والردُّ والقرارُ والاستئناف — لمراجعينَ مُخوَّلينَ بأدوارٍ قائمة، ولكلِّ إجراءٍ أثرُ تدقيقٍ لا يُعدَّل | المنتجاتُ تقرأُ حالةَ القضيةِ عبرَ Core؛ لا طابورَ موازٍ، ولا يكتبُ أيُّ مسارٍ منها `account_link` |
 | طبقةُ ربطِ الحسابات (ADR 0027، 2026-12-12) | Core | `POST /v1/account-links`، `GET /v1/account-links/{account_id}`، `POST /v1/account-links/unlink` — بدورِ `service` واسمِ اعتمادِ المنتج فقط؛ المنتجُ من الاعتماد لا من الجسم | لا مُستدعيَ في المنتجات بعد؛ الأطرافُ المستهلكةُ `planned` في `contracts/registry.json` |
 
 ## ٦. تعديلاتٌ مطلوبةٌ في هذه المرحلة: **لا شيء**
