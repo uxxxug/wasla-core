@@ -5,6 +5,34 @@
 > `docs/governance/DOCUMENTATION_RULE.md`. This file is the Core ledger the gate requires for every
 > implementation change.
 
+## 2026-12-12 — Finance policies as configuration with provenance (ADR 0029 §6)
+
+**Why:** ADR 0029 separates the product books and makes commission, fees, discounts, tax and plan
+prices configuration rather than code, with every shipped value marked `non_production` and no rate
+invented. The ledger/account book dimension (§1–3) is a schema-wide change across migrations, parity
+probes, every fixture that builds ledger rows and the credential-to-book derivation; it was not
+completed and fully tested within this change's budget, so it was not started rather than left
+half-written. This change delivers the contract-free policy layer of §6, which needs no contract and
+no schema.
+
+**What:** `src/modules/money/policy.ts` defines provenance (`non_production` | `approved`, with a
+required source and a complete approver/reference/timestamp for approval), the nine policy shapes
+(percentage, fixed, tiered and combined commission; fee; percentage and fixed discount; tax per
+country; plan), and `SHIPPED_POLICY_TEMPLATES` — one template per shape with every numeric value
+`null` and every provenance `non_production`. `src/modules/money/policy-engine.ts` computes integer
+minor units from integer basis points with explicit half-even rounding, and refuses with a stable
+reason: unapproved policy in production, incomplete approval, unknown book or kind, missing value
+(never invented), invalid amount or rate, malformed tiering. `docs/finance-policies.md` records the
+model, the refusal table and what remains unimplemented. No HTTP, event, contract or database change.
+
+**Verification:** `tests/finance-policies.test.ts` (19 cases: shipped templates contain no number and
+are all `non_production`; production refuses every shipped template with `unapproved_in_production`
+and refuses each incomplete approval; sandbox refuses every unknown value with `missing_rate`; a
+complete approval computes in production; half-even rounding at four ties; banded tier boundaries;
+zero distinguished from unknown; unknown kind, book, provenance, amount, rate and tiering refused).
+`npx tsc --noEmit`; full test suite; `npm run check:governance`, `check:roadmap`, `check:contracts`,
+`check:migrations`, `check:test-partition`.
+
 ## 2026-12-12 — Move Pro's account-links client declared test-only
 
 **Why:** Move Pro #54 (ADR 0341, owner instruction O-9) resumed CORE integration with independent product identity and
