@@ -2100,14 +2100,5 @@
       "pattern": "\"commit\":\\s*\"([0-9a-f]{40})\""
     }
   ],
-  "waivers": [
-    {
-      "kind": "vendored",
-      "repo": "wasla-move-pro",
-      "coreSha": "b8fc6df91d89bfa3894fa48764b402d3a16b3e3a",
-      "path": "docs/contracts/core/transport/core-v1.yaml",
-      "reason": "ADR 0031 adds the account-link review API additively; wasla-move-pro vendors the new copy in its own PR right after this Core change merges, which retires this waiver.",
-      "expires": "2027-01-05"
-    }
-  ]
+  "waivers": []
 }
