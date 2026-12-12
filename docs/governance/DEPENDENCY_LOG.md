@@ -59,3 +59,17 @@ vitest/vite؛ لا شيء منها يُشحن في صورة `Dockerfile` الإ�
 `vite-node` الموجودِ أصلاً (`src/modules/geography/seed-main.ts`). لا حزمةَ جديدةً، ولا تغييرَ في
 `package-lock.json` ولا في إصدارِ أيِّ اعتمادية؛ ذُكِرَ هنا لأنّ البوابةَ `doc-gate` تصنّفُ أيَّ
 تغييرٍ في `package.json` تغييرَ اعتماديات، والتصنيفُ يُجابُ عنه بالحقيقةِ لا بتعديلِ الملف.
+
+## 2026-12-13 — تصحيح: `vite-node` لم يكنْ موجوداً، و`geography:seed` يعملُ الآن مترجَماً
+
+**تصحيحُ ادّعاءِ المدخلِ السابق.** قال المدخلُ أعلاه إنّ `vite-node` «موجودٌ أصلاً»، والقياسُ على `main` (`743920c`)
+يقولُ غيرَ ذلك: `npm run geography:seed` → `sh: vite-node: not found`. `vite-node` ليس في `package.json` ولا في
+`package-lock.json`، ولا يأتي مع vitest 4.x. فالأمرُ لم يعملْ قطّ على تثبيتٍ نظيف.
+
+**الإصلاح (ADR 0032):** `geography:seed` صار `tsc -p tsconfig.build.json && node dist/modules/geography/seed-main.js`
+— الأداتانِ موجودتانِ أصلاً (`typescript` تطوير، و`node` بيئةُ التشغيل)، ونمطُ `start` نفسُه. **لا حزمةَ جديدة، ولا
+تغييرَ في `package-lock.json`.**
+
+**ما لم يُصلَحْ هنا (خارجَ نطاقِ مسارِ الجغرافيا):** السكربتاتُ `replay` و`revive` و`bootstrap:credential` تستدعي
+`vite-node` كذلك فتفشلُ بالخطأِ نفسِه. يُحالُ إلى مالكيها: إمّا النمطُ المترجَمُ نفسُه، وإمّا إضافةُ `vite-node`
+اعتماديّةً تطويريّةً بقرارٍ مسجَّلٍ هنا.

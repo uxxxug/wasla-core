@@ -118,6 +118,13 @@ export const REFERENTIAL_ACTIONS: Readonly<Record<string, ReferentialActionRule>
   city_region_id_fkey: NO_ACTION,
   service_area_city_id_fkey: NO_ACTION,
   service_area_country_code_fkey: NO_ACTION,
+  // Migration 0029. Nothing deletes reference geography or an import record.
+  country_source_import_id_fkey: NO_ACTION,
+  region_source_import_id_fkey: NO_ACTION,
+  city_source_import_id_fkey: NO_ACTION,
+  district_city_id_fkey: NO_ACTION,
+  district_country_code_fkey: NO_ACTION,
+  district_source_import_id_fkey: NO_ACTION,
 
   // ---- identity ----------------------------------------------------------
   identity_canonical_identity_id_fkey: NO_ACTION,

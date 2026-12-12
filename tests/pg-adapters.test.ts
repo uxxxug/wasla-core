@@ -406,9 +406,13 @@ describe.each(harnesses)("%s adapters", (_name, harness) => {
     it("round-trips a country, region, city and service area", async () => {
       const country = {
         country_code: "SA",
-        name: "Saudi Arabia",
+        name: "المملكة العربية السعودية",
+        name_en: "Saudi Arabia" as string | null,
         default_currency: "SAR",
+        default_locale: "ar-SA" as string | null,
+        default_timezone: "Asia/Riyadh" as string | null,
         status: "active" as const,
+        source_import_id: null as string | null,
       };
       await backend.geography.upsertCountry(country, NO_SCOPE);
       expect(await backend.geography.getCountry("SA")).toEqual(country);
@@ -418,7 +422,9 @@ describe.each(harnesses)("%s adapters", (_name, harness) => {
         country_code: "SA",
         code: "MAKKAH",
         name: "Mecca Region",
+        name_en: "Makkah" as string | null,
         status: "active" as const,
+        source_import_id: null as string | null,
       };
       await backend.geography.insertRegion(region, NO_SCOPE);
       expect(await backend.geography.getRegion(region.region_id)).toEqual(region);
@@ -430,9 +436,14 @@ describe.each(harnesses)("%s adapters", (_name, harness) => {
         region_id: region.region_id,
         country_code: "SA",
         name: "Jeddah",
+        name_en: "Jeddah" as string | null,
+        city_code: "TEST-CITY-1" as string | null,
+        legacy_codes: ["TEST-OLD-1", "TEST-OLD-2"] as readonly string[],
         latitude: 21.4858,
         longitude: 39.1925,
+        coordinate_source: "test fixture" as string | null,
         status: "active" as const,
+        source_import_id: null as string | null,
       };
       await backend.geography.insertCity(city, NO_SCOPE);
       expect(await backend.geography.getCity(city.city_id)).toEqual(city);
@@ -443,6 +454,7 @@ describe.each(harnesses)("%s adapters", (_name, harness) => {
         city_id: city.city_id,
         country_code: "SA",
         name: "Jeddah North",
+        name_en: "Jeddah North" as string | null,
         centre_latitude: 21.6,
         centre_longitude: 39.15,
         radius_metres: 15_000,
@@ -459,8 +471,12 @@ describe.each(harnesses)("%s adapters", (_name, harness) => {
       const country = {
         country_code: "SA",
         name: "Saudi Arabia",
+        name_en: null as string | null,
         default_currency: "SAR",
+        default_locale: null as string | null,
+        default_timezone: null as string | null,
         status: "active" as const,
+        source_import_id: null as string | null,
       };
       await backend.geography.upsertCountry(country, NO_SCOPE);
       await backend.geography.upsertCountry({ ...country, status: "inactive" }, NO_SCOPE);

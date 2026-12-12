@@ -62,6 +62,9 @@ import {
   circle,
   circleMember,
   city,
+  country,
+  district,
+  geographyImport,
   consentEntry,
   delivery,
   endorsement,
@@ -191,6 +194,64 @@ const CASES: readonly KeyCase[] = [
     },
   },
 
+  {
+    constraint: "country_source_import_id_fkey",
+    what: "a country claiming provenance from an import that was never recorded",
+    async probe(store) {
+      return refuse(() =>
+        store.geography.insertCountry({ ...country("QA"), source_import_id: absent() }, NO_SCOPE),
+      );
+    },
+  },
+  {
+    constraint: "region_source_import_id_fkey",
+    what: "a region claiming provenance from an import that was never recorded",
+    async probe(store) {
+      await seedCountry(store);
+      return refuse(() =>
+        store.geography.insertRegion({ ...region(), source_import_id: absent() }, NO_SCOPE),
+      );
+    },
+  },
+  {
+    constraint: "city_source_import_id_fkey",
+    what: "a city claiming provenance from an import that was never recorded",
+    async probe(store) {
+      const { regionId } = await seedGeography(store);
+      return refuse(() =>
+        store.geography.insertCity({ ...city(regionId), source_import_id: absent() }, NO_SCOPE),
+      );
+    },
+  },
+  {
+    constraint: "district_city_id_fkey",
+    what: "a district of a city that does not exist",
+    async probe(store) {
+      await seedCountry(store);
+      return refuse(() => store.geography.insertDistrict(district(absent()), NO_SCOPE));
+    },
+  },
+  {
+    constraint: "district_country_code_fkey",
+    what: "a district in a country the platform does not know",
+    async probe(store) {
+      const { cityId } = await seedGeography(store);
+      return refuse(() =>
+        store.geography.insertDistrict({ ...district(cityId), country_code: "ZZ" }, NO_SCOPE),
+      );
+    },
+  },
+  {
+    constraint: "district_source_import_id_fkey",
+    what: "a district claiming provenance from an import that was never recorded",
+    async probe(store) {
+      const { cityId } = await seedGeography(store);
+      await store.geography.insertImport(geographyImport(), NO_SCOPE);
+      return refuse(() =>
+        store.geography.insertDistrict({ ...district(cityId), source_import_id: absent() }, NO_SCOPE),
+      );
+    },
+  },
   // ---- identity ----------------------------------------------------------
   {
     constraint: "identity_canonical_identity_id_fkey",

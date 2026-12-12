@@ -415,7 +415,9 @@ describe.skipIf(!url)("delete-path parity against the live schema", () => {
     // 42 since 0026: account_link.identity_id references identity (ADR 0027).
     // 47 since 0027: the review case's five keys — the link it conflicts with,
     // the holder and claimant, the assigned reviewer and the resolver.
-    expect(keys.length, "no keys read: the gate would pass vacuously").toBe(47);
+    // 53 since 0029: `source_import_id` on country, region, city and district,
+    // and the district's city and country (ADR 0032).
+    expect(keys.length, "no keys read: the gate would pass vacuously").toBe(53);
     const mismatches: string[] = [];
     for (const key of keys) {
       const declared = REFERENTIAL_ACTIONS[key.conname];

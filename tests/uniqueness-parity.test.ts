@@ -64,6 +64,9 @@ import {
   seedWallet,
   signal,
   accountLink,
+  city,
+  district,
+  seedGeography,
   reviewCase,
   type Verdict,
 } from "./support/rows.js";
@@ -320,10 +323,34 @@ const CASES: readonly ParityCase[] = [
         country_code: "SA",
         code: "MK",
         name: "Mecca Region",
+        name_en: null,
         status: "active" as const,
+        source_import_id: null,
       });
       await store.geography.insertRegion(region(randomUUID()), NO_SCOPE);
       return refuse(() => store.geography.insertRegion(region(randomUUID()), NO_SCOPE));
+    },
+  },
+  {
+    rule: "city_country_code_city_code_key",
+    what: "one source city code meaning two cities inside one country",
+    refusal: "error",
+    async probe(store) {
+      const { regionId } = await seedGeography(store);
+      const coded = () => ({ ...city(regionId, randomUUID()), city_code: "TEST-C-0001" });
+      await store.geography.insertCity(coded(), NO_SCOPE);
+      return refuse(() => store.geography.insertCity(coded(), NO_SCOPE));
+    },
+  },
+  {
+    rule: "district_city_id_code_key",
+    what: "one district code meaning two districts inside one city",
+    refusal: "error",
+    async probe(store) {
+      const { cityId } = await seedGeography(store);
+      const coded = () => ({ ...district(cityId, randomUUID()), code: "TEST-D-01" });
+      await store.geography.insertDistrict(coded(), NO_SCOPE);
+      return refuse(() => store.geography.insertDistrict(coded(), NO_SCOPE));
     },
   },
   {

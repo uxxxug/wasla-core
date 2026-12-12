@@ -112,7 +112,16 @@ async function populate(store: Persistence): Promise<Population> {
   // descending name with a duplicate name so the id tiebreak is exercised.
   for (const code of ["QA", "KW", "BH"]) {
     await store.geography.upsertCountry(
-      { country_code: code, name: `Country ${code}`, default_currency: "SAR", status: "active" },
+      {
+        country_code: code,
+        name: `Country ${code}`,
+        name_en: null,
+        default_currency: "SAR",
+        default_locale: null,
+        default_timezone: null,
+        status: "active",
+        source_import_id: null,
+      },
       NO_SCOPE,
     );
   }
@@ -125,7 +134,9 @@ async function populate(store: Persistence): Promise<Population> {
         country_code: "SA",
         code: regionCodes[index] as string,
         name: `Region ${index}`,
+        name_en: null,
         status: "active",
+        source_import_id: null,
       },
       NO_SCOPE,
     );
@@ -139,9 +150,14 @@ async function populate(store: Persistence): Promise<Population> {
         region_id: regions[0] as string,
         country_code: "SA",
         name: cityNames[index] as string,
+        name_en: null,
+        city_code: null,
+        legacy_codes: [],
         latitude: 21.4858,
         longitude: 39.1925,
+        coordinate_source: null,
         status: "active",
+        source_import_id: null,
       },
       NO_SCOPE,
     );
@@ -155,6 +171,7 @@ async function populate(store: Persistence): Promise<Population> {
         city_id: cities[0] as string,
         country_code: "SA",
         name: areaNames[index] as string,
+        name_en: null,
         centre_latitude: 21.6,
         centre_longitude: 39.2,
         radius_metres: 15_000,

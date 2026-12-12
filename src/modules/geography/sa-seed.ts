@@ -1,66 +1,77 @@
 /**
  * Seeding the Saudi reference geography into CORE.
  *
- * Reference data is written through the geography service, not by inserting
- * rows: the service applies the same validation, audit entries and transaction
- * boundary an administrative caller gets, so a seeded region is indistinguishable
- * from one added by hand. The operation is idempotent — `addRegion` answers a
- * known `(country_code, code)` with the stored row — which is what makes it safe
- * to run on every deployment instead of once by hand.
+ * The shipped registry is turned into a `wasla.geography.dataset.v1` snapshot
+ * and written through `GeographyService.importDataset`, the same path any
+ * licensed dataset takes. That gives the seed what it lacked before (defects
+ * D1, D2 and D4 in docs/geography-registry.md):
+ *
+ * - both names are stored: `name` (Arabic) and `name_en` (English);
+ * - a re-run never overwrites: rows are created, `null` columns (for example
+ *   the English names of regions an older seed wrote Arabic-only) are filled,
+ *   and any stored value that differs from the registry is drift that refuses
+ *   the import with a report;
+ * - provenance is persisted: each run is a `geography_import` row with the
+ *   source, edition, retrieval date and content hash, and the rows it wrote
+ *   point back at it.
  */
-import type { Country, Region } from "./domain.js";
-import {
-  SAUDI_GEOGRAPHY,
-  registryProblems,
-  type GeographyRegistry,
-} from "./sa-registry.js";
-import type { GeographyService } from "./service.js";
+import { SAUDI_GEOGRAPHY, registryProblems, type GeographyRegistry } from "./sa-registry.js";
+import { DATASET_FORMAT, type GeographyDataset } from "./dataset.js";
+import type { GeographyService, ImportReport } from "./service.js";
 
-export interface SeedResult {
-  country: Country;
-  regions: readonly Region[];
-  /** Region codes this run created, in registry order. */
-  created: readonly string[];
-  /** Region codes that already existed, in registry order. */
-  existing: readonly string[];
+/** ISO's Online Browsing Platform entry for ISO 3166-2:SA. */
+export const ISO_3166_SA_URL = "https://www.iso.org/obp/ui/#iso:code:3166:SA";
+
+export function registryDataset(registry: GeographyRegistry = SAUDI_GEOGRAPHY): GeographyDataset {
+  return {
+    format: DATASET_FORMAT,
+    dataset: `${registry.country.country_code.toLowerCase()}.regions`,
+    version: registry.version,
+    provenance: {
+      source: registry.provenance.source,
+      edition: registry.provenance.edition,
+      source_url: ISO_3166_SA_URL,
+      // Region codes and names are a published standard, not a licensed
+      // dataset; the registry states no licence and none is invented here.
+      licence: null,
+      retrieved_on: registry.provenance.edition,
+      test_only: false,
+      scope: registry.provenance.scope,
+    },
+    country: {
+      country_code: registry.country.country_code,
+      name_ar: registry.country.name_ar,
+      name_en: registry.country.name_en,
+      default_currency: registry.country.default_currency,
+      default_locale: registry.country.default_locale,
+      default_timezone: registry.country.default_timezone,
+    },
+    regions: registry.regions.map((region) => ({
+      code: region.code,
+      name_ar: region.name_ar,
+      name_en: region.name_en,
+    })),
+    cities: [],
+    districts: [],
+  };
 }
 
 /**
- * Writes the registry's country and regions, creating only what is missing.
- * Cities, districts and service areas are not seeded because the registry
- * deliberately carries none; they need a licensed source with coordinates.
+ * Imports the registry. Returns the import report; a `refused` outcome means
+ * stored data disagrees with the registry and nothing was changed.
  */
 export async function seedSaudiGeography(
   geography: GeographyService,
   correlationId: string,
   registry: GeographyRegistry = SAUDI_GEOGRAPHY,
-): Promise<SeedResult> {
+  options: { dry_run?: boolean } = {},
+): Promise<ImportReport> {
   const problems = registryProblems(registry);
   if (problems.length > 0) {
     throw new Error(`refusing to seed an inconsistent registry: ${problems.join("; ")}`);
   }
-  const country = await geography.registerCountry({
-    country_code: registry.country.country_code,
-    name: registry.country.name_ar,
-    default_currency: registry.country.default_currency,
+  return await geography.importDataset(registryDataset(registry), {
     correlation_id: correlationId,
+    ...(options.dry_run === true ? { dry_run: true } : {}),
   });
-  const before = new Set(
-    (await geography.regions(registry.country.country_code)).map((region) => region.code),
-  );
-  for (const record of registry.regions) {
-    await geography.addRegion({
-      country_code: registry.country.country_code,
-      code: record.code,
-      name: record.name_ar,
-      correlation_id: correlationId,
-    });
-  }
-  const regions = await geography.regions(registry.country.country_code);
-  const created: string[] = [];
-  const existing: string[] = [];
-  for (const record of registry.regions) {
-    (before.has(record.code) ? existing : created).push(record.code);
-  }
-  return { country, regions, created, existing };
 }

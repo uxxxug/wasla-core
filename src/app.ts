@@ -269,7 +269,7 @@ export function createCoreApp(
 
   const organization = new OrganizationService(store.organization, audit, clock, boundary);
   const money = new MoneyService(store.money, outbox, boundary, audit, clock);
-  const geography = new GeographyService(store.geography, audit, boundary);
+  const geography = new GeographyService(store.geography, audit, boundary, clock);
   // Takes `money` rather than a wallet store: a billing period is collected by
   // an ordinary payment authorization, and the ledger is the only place that
   // knows whether the money actually moved.
