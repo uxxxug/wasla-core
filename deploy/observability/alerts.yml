@@ -1,0 +1,104 @@
+# WASLA CORE alert rules (docs/backup-dr.md §8, docs/observability.md).
+# Every metric named here is either in CORE's closed catalogue
+# (src/platform/observability/metrics.ts) or in the backup textfile set written
+# by deploy/backup/*.sh; scripts/check-alert-rules.mjs refuses any other name.
+# Thresholds are NON-PRODUCTION DEFAULTS chosen from the measurements in
+# docs/hosting-readiness.md §3; the owner approves production values.
+# Unit tests: deploy/observability/alerts.test.yml (promtool test rules).
+groups:
+  - name: wasla-core-availability
+    rules:
+      - alert: CoreApiDown
+        expr: up{job="wasla-core-api"} == 0
+        for: 2m
+        labels: { severity: critical, service: wasla-core }
+        annotations:
+          summary: "CORE API scrape target is down"
+          runbook: "docs/backup-dr.md#runbook-core-api-down"
+      - alert: CoreApiAbsent
+        expr: absent(up{job="wasla-core-api"})
+        for: 5m
+        labels: { severity: critical, service: wasla-core }
+        annotations:
+          summary: "No CORE API target is being scraped at all"
+          runbook: "docs/backup-dr.md#runbook-core-api-down"
+      - alert: CoreHttp5xxRatioHigh
+        expr: |
+          sum(rate(core_http_requests_total{status=~"5.."}[5m]))
+            / clamp_min(sum(rate(core_http_requests_total[5m])), 1e-9) > 0.05
+        for: 10m
+        labels: { severity: critical, service: wasla-core }
+        annotations:
+          summary: "More than 5% of CORE requests answer 5xx"
+      - alert: CoreHttpLatencyP99High
+        expr: |
+          histogram_quantile(0.99, sum by (le) (rate(core_http_request_duration_seconds_bucket[5m]))) > 1
+        for: 10m
+        labels: { severity: warning, service: wasla-core }
+        annotations:
+          summary: "CORE p99 latency above 1 s (measured baseline p99 ≈ 32 ms)"
+
+  - name: wasla-core-queues
+    rules:
+      - alert: CoreDepthSamplerStale
+        expr: time() - core_sample_timestamp_seconds > 120
+        for: 5m
+        labels: { severity: warning, service: wasla-core }
+        annotations:
+          summary: "Queue-depth gauges are stale: the sampler stopped (stale is not empty)"
+      - alert: CoreDepthSamplerFailing
+        expr: increase(core_sample_failures_total[10m]) > 0
+        for: 10m
+        labels: { severity: warning, service: wasla-core }
+        annotations:
+          summary: "Queue-depth samples keep failing"
+      - alert: CoreDeadLetters
+        expr: max by (queue) (core_queue_depth{state=~"dead|failed"}) > 0
+        for: 5m
+        labels: { severity: warning, service: wasla-core }
+        annotations:
+          summary: "Queue {{ $labels.queue }} holds dead or failed items (operator replay/revive)"
+          runbook: "docs/replay.md"
+      - alert: CoreFinanciallyInconsistent
+        expr: core_reconciliation_depth{queue="inconsistent"} > 0
+        for: 15m
+        labels: { severity: critical, service: wasla-core }
+        annotations:
+          summary: "Fulfillments are financially inconsistent (reconciliation queue not empty)"
+      - alert: CoreRateLimitingSustained
+        expr: sum(rate(core_http_rate_limited_total[5m])) > 1
+        for: 10m
+        labels: { severity: info, service: wasla-core }
+        annotations:
+          summary: "CORE is refusing more than 1 request/s with 429"
+
+  - name: wasla-backup
+    rules:
+      - alert: BackupMissing
+        expr: absent(wasla_backup_last_success_timestamp_seconds)
+        for: 1h
+        labels: { severity: critical, component: backup }
+        annotations:
+          summary: "No successful backup has ever been recorded on this host"
+          runbook: "docs/backup-dr.md#runbook-backup-failed"
+      - alert: BackupStale
+        expr: time() - wasla_backup_last_success_timestamp_seconds > 26 * 3600
+        for: 15m
+        labels: { severity: critical, component: backup }
+        annotations:
+          summary: "Last successful backup of {{ $labels.service }} is older than 26 h (RPO at risk)"
+          runbook: "docs/backup-dr.md#runbook-backup-failed"
+      - alert: BackupReplicaStale
+        expr: time() - wasla_backup_replica_last_success_timestamp_seconds > 26 * 3600
+        for: 15m
+        labels: { severity: critical, component: backup }
+        annotations:
+          summary: "Site {{ $labels.site }} has no verified copy of {{ $labels.service }} younger than 26 h"
+          runbook: "docs/backup-dr.md#runbook-backup-failed"
+      - alert: RestoreDrillOverdue
+        expr: time() - wasla_restore_drill_last_success_timestamp_seconds > 35 * 86400
+        for: 1h
+        labels: { severity: warning, component: backup }
+        annotations:
+          summary: "No verified restore drill of {{ $labels.service }} in 35 days"
+          runbook: "docs/backup-dr.md#runbook-restore"

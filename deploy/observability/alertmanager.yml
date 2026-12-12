@@ -1,0 +1,13 @@
+# Alertmanager routing for one WASLA host. The receiver is a placeholder on
+# purpose: WHERE alerts go (Telegram chat, e-mail, pager) is an owner decision
+# (docs/backup-dr.md §9, BLOCKED-OPS-4) and its credential is a secret that is
+# never committed. Until then alerts are visible in the Alertmanager UI on the
+# host loopback and in Prometheus, and are NOT delivered to a person.
+route:
+  receiver: unrouted
+  group_by: [alertname, service]
+  group_wait: 30s
+  group_interval: 5m
+  repeat_interval: 4h
+receivers:
+  - name: unrouted

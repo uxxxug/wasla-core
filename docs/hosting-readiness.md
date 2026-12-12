@@ -66,8 +66,10 @@ production throughput. A load test on business routes is step D-6 below.
   when measured load says so.
 - No public inbound ports except through a tunnel or reverse proxy that
   exposes the API and hides `/ready` and `/metrics` (B-5).
-- Backups: nightly `pg_dump` encrypted with age to the offsite remote, plus a
-  monthly restore drill — the same discipline as MOVE.
+- Backups: nightly snapshot-consistent `pg_dump` streamed into age (no plaintext
+  on disk), replicated write-once to a backup site and an alternate recovery
+  site, plus a monthly restore drill — design, scripts and status in
+  [`backup-dr.md`](backup-dr.md). The two remote sites do not exist yet (BLOCKED).
 - Separate credentials from MOVE: its own SSH key, its own database role, its
   own service credentials issued with `bootstrap:credential`.
 
@@ -114,12 +116,19 @@ executed on each push by the CI job `container`, on a throwaway runner:
 | Both processes on Postgres | `/ready` reports `postgres`; relay logs the four workers |
 | TLS edge, probes hidden (B-5) | `https://localhost/health` 200, `/ready` and `/metrics` 404 through Caddy, reached on port 443 through a loopback address the job owns (`CORE_HTTPS_BIND`) so a shared runner host cannot collide with it |
 | Restart keeps data | identity written, API+relay+Postgres restarted, same call answers `created:false` |
-| Backup and restore | `pg_dump` custom format, restored into a scratch database, all row counts equal |
+| Backup and restore | `deploy/backup/backup.sh` (encryption mandatory: refuses without an age recipient), the artefact is not a plaintext `PGDMP`, `deploy/restore-drill.sh` decrypts and restores into a scratch database, per-table counts and checksums equal the manifest |
+| Observability | profile `observability`: Prometheus scrapes the API and sees the backup it just took (`wasla_backup_last_success_timestamp_seconds`), 13 alert rules loaded, Alertmanager attached |
 | First tenant and MARKET credential | `organization-main.js` then `bootstrap/main.js --service-name wasla-market` |
 
 What it does not prove: anything about the real VM (D-1 is the owner's order),
 DNS for the real domain, the offsite copy of the backup, or load on business
 routes (D-6).
+
+2026-12-12: `deploy/backup.sh` moved to `deploy/backup/backup.sh` and gained
+mandatory encryption, a read-only backup role (`deploy/postgres/roles.sql`),
+write-once replication and verified restore. The separate CI job `backup-dr`
+runs the multi-site drill (`deploy/backup/dr-drill.sh`) and `integration-stack`
+boots CORE with Trust and Tools (`docs/integration-matrix.md` §3).
 
 ## 8. Measured deployment state (2026-12-08, `main` = `f9209dd`)
 

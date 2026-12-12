@@ -566,3 +566,22 @@ schema without the column fails every claim and stops all three queues.
 **Non-zero `fenced` is a tuning signal, not a bug report.** It means workers are
 routinely taking longer than their lease, so the lease is too short or the work is
 too slow. It says nothing about the subscriber, the payload or the bus.
+
+
+## Alerting and backup freshness (2026-12-12)
+
+`deploy/observability/` holds the host's Prometheus configuration (`prometheus.yml`), 13 alert
+rules (`alerts.yml`) with promtool unit tests (`alerts.test.yml`), and an Alertmanager
+configuration whose only receiver is a placeholder: **nobody is paged until the owner names the
+channel (BLOCKED-OPS-4, `docs/backup-dr.md` §9)**. The compose profile `observability` runs
+Prometheus, Alertmanager and node_exporter on a loopback address only; `/metrics` stays off the
+edge (B-5).
+
+The rules use only names from the catalogue above plus three textfile metrics the backup scripts
+write through node_exporter: `wasla_backup_last_success_timestamp_seconds`,
+`wasla_backup_replica_last_success_timestamp_seconds{site}` and
+`wasla_restore_drill_last_success_timestamp_seconds`. `scripts/check-alert-rules.mjs` (CI `verify`)
+refuses a rule that names any other metric, so a typo cannot turn into an alert that never fires.
+CI `container` runs `promtool check config` and `promtool test rules` with the pinned Prometheus
+image, then boots the profile and checks that the API target is up, the 13 rules are loaded and
+the backup taken in that job is visible.

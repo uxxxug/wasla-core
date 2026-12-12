@@ -31,6 +31,31 @@ fixed amounts and prices; `null` stays `missing_rate`; `-0` normalised; producti
 overflowing policy as `unapproved_in_production` and range-checks an approved one. Negative proof: the same
 file run against the `main` engine fails 11 of 37. Existing `tests/finance-policies.test.ts` (19) unchanged
 and green.
+## 2026-12-12 — Multi-site backup/DR, alerting and the cross-repository integration stack
+
+**Why:** SECTION 9/7/10 asked for a complete local hosting package with real restore tests and a
+cross-repo integration matrix and CI. The old `deploy/backup.sh` wrote an unencrypted dump when no
+recipient was set, ran as the owner role, had no off-host copy and no alerting; nothing booted the
+products together.
+**What:** `deploy/backup/` — `backup.sh` (one snapshot, `pg_dump` streamed into age, no plaintext on
+disk, manifest with per-table counts/checksums and migrations, refuses without a recipient),
+`replicate.sh` (write-once, read-back verified, never deletes), `restore-verify.sh` (checksum triple,
+`--single-transaction`, compares to the manifest), `dr-drill.sh` (three sites, run site destroyed,
+four refusals, CORE serves the recovered database); `deploy/postgres/roles.sql` (read-only
+`wasla_backup`). `deploy/observability/` — Prometheus, 13 alert rules with promtool tests,
+Alertmanager (placeholder receiver), compose profile `observability`. `deploy/stack/` — real CORE +
+Trust + Tools with TLS and run-time credentials, 25 contract checks. Docs: `docs/backup-dr.md`,
+`docs/integration-matrix.md` (§2 generated from the registry), `docs/governance/RISK_REGISTER.md`,
+`docs/governance/OPS_CI_GATES.md`; `hosting-readiness.md`, `observability.md`, `core.env.example`.
+CI: `backup-dr`, `integration-stack`, promtool and live Prometheus in `container`, two checks in
+`verify`. Finding F-1 (Trust accepted CORE sessions) fixed by Trust #71 and verified in the stack.
+**Not done / BLOCKED:** no run server (D-1), backup site (B-1), recovery site (B-2), RPO/RTO approval
+(B-3), key holders (B-4), alert receiver (OPS-4); rclone/object-lock path NOT VERIFIED; Market and
+Move Pro not in the stack. No production backup of CORE exists.
+**Verification:** local: `dr-drill.sh` ALL PASS on PostgreSQL 18.7 (18 steps, 40 tables, 183 rows,
+restore 1.6 s); stack 25/25 against Trust `34be1cd`, Tools `fa8ea19`; promtool `check config`,
+`test rules`, `check metrics` on the drill's textfiles; `check-alert-rules.mjs --self-test`
+(and a deliberate typo refused); `integration-matrix.mjs --check`. CI on the PR.
 
 ## 2026-12-12 — Finance policies as configuration with provenance (ADR 0029 §6)
 
