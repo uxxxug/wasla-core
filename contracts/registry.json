@@ -1011,10 +1011,15 @@
         {
           "repo": "wasla-move-pro",
           "role": "consumer",
-          "status": "planned",
-          "evidence": [],
-          "tests": [],
-          "note": "ADR 0027 (owner decision 2026-12-12): each product links its own accounts to a CORE identity with its own service credential on a product-verified channel; no product call exists yet."
+          "status": "test-only",
+          "evidence": [
+            "packages/infrastructure/wasla/core-account-link-client.ts",
+            "packages/shared/wasla/egress-registry.ts"
+          ],
+          "tests": [
+            "tests/unit/core-account-link-client.test.ts"
+          ],
+          "note": "Move Pro ADR 0341 (PR #54, O-9): packages/infrastructure/wasla/core-account-link-client.ts calls this behind the `core-account-links` egress peer, exercised only by tests/unit/core-account-link-client.test.ts against a stub transport. It is not composed into any Move Pro process yet, and no live call against CORE exists."
         },
         {
           "repo": "wasla-trust",
@@ -1045,10 +1050,12 @@
         {
           "repo": "wasla-move-pro",
           "role": "consumer",
-          "status": "planned",
+          "status": "test-only",
           "evidence": [],
-          "tests": [],
-          "note": "ADR 0027 (owner decision 2026-12-12): each product links its own accounts to a CORE identity with its own service credential on a product-verified channel; no product call exists yet."
+          "tests": [
+            "tests/unit/core-account-link-client.test.ts"
+          ],
+          "note": "Move Pro ADR 0341 (PR #54, O-9): packages/infrastructure/wasla/core-account-link-client.ts calls this behind the `core-account-links` egress peer, exercised only by tests/unit/core-account-link-client.test.ts against a stub transport. It is not composed into any Move Pro process yet, and no live call against CORE exists."
         },
         {
           "repo": "wasla-trust",
@@ -1079,10 +1086,12 @@
         {
           "repo": "wasla-move-pro",
           "role": "consumer",
-          "status": "planned",
+          "status": "test-only",
           "evidence": [],
-          "tests": [],
-          "note": "ADR 0027 (owner decision 2026-12-12): each product links its own accounts to a CORE identity with its own service credential on a product-verified channel; no product call exists yet."
+          "tests": [
+            "tests/unit/core-account-link-client.test.ts"
+          ],
+          "note": "Move Pro ADR 0341 (PR #54, O-9): packages/infrastructure/wasla/core-account-link-client.ts calls this behind the `core-account-links` egress peer, exercised only by tests/unit/core-account-link-client.test.ts against a stub transport. It is not composed into any Move Pro process yet, and no live call against CORE exists."
         },
         {
           "repo": "wasla-trust",
