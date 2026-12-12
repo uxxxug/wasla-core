@@ -35,6 +35,8 @@ import { workerMetrics } from "./platform/observability/worker-metrics.js";
 import { IdentityService, type AuthenticatedPrincipal } from "./modules/identity-access/service.js";
 import { OrganizationService } from "./modules/organization/service.js";
 import { registerIdentityRoutes } from "./modules/identity-access/http.js";
+import { AccountLinkService } from "./modules/identity-access/account-links.js";
+import { registerAccountLinkRoutes } from "./modules/identity-access/account-links-http.js";
 import { registerOrganizationRoutes } from "./modules/organization/http.js";
 import { MoneyService } from "./modules/money/service.js";
 import { registerMoneyRoutes } from "./modules/money/http.js";
@@ -107,6 +109,8 @@ export interface CoreApp {
   notificationRequests: NotificationRequestService;
   audit: AuditLog;
   identity: IdentityService;
+  /** ADR 0027: which product account is which CORE identity. */
+  accountLinks: AccountLinkService;
   organization: OrganizationService;
   money: MoneyService;
   /**
@@ -193,6 +197,7 @@ export function createCoreApp(
   // Built before the relay because the notification fan-out resolves addresses
   // through identity's published service.
   const identity = new IdentityService(store.identity, outbox, boundary, audit, clock);
+  const accountLinks = new AccountLinkService(store.identity, outbox, boundary, audit, clock);
   const fanOut = new DeliveryFanOut(store.delivery, clock, newId);
   // Addresses come from identity links through a port, never from a table this
   // module reads itself (ADR 0016, ADR 0017).
@@ -465,6 +470,7 @@ export function createCoreApp(
   );
   registerMetricsRoutes(router, metrics);
   registerIdentityRoutes(router, identity);
+  registerAccountLinkRoutes(router, accountLinks);
   registerOrganizationRoutes(router, organization, identity);
   registerMoneyRoutes(router, money, identity);
   registerFulfillmentRoutes(router, fulfillment, identity);
@@ -497,6 +503,7 @@ export function createCoreApp(
     notificationRequests,
     audit,
     identity,
+    accountLinks,
     organization,
     money,
     billing,

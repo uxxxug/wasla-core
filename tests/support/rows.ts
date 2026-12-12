@@ -54,6 +54,23 @@ export function publicHandle(identityId: string) {
   };
 }
 
+/** An active account link (migration 0026, ADR 0027) for an existing identity. */
+export function accountLink(identityId: string, overrides: Record<string, unknown> = {}) {
+  return {
+    account_link_id: randomUUID(),
+    identity_id: identityId,
+    system: "wasla-market" as const,
+    account_id: `acct-${randomUUID()}`,
+    basis_channel_type: "telegram" as const,
+    basis_external_id: `tg-${randomUUID()}`,
+    basis_verified_at: NOW,
+    status: "active" as const,
+    linked_at: NOW,
+    unlinked_at: null as string | null,
+    ...overrides,
+  };
+}
+
 export function identity(id: string, legacy: string | null = null) {
   return {
     identity_id: id,

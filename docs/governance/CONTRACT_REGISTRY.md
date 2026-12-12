@@ -62,6 +62,7 @@
 | `GET /health` | http | core | v1 | core | عامّ (منصّات التشغيل) | — | — |
 | `GET /metrics` | http | core | v1 | core | عامّ (منصّات التشغيل) | — | — |
 | `GET /ready` | http | core | v1 | core | عامّ (منصّات التشغيل) | — | — |
+| `GET /v1/account-links/{account_id}` | http | core | v1 | core | market (planned)، move-pro (planned)، trust (planned) | — | — |
 | `GET /v1/event-deliveries/undelivered` | http | core | v1 | core | لا مستهلك خارجي | — | — |
 | `GET /v1/event-subscriptions` | http | core | v1 | core | لا مستهلك خارجي | market (test-only)، move-pro (test-only)، trust (test-only) | market:`services/delivery/src/__tests__/core-cross-system.integration.test.ts`<br>move-pro:`scripts/live/core-identity-roundtrip-live.ts`<br>move-pro:`scripts/live/core-interop-live.ts` |
 | `GET /v1/fulfillments/{fulfillment_id}` | http | core | v1 | core | لا مستهلك خارجي | market (test-only) | market:`services/delivery/src/__tests__/core-cross-system.integration.test.ts` |
@@ -98,6 +99,8 @@
 | `move.payment.provider_refunded.v1` | event | move-pro | v1 | move-pro (planned) | core (implemented) | — | — |
 | `notification-message.v1` | notification-schema | core | v1 | — | لا مستهلك خارجي | — | — |
 | `POST /v1/access/check` | http | core | v1 | core | market (deferred) | — | — |
+| `POST /v1/account-links` | http | core | v1 | core | market (planned)، move-pro (planned)، trust (planned) | — | — |
+| `POST /v1/account-links/unlink` | http | core | v1 | core | market (planned)، move-pro (planned)، trust (planned) | — | — |
 | `POST /v1/event-subscriptions` | http | core | v1 | core | لا مستهلك خارجي | market (test-only)، move-pro (test-only)، trust (test-only) | market:`services/delivery/src/__tests__/core-cross-system.integration.test.ts`<br>move-pro:`scripts/live/core-identity-roundtrip-live.ts`<br>move-pro:`scripts/live/core-interop-live.ts` |
 | `POST /v1/event-subscriptions/{subscription_id}/activate` | http | core | v1 | core | لا مستهلك خارجي | — | — |
 | `POST /v1/event-subscriptions/{subscription_id}/deactivate` | http | core | v1 | core | لا مستهلك خارجي | trust (test-only) | trust:`tests/core-live/identity-events.test.ts` |

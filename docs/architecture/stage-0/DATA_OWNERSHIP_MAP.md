@@ -62,6 +62,7 @@ Supabase الموسومِ بالإنتاج (انظر G-25) — وهذا سببٌ
 | المجموعة | الجداول | مالكٌ مُعلَن | ملاحظة |
 | --- | --- | --- | --- |
 | هويّةٌ ووصول | `identity`, `identity_link`, `identity_public_handle`, `session`, `principal`, `membership`, `role_grant`(ضمن 0001), `rate_limit_counter` | Core | سليمٌ ومُختبَر |
+| ربطُ الحسابات (ADR 0027) | `account_link` (هجرة 0026) | Core يملكُ الربط؛ **الحسابُ نفسُه وجلساتُه وصلاحيّاتُه ملكُ كلِّ منتج** (Move Pro وMarket وTrust) | ربطٌ على قناةٍ تحقّقَ منها المنتج فقط، لا دمجَ، تاريخٌ محفوظٌ وتدقيقٌ كامل؛ لا مُستدعيَ في المنتجات بعد |
 | مال | `wallet`, `ledger_transaction`, `ledger_entry`, `payment_authorization` | **Core — ملكيّةٌ مُثبَّتة (ADR 0005)** | **بلا تكاملٍ حيّ**؛ سجلاتُ Move انتقاليّةٌ تحتاجُ مطابقةً وتسويةً (§٣-أ) |
 | تنفيذ | `fulfillment`, `idempotency_key` | Core | سليمُ التصميم، بلا مُنتِج |
 | اشتراك | `subscription`, `subscription_period`, `plan`, `plan_grant`, `usage_record` | Core | سليمُ التصميم، بلا مُنتِج |

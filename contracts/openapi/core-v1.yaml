@@ -200,6 +200,127 @@ paths:
         "404": { $ref: "#/components/responses/Error" }
         "429": { $ref: "#/components/responses/RateLimited" }
         "500": { $ref: "#/components/responses/Error" }
+  /v1/account-links:
+    post:
+      parameters:
+        - $ref: "#/components/parameters/CorrelationId"
+      summary: Link a product account to a CORE identity (ADR 0027)
+      description: >
+        MOVE PRO, MARKET and TRUST each own their accounts, sessions and
+        permissions; CORE only records which product account is which CORE
+        identity. Requires the `service` role and a product service credential
+        (`service_name` one of wasla-market, wasla-move, wasla-trust); the
+        product is the credential's, never a body field. The link rests on an
+        exact channel identifier the product verified (telegram, phone, email)
+        and never on similar data. A repeat with the same facts answers `200`
+        with the same link. An account already linked to another identity, or
+        an identity already linked to another account of the same product, is
+        `409` naming the existing link: CORE never merges accounts.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [account_id, channel_type, external_id, verified_at]
+              properties:
+                account_id: { type: string, minLength: 1, maxLength: 200 }
+                channel_type: { type: string, enum: [telegram, phone, email] }
+                external_id: { type: string, minLength: 1, maxLength: 200 }
+                verified_at: { type: string, format: date-time }
+      responses:
+        "201":
+          headers:
+            x-correlation-id: { $ref: "#/components/headers/CorrelationId" }
+            x-ratelimit-limit: { $ref: "#/components/headers/RateLimitLimit" }
+            x-ratelimit-remaining: { $ref: "#/components/headers/RateLimitRemaining" }
+            x-ratelimit-reset: { $ref: "#/components/headers/RateLimitReset" }
+          description: Linked
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AccountLinkResult" }
+        "200":
+          headers:
+            x-correlation-id: { $ref: "#/components/headers/CorrelationId" }
+            x-ratelimit-limit: { $ref: "#/components/headers/RateLimitLimit" }
+            x-ratelimit-remaining: { $ref: "#/components/headers/RateLimitRemaining" }
+            x-ratelimit-reset: { $ref: "#/components/headers/RateLimitReset" }
+          description: Already linked with the same facts (idempotent)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AccountLinkResult" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "500": { $ref: "#/components/responses/Error" }
+  /v1/account-links/unlink:
+    post:
+      parameters:
+        - $ref: "#/components/parameters/CorrelationId"
+      summary: End a product account's link, with a reason (ADR 0027)
+      description: >
+        Ends the caller's own product's active link for one of its accounts.
+        The row is kept as history and the act is audited with its reason. A
+        repeat finds no active link and answers `404`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [account_id, reason]
+              properties:
+                account_id: { type: string, minLength: 1, maxLength: 200 }
+                reason: { type: string, minLength: 1, maxLength: 500 }
+      responses:
+        "200":
+          headers:
+            x-correlation-id: { $ref: "#/components/headers/CorrelationId" }
+            x-ratelimit-limit: { $ref: "#/components/headers/RateLimitLimit" }
+            x-ratelimit-remaining: { $ref: "#/components/headers/RateLimitRemaining" }
+            x-ratelimit-reset: { $ref: "#/components/headers/RateLimitReset" }
+          description: Unlinked
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AccountLink" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "500": { $ref: "#/components/responses/Error" }
+  /v1/account-links/{account_id}:
+    get:
+      parameters:
+        - $ref: "#/components/parameters/CorrelationId"
+        - name: account_id
+          in: path
+          required: true
+          schema: { type: string, minLength: 1, maxLength: 200 }
+      summary: Read the caller's product's active link for one of its accounts
+      description: >
+        Requires the `service` role and a product service credential. A product
+        reads only its own links: the same `account_id` in another product is a
+        different account.
+      responses:
+        "200":
+          headers:
+            x-correlation-id: { $ref: "#/components/headers/CorrelationId" }
+            x-ratelimit-limit: { $ref: "#/components/headers/RateLimitLimit" }
+            x-ratelimit-remaining: { $ref: "#/components/headers/RateLimitRemaining" }
+            x-ratelimit-reset: { $ref: "#/components/headers/RateLimitReset" }
+          description: The active link
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AccountLink" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "500": { $ref: "#/components/responses/Error" }
   /v1/sessions/current:
     get:
       parameters:
@@ -3110,6 +3231,27 @@ components:
         principal_id: { type: string, format: uuid }
         status: { type: string, enum: [active, suspended, merged] }
         created: { type: boolean }
+    AccountLink:
+      type: object
+      required: [account_link_id, identity_id, system, account_id, basis_channel_type, basis_verified_at, status, linked_at, unlinked_at]
+      properties:
+        account_link_id: { type: string, format: uuid }
+        identity_id: { type: string, format: uuid }
+        system: { type: string, enum: [wasla-market, wasla-move, wasla-trust] }
+        account_id: { type: string }
+        basis_channel_type: { type: string, enum: [telegram, phone, email] }
+        basis_verified_at: { type: string, format: date-time }
+        status: { type: string, enum: [active, unlinked] }
+        linked_at: { type: string, format: date-time }
+        unlinked_at: { type: string, format: date-time, nullable: true }
+    AccountLinkResult:
+      allOf:
+        - $ref: "#/components/schemas/AccountLink"
+        - type: object
+          required: [created, identity_created]
+          properties:
+            created: { type: boolean }
+            identity_created: { type: boolean }
     IdentitySummary:
       type: object
       required: [identity_id, status, display_name, created_at, updated_at, source_system]

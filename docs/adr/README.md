@@ -11,7 +11,7 @@ record and is not restated here.
 |---|---|---|---|
 | 0001 | Three permanently independent repositories | No shared runtime package; contracts are published as files, not imported code | enforced |
 | 0002 | CORE ownership boundary | `scripts/check-governance.mjs` rejects MOVE/MARKET tables; `tests/governance.test.ts` rejects their entities in code | enforced |
-| 0003 | CORE is the source of truth for identity | `src/modules/identity-access` + `db/migrations/0001`, applied and rolled back on PostgreSQL 17.6/18.x | implemented |
+| 0003 | CORE is the source of truth for identity — **amended by ADR 0027**: each product owns its accounts and sessions; CORE owns the cross-product identity and the links | `src/modules/identity-access` + `db/migrations/0001`, applied and rolled back on PostgreSQL 17.6/18.x | implemented; amended |
 | 0004 | Organization = Tenant, flat | `src/modules/organization` — no hierarchy column | implemented |
 | 0005 | Money owned entirely by CORE | Wallet, authorization and balanced append-only ledger module plus migration 0002, applied on real engines; 0009 and 0011 verified as *refusing* rollback while money history would be falsified | implemented |
 | 0006 | Commercial Order / Fulfillment / Operational Job separation | Fulfillment stores opaque order/job references and communicates by versioned events | implemented on local bus |
@@ -34,6 +34,7 @@ record and is not restated here.
 | 0023 | Documentation in the same change is a merge gate | `tools/doc-gate/` engine + `policy.json`, `.github/workflows/doc-gate.yml` (`pull_request_target`, base-branch engine), required status `doc-gate`; policy `docs/governance/DOCUMENTATION_RULE.md`; text in `docs/adr/0023-documentation-in-the-same-change.md` | enforced in CI; ruleset activation recorded in `DOCUMENTATION_RULE.md §٧` |
 | 0024 | Identity link return event `core.identity.linked` v1 (owner decision D-2 = A) | `contracts/events/core.identity.linked.v1.schema.json`, `IdentityService.consumeIdentityLinked` (one transaction, outbox last), `tests/identity-link-return.test.ts`; text in `docs/adr/0024-identity-link-return-event.md` | implemented in CORE; MOVE consumer and round-trip proof tracked as O-8 |
 | 0025 | Tool registry contract in CORE; the tool plane and its runners run outside it | `contracts/tools/tool-manifest.v1.schema.json`, `contracts/tools/tool-record.v1.schema.json`, `tests/tool-registry-contract.test.ts`, `docs/tool-registry-contract.md`; text in `docs/adr/0025-tool-plane-outside-core.md` | contract published; no registry service, runner, migration or event producer |
+| 0027 | Each product owns its identities; CORE is the link layer (owner decision 2026-12-12) | `db/migrations/0026_account_link.sql`, `src/modules/identity-access/account-links.ts`, `account-links-http.ts`, `tests/account-links.test.ts`; text in `docs/adr/0027-per-product-identity-and-account-links.md` | implemented in CORE; product callers planned |
 
 Any new synchronous path between systems, or any change to an ownership
 boundary, requires a new ADR before the code is written.

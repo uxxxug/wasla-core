@@ -49,6 +49,8 @@ reference backend permissive.
 | `ledger_transaction_provider_payment_agrees` | `ledger_transaction` | constraint, deferred | `deferProviderAgreement` (migration 0024: one provider capture, refunds within it) |
 | `payment_authorization_agrees_with_ledger` | `payment_authorization` | constraint, deferred | `deferLedgerAgreement` |
 | `subscription_period_money_agrees` | `subscription_period` | constraint, deferred | `deferMoneyAgreement` |
+| `account_link_transition` | `account_link` | `BEFORE UPDATE` | immediate rule (migration 0026, ADR 0027): only `active → unlinked`, nothing else changes |
+| `account_link_no_delete` | `account_link` | `BEFORE DELETE` | exempt: the identity port has no operation that deletes a link |
 | `audit_entry_no_mutation` | `audit_entry` | `BEFORE UPDATE/DELETE` | exempt: the port has no mutation |
 | `ledger_entry_no_mutation` | `ledger_entry` | `BEFORE UPDATE/DELETE` | exempt: entries are only written with their transaction |
 | `usage_record_append_only` | `usage_record` | `BEFORE UPDATE/DELETE` | exempt: no `updateUsage`, no `deleteUsage` |

@@ -145,6 +145,7 @@
 | `contracts/openapi/core-v1.yaml` | Core | 49 مساراً، 9 وسوم | `operationId`، أمثلةٌ، حدودُ أخطاءٍ موثَّقة |
 | `@wasla/core-client` | Market (عميلٌ) | 8 دوالَّ (resolveIdentity, issueSession, currentSession, revokeSession, checkAccess, submitEvent, getReputation, trustOverview) | نشرٌ + اختبارُ تعاقدٍ ضدَّ Core حيّ |
 | شاحنُ Move | Move (عميلٌ) | `POST /v1/events` | حدثُ عودةِ الهويّة |
+| طبقةُ ربطِ الحسابات (ADR 0027، 2026-12-12) | Core | `POST /v1/account-links`، `GET /v1/account-links/{account_id}`، `POST /v1/account-links/unlink` — بدورِ `service` واسمِ اعتمادِ المنتج فقط؛ المنتجُ من الاعتماد لا من الجسم | لا مُستدعيَ في المنتجات بعد؛ الأطرافُ المستهلكةُ `planned` في `contracts/registry.json` |
 
 ## ٦. تعديلاتٌ مطلوبةٌ في هذه المرحلة: **لا شيء**
 

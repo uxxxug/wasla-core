@@ -36,7 +36,7 @@ import {
 const PRODUCER = "wasla-core";
 
 /** Whether `error` is a refusal by the named unique constraint, on either backend. */
-function violates(error: unknown, constraint: string): boolean {
+export function violates(error: unknown, constraint: string): boolean {
   if (typeof error !== "object" || error === null) return false;
   const named = (error as { constraint?: unknown }).constraint;
   if (named === constraint) return true;

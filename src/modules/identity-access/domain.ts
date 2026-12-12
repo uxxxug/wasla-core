@@ -47,6 +47,40 @@ export interface IdentityLink {
   created_at: string;
 }
 
+/**
+ * The products whose accounts CORE links (ADR 0027). Each is the source of
+ * truth for its own accounts, sessions and permissions; the value is the
+ * `service_name` of that product's CORE service credential, so a caller's
+ * system comes from its credential and never from a request body.
+ */
+export const ACCOUNT_SYSTEMS = ["wasla-market", "wasla-move", "wasla-trust"] as const;
+export type AccountSystem = (typeof ACCOUNT_SYSTEMS)[number];
+
+/**
+ * The channels a link may rest on: ones a product can actually verify (signed
+ * Telegram initData, an OTP to a phone or an e-mail address). `web` and
+ * `partner_api` identifiers prove nothing about a person and cannot link.
+ */
+export const ACCOUNT_LINK_BASES = ["telegram", "phone", "email"] as const;
+export type AccountLinkBasis = (typeof ACCOUNT_LINK_BASES)[number];
+
+/**
+ * "Account `account_id` in product `system` is CORE identity `identity_id`."
+ * Made only on a verified channel identifier, never on similar data.
+ */
+export interface AccountLink {
+  account_link_id: string;
+  identity_id: string;
+  system: AccountSystem;
+  account_id: string;
+  basis_channel_type: AccountLinkBasis;
+  basis_external_id: string;
+  basis_verified_at: string;
+  status: "active" | "unlinked";
+  linked_at: string;
+  unlinked_at: string | null;
+}
+
 export interface Principal {
   principal_id: string;
   identity_id: string;
