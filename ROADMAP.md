@@ -8398,3 +8398,9 @@ in a change that touches no verifier file, and the next change moves the files t
   idempotency, product isolation, assignment authority, the state machine,
   the appeal window, unchanged links, append-only audit and a lost conditional
   update. Docs: `docs/account-links.md`, ADR 0031 and its index row.
+  The case table is probed against the live schema rather than described:
+  `tests/schema-probes.test.ts` covers all ten CHECK constraints, the five foreign
+  keys and the partial unique index, and `delete-actions.ts`/`reference-keys.ts`
+  declare the new table so a cascade probe sees it. The PostgreSQL lifecycle
+  run truncates the review table between tests, matching the account-link suite,
+  because a reused database carried one reviewer queue into the next test.
