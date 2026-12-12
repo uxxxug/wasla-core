@@ -2,7 +2,7 @@
 #
 # One VM runs: PostgreSQL (CORE's own database, no other system's), a one-shot
 # migration job, the API, the relay (all four queue workers), a TLS reverse
-# proxy that exposes the API only, and a nightly backup job.
+# proxy that exposes the API only, and an encrypted backup job (deploy/backup/).
 #
 #   cp deploy/core.env.example deploy/core.env   # fill in on the host, never commit
 #   docker compose -f deploy/compose.yaml --env-file deploy/core.env up -d --build
@@ -96,19 +96,31 @@ services:
         condition: service_healthy
 
   backup:
+    # Encrypted, snapshot-consistent logical backup (deploy/backup/backup.sh,
+    # docs/backup-dr.md). Refuses to run without an age recipient: there is no
+    # unencrypted mode. On a real host set CORE_BACKUP_DB_USER=wasla_backup
+    # after applying deploy/postgres/roles.sql, so the backup principal can
+    # read but never write; the default (the owner role) is for the CI bundle.
     image: postgres:17
     restart: "no"
     profiles: ["backup"]
     environment:
       PGHOST: postgres
-      PGUSER: ${CORE_DB_USER:-wasla_core}
-      PGPASSWORD: ${CORE_DB_PASSWORD:?set CORE_DB_PASSWORD}
+      PGUSER: ${CORE_BACKUP_DB_USER:-${CORE_DB_USER:-wasla_core}}
+      PGPASSWORD: ${CORE_BACKUP_DB_PASSWORD:-${CORE_DB_PASSWORD:?set CORE_DB_PASSWORD}}
       PGDATABASE: ${CORE_DB_NAME:-wasla_core}
-      AGE_RECIPIENT: ${CORE_BACKUP_AGE_RECIPIENT:-}
+      # Empty is allowed here so the stack starts without a key; backup.sh then
+      # refuses (exit 2) and writes nothing.
+      BACKUP_AGE_RECIPIENTS: ${CORE_BACKUP_AGE_RECIPIENT:-}
+      BACKUP_DIR: /backups
+      BACKUP_KEEP: ${CORE_BACKUP_KEEP:-14}
     volumes:
-      - ./backup.sh:/backup.sh:ro
+      - ./backup:/opt/wasla-backup:ro
       - ${CORE_BACKUP_DIR:-./backups}:/backups
-    entrypoint: ["bash", "/backup.sh"]
+    entrypoint:
+      - bash
+      - -c
+      - command -v age >/dev/null || { apt-get update -qq && apt-get install -y -qq age >/dev/null; }; exec bash /opt/wasla-backup/backup.sh
 
 volumes:
   core-pgdata:
