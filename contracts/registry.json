@@ -571,12 +571,21 @@
         {
           "repo": "wasla-market",
           "role": "producer",
-          "status": "deferred",
+          "status": "implemented",
           "evidence": [
-            "packages/core-client/src/envelopes.ts"
+            "packages/core-client/src/envelopes.ts",
+            "services/marketplace/drizzle/0005_customer_reviews.sql",
+            "services/marketplace/src/app/customer-reviews.ts",
+            "services/marketplace/src/db/customer-reviews.ts",
+            "services/marketplace/src/db/schema.ts",
+            "services/marketplace/src/domain/customer-review.ts",
+            "services/marketplace/src/http/core-review-signal-sender.ts"
           ],
-          "tests": [],
-          "note": "Envelope builder exists (packages/core-client/src/envelopes.ts) but no production code path emits it; Core consumer is built."
+          "tests": [
+            "services/marketplace/src/__tests__/customer-reviews.integration.test.ts",
+            "services/marketplace/src/__tests__/customer-review.test.ts"
+          ],
+          "note": "Market ADR-078 (PR #56): store reviews write the signal into a durable outbox in the same transaction, and `review-relay` sends it to POST /v1/events. Tested in-process with a substitute sender; core-e2e does not yet send review signals to a real CORE."
         }
       ]
     },
@@ -596,10 +605,20 @@
         {
           "repo": "wasla-market",
           "role": "producer",
-          "status": "planned",
-          "evidence": [],
-          "tests": [],
-          "note": "No Market envelope or emitter for review retraction yet; Core consumer is built."
+          "status": "implemented",
+          "evidence": [
+            "packages/core-client/src/envelopes.ts",
+            "services/marketplace/drizzle/0005_customer_reviews.sql",
+            "services/marketplace/src/app/customer-reviews.ts",
+            "services/marketplace/src/db/customer-reviews.ts",
+            "services/marketplace/src/db/schema.ts",
+            "services/marketplace/src/domain/customer-review.ts"
+          ],
+          "tests": [
+            "services/marketplace/src/__tests__/customer-reviews.integration.test.ts",
+            "packages/core-client/src/__tests__/client.test.ts"
+          ],
+          "note": "Market ADR-078 (PR #56): store reviews write the signal into a durable outbox in the same transaction, and `review-relay` sends it to POST /v1/events. Tested in-process with a substitute sender; core-e2e does not yet send review signals to a real CORE."
         }
       ]
     },
@@ -1542,7 +1561,8 @@
             "services/delivery/src/core-bridge/relay.ts"
           ],
           "tests": [
-            "services/delivery/src/__tests__/core-cross-system.integration.test.ts"
+            "services/delivery/src/__tests__/core-cross-system.integration.test.ts",
+            "services/marketplace/src/__tests__/customer-reviews.integration.test.ts"
           ]
         },
         {
@@ -1944,38 +1964,5 @@
       "pattern": "\"commit\":\\s*\"([0-9a-f]{40})\""
     }
   ],
-  "waivers": [
-    {
-      "kind": "pin",
-      "repo": "wasla-market",
-      "coreSha": "7dcd07fe6f8e16505461415338b3be84538d9d48",
-      "contracts": [
-        "POST /v1/account-links",
-        "GET /v1/account-links/{account_id}",
-        "POST /v1/account-links/unlink"
-      ],
-      "reason": "ADR 0027 adds the account-link API and the account.link permission additively; each consumer's pin is bumped in its own PR right after this Core change merges, which retires this waiver.",
-      "expires": "2026-12-26"
-    },
-    {
-      "kind": "pin",
-      "repo": "wasla-trust",
-      "coreSha": "d329b7d76b8ebb3ec13e3bc2d9c29596d65fd1b2",
-      "contracts": [
-        "POST /v1/account-links",
-        "GET /v1/account-links/{account_id}",
-        "POST /v1/account-links/unlink"
-      ],
-      "reason": "ADR 0027 adds the account-link API and the account.link permission additively; each consumer's pin is bumped in its own PR right after this Core change merges, which retires this waiver.",
-      "expires": "2026-12-26"
-    },
-    {
-      "kind": "vendored",
-      "repo": "wasla-move-pro",
-      "coreSha": "15d470ab536c0a14a49cf5950a235f1489ad93b0",
-      "path": "docs/contracts/core/transport/core-v1.yaml",
-      "reason": "ADR 0027 adds the account-link API and the account.link permission additively; each consumer's pin is bumped in its own PR right after this Core change merges, which retires this waiver.",
-      "expires": "2026-12-26"
-    }
-  ]
+  "waivers": []
 }
