@@ -102,6 +102,7 @@ export const FOREIGN_KEYS = {
     fk("identity_canonical_identity_id_fkey", "canonical_identity_id", "identity", true),
   ],
   identity_link: [fk("identity_link_identity_id_fkey", "identity_id", "identity")],
+  account_link: [fk("account_link_identity_id_fkey", "identity_id", "identity")],
   // A handle naming no identity would be a printed card that resolves to nobody.
   identity_public_handle: [
     fk("identity_public_handle_identity_id_fkey", "identity_id", "identity"),

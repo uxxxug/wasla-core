@@ -82,13 +82,14 @@ import {
   subscription,
   transaction,
   wallet,
+  accountLink,
   type Verdict,
 } from "./support/rows.js";
 
 const url = process.env.DATABASE_URL;
 
 const TABLES = `reputation_signal, notification, notification_recipient, membership,
-  session, principal, identity_link, identity_public_handle, identity, fulfillment, ledger_entry,
+  session, principal, account_link, identity_link, identity_public_handle, identity, fulfillment, ledger_entry,
   ledger_transaction, payment_authorization, wallet, usage_record,
   subscription_period, subscription, plan_grant, plan, event_delivery,
   event_subscription, inbound_event, organization, outbox, inbox,
@@ -450,6 +451,66 @@ const CASES: readonly CheckCase[] = [
           broken(publicHandle(identityId), { qr_token_version: 0 }),
           NO_SCOPE,
         ),
+      );
+    },
+  },
+  {
+    constraint: "account_link_system_check",
+    what: "a link for a product CORE does not link for, which no credential could ever read back",
+    async probe(store) {
+      const { identityId } = await seedPrincipal(store);
+      return refuse(() =>
+        store.identity.insertAccountLink(broken(accountLink(identityId), { system: "wasla-tools" }), NO_SCOPE),
+      );
+    },
+  },
+  {
+    constraint: "account_link_account_id_check",
+    what: "a link to a blank product account, which names nobody",
+    async probe(store) {
+      const { identityId } = await seedPrincipal(store);
+      return refuse(() =>
+        store.identity.insertAccountLink(broken(accountLink(identityId), { account_id: "  " }), NO_SCOPE),
+      );
+    },
+  },
+  {
+    constraint: "account_link_basis_channel_check",
+    what: "a link resting on a channel no product can verify, which is a link on similar data",
+    async probe(store) {
+      const { identityId } = await seedPrincipal(store);
+      return refuse(() =>
+        store.identity.insertAccountLink(broken(accountLink(identityId), { basis_channel_type: "web" }), NO_SCOPE),
+      );
+    },
+  },
+  {
+    constraint: "account_link_basis_external_id_check",
+    what: "a link resting on a blank channel identifier",
+    async probe(store) {
+      const { identityId } = await seedPrincipal(store);
+      return refuse(() =>
+        store.identity.insertAccountLink(broken(accountLink(identityId), { basis_external_id: " " }), NO_SCOPE),
+      );
+    },
+  },
+  {
+    constraint: "account_link_status_check",
+    what: "a link in a state neither active nor ended, which the uniqueness rules would not see",
+    async probe(store) {
+      const { identityId } = await seedPrincipal(store);
+      return refuse(() =>
+        store.identity.insertAccountLink(broken(accountLink(identityId), { status: "merged" }), NO_SCOPE),
+      );
+    },
+  },
+  {
+    constraint: "account_link_unlinked_presence",
+    what: "an ended link that does not say when it ended",
+    async probe(store) {
+      const { identityId } = await seedPrincipal(store);
+      return refuse(() =>
+        store.identity.insertAccountLink(broken(accountLink(identityId), { status: "unlinked", unlinked_at: null }), NO_SCOPE),
       );
     },
   },

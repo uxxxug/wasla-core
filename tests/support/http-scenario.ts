@@ -382,6 +382,46 @@ export async function runScenario(): Promise<Scenario> {
     return answer;
   };
 
+  // ── account links (ADR 0027): a product's own service credential ──
+  const asMarket = async (method: string, template: string, url: string, body?: unknown) => {
+    const headers = { authorization: `Bearer ${marketSession.token}`, ...retryKey(method) };
+    const response = await core.router.handle({ method, url, headers, ...(body === undefined ? {} : { body }) });
+    const answer: Answer = {
+      label: `${method} ${contractPath(template)}`,
+      request: { method, template, url, ...(body === undefined ? {} : { body }), headers },
+      status: response.status,
+      body: response.body,
+      headers: response.headers as Record<string, string> | undefined,
+    };
+    answers.set(answer.label, answer);
+    return answer;
+  };
+  // Two accounts: one linked and unlinked, one linked and left active. The
+  // order matters to the files that re-send what was recorded: the last
+  // recorded link is the one still standing, so a re-send is a true retry and
+  // not a re-link after an unlink (which correctly creates a new row).
+  await asMarket("POST", "/v1/account-links", "/v1/account-links", {
+    account_id: "response-gate-former-account",
+    channel_type: "telegram",
+    external_id: "response-gate-former-subject",
+    verified_at: START.toISOString(),
+  });
+  await asMarket("POST", "/v1/account-links/unlink", "/v1/account-links/unlink", {
+    account_id: "response-gate-former-account",
+    reason: "response gate",
+  });
+  await asMarket("POST", "/v1/account-links", "/v1/account-links", {
+    account_id: "response-gate-account",
+    channel_type: "telegram",
+    external_id: "response-gate-subject",
+    verified_at: START.toISOString(),
+  });
+  await asMarket(
+    "GET",
+    "/v1/account-links/:account_id",
+    "/v1/account-links/response-gate-account",
+  );
+
   const orderReference = "response-gate-order";
   await post(
     "/v1/events",

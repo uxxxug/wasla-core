@@ -600,6 +600,7 @@ const NOT_LISTINGS: Readonly<Record<string, string>> = {
   "/ready": "readiness, one object",
   "/metrics": "Prometheus exposition, not JSON rows",
   "/v1/sessions/current": "the caller's own session, one object",
+  "/v1/account-links/:account_id": "one product account's active link, by its key, or a 404",
   "/v1/organizations/:organization_id": "one organization by id",
   "/v1/fulfillments/:fulfillment_id": "one fulfillment by id",
   "/v1/plans/:plan_id": "one plan; its grants are gated by the module parity suite",

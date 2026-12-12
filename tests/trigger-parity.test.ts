@@ -66,6 +66,7 @@ import {
 } from "../src/platform/persistence/transition-rules.js";
 import { NO_SCOPE } from "../src/platform/persistence/transaction.js";
 import {
+  accountLink,
   LATER,
   NOW,
   period,
@@ -73,6 +74,7 @@ import {
   refuse,
   seedAuthorization,
   seedOrganization,
+  seedPrincipal,
   signal,
   subscription,
   wallet,
@@ -81,7 +83,7 @@ import {
 
 const url = process.env.DATABASE_URL;
 
-const TABLES = `reputation_signal, notification, notification_recipient, membership,
+const TABLES = `account_link, reputation_signal, notification, notification_recipient, membership,
   session, principal, identity_link, identity, fulfillment, ledger_entry,
   ledger_transaction, payment_authorization, wallet, usage_record,
   subscription_period, subscription, plan_grant, plan, event_delivery,
@@ -339,6 +341,38 @@ const CASES: readonly TriggerCase[] = [
     ],
   },
 
+  {
+    trigger: "account_link_transition",
+    refusals: [
+      {
+        what: "moves a product account to another person, which is a silent merge of two people",
+        says: "only active -> unlinked is allowed",
+        async run(store) {
+          const { identityId } = await seedPrincipal(store);
+          const { identityId: otherId } = await seedPrincipal(store);
+          const row = accountLink(identityId);
+          await store.identity.insertAccountLink(row, NO_SCOPE);
+          return refuse(() =>
+            store.identity.updateAccountLink({ ...row, identity_id: otherId }, NO_SCOPE),
+          );
+        },
+      },
+      {
+        what: "revives an unlinked link, which would erase the record that it was ended",
+        says: "an unlinked link is final",
+        async run(store) {
+          const { identityId } = await seedPrincipal(store);
+          const row = accountLink(identityId);
+          await store.identity.insertAccountLink(row, NO_SCOPE);
+          await store.identity.updateAccountLink({ ...row, status: "unlinked", unlinked_at: LATER }, NO_SCOPE);
+          return refuse(() =>
+            store.identity.updateAccountLink({ ...row, status: "active", unlinked_at: null }, NO_SCOPE),
+          );
+        },
+      },
+    ],
+  },
+
   // ---- deferred: the constraint triggers ---------------------------------
   {
     trigger: "ledger_transaction_balance",
@@ -542,6 +576,13 @@ const CASES: readonly TriggerCase[] = [
       { port: "money", method: "updateEntry" },
       { port: "money", method: "deleteEntry" },
       { port: "money", method: "updateTransaction" },
+    ],
+  },
+  {
+    trigger: "account_link_no_delete",
+    absentOperations: [
+      { port: "identity", method: "deleteAccountLink" },
+      { port: "identity", method: "removeAccountLink" },
     ],
   },
   {
@@ -767,7 +808,8 @@ describe.skipIf(!url)("trigger parity against the live schema", () => {
     const postgres = backends.find((candidate) => candidate.name === "postgres");
     const live = (await postgres?.triggers?.()) ?? [];
     // 13 since 0024 added ledger_transaction_provider_payment_agrees.
-    expect(live.length, "no triggers read from the catalog: the gate would pass vacuously").toBe(13);
+    // 15 since 0026 added account_link_transition and account_link_no_delete.
+    expect(live.length, "no triggers read from the catalog: the gate would pass vacuously").toBe(15);
     const inventoried = new Set(inventoriedTriggers());
     const unaccounted = live
       .map((trigger) => trigger.trigger)

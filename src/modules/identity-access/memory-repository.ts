@@ -3,10 +3,11 @@ import {
   journalMapWrite,
   type TransactionScope,
 } from "../../platform/persistence/transaction.js";
-import type { ChannelType, Identity, IdentityLink, Membership, Principal, Session } from "./domain.js";
+import type { AccountLink, AccountSystem, ChannelType, Identity, IdentityLink, Membership, Principal, Session } from "./domain.js";
 import type { IdentityRepository } from "./ports.js";
 import type { IdentityPublicHandle } from "./public-handle.js";
-import { putRow } from "../../platform/persistence/row-rules.js";
+import { putRow, type Row } from "../../platform/persistence/row-rules.js";
+import { assertTransition } from "../../platform/persistence/transition-rules.js";
 import { orderedBy } from "../../platform/persistence/list-order.js";
 
 /**
@@ -21,6 +22,7 @@ export class InMemoryIdentityRepository implements IdentityRepository {
   private sessions = new Map<string, Session>();
   private memberships = new Map<string, Membership>();
   private publicHandles = new Map<string, IdentityPublicHandle>();
+  private accountLinks = new Map<string, AccountLink>();
 
   /**
    * `identity` and `principal` are parents of five keys between them, and the
@@ -34,6 +36,7 @@ export class InMemoryIdentityRepository implements IdentityRepository {
     keys?.attach("session", this.sessions);
     keys?.attach("membership", this.memberships);
     keys?.attach("identity_public_handle", this.publicHandles);
+    keys?.attach("account_link", this.accountLinks);
   }
 
   private linkKey(channelType: ChannelType, externalId: string) {
@@ -104,6 +107,60 @@ export class InMemoryIdentityRepository implements IdentityRepository {
       [...this.links.values()].filter((l) => l.identity_id === identityId),
       (l) => l.created_at,
       (l) => l.identity_link_id,
+    );
+  }
+
+  /**
+   * The two partial unique indexes of migration 0026, checked over active rows
+   * only, in the order Postgres reports them (index creation order).
+   */
+  private assertAccountLinkFree(link: AccountLink): void {
+    if (link.status !== "active") return;
+    for (const existing of this.accountLinks.values()) {
+      if (existing.account_link_id === link.account_link_id || existing.status !== "active") continue;
+      if (existing.system === link.system && existing.account_id === link.account_id) {
+        throw this.duplicate("account_link_account_active_key");
+      }
+      if (existing.identity_id === link.identity_id && existing.system === link.system) {
+        throw this.duplicate("account_link_identity_active_key");
+      }
+    }
+  }
+  async insertAccountLink(link: AccountLink, _scope?: TransactionScope): Promise<void> {
+    if (this.accountLinks.has(link.account_link_id)) throw this.duplicate("account_link_pkey");
+    this.assertAccountLinkFree(link);
+    journalMapWrite(_scope, this.accountLinks, link.account_link_id);
+    putRow("account_link", this.accountLinks, link.account_link_id, link);
+  }
+  async updateAccountLink(link: AccountLink, _scope?: TransactionScope): Promise<void> {
+    const previous = this.accountLinks.get(link.account_link_id);
+    if (!previous) return;
+    // Postgres runs the BEFORE UPDATE trigger before the row reaches the
+    // partial unique indexes, so a rewrite is refused as a rewrite, not as a
+    // duplicate. The trigger is judged first here for the same answer.
+    assertTransition("account_link", previous as unknown as Row, link as unknown as Row, undefined);
+    this.assertAccountLinkFree(link);
+    journalMapWrite(_scope, this.accountLinks, link.account_link_id);
+    putRow("account_link", this.accountLinks, link.account_link_id, link);
+  }
+  async findActiveAccountLink(system: AccountSystem, accountId: string): Promise<AccountLink | undefined> {
+    return [...this.accountLinks.values()].find(
+      (l) => l.status === "active" && l.system === system && l.account_id === accountId,
+    );
+  }
+  async findActiveAccountLinkForIdentity(
+    identityId: string,
+    system: AccountSystem,
+  ): Promise<AccountLink | undefined> {
+    return [...this.accountLinks.values()].find(
+      (l) => l.status === "active" && l.identity_id === identityId && l.system === system,
+    );
+  }
+  async listAccountLinksForIdentity(identityId: string): Promise<AccountLink[]> {
+    return orderedBy(
+      [...this.accountLinks.values()].filter((l) => l.identity_id === identityId),
+      (l) => l.linked_at,
+      (l) => l.account_link_id,
     );
   }
 

@@ -974,6 +974,108 @@
       ]
     },
     {
+      "id": "POST /v1/account-links",
+      "kind": "http",
+      "file": "contracts/openapi/core-v1.yaml",
+      "owner": "wasla-core",
+      "version": "v1",
+      "compatibility": "OpenAPI v1: additive changes only (new optional request fields, new response fields, new operations); breaking changes require /v2 (R-2).",
+      "parties": [
+        {
+          "repo": "wasla-market",
+          "role": "consumer",
+          "status": "planned",
+          "evidence": [],
+          "tests": [],
+          "note": "ADR 0027 (owner decision 2026-12-12): each product links its own accounts to a CORE identity with its own service credential on a product-verified channel; no product call exists yet."
+        },
+        {
+          "repo": "wasla-move-pro",
+          "role": "consumer",
+          "status": "planned",
+          "evidence": [],
+          "tests": [],
+          "note": "ADR 0027 (owner decision 2026-12-12): each product links its own accounts to a CORE identity with its own service credential on a product-verified channel; no product call exists yet."
+        },
+        {
+          "repo": "wasla-trust",
+          "role": "consumer",
+          "status": "planned",
+          "evidence": [],
+          "tests": [],
+          "note": "ADR 0027 (owner decision 2026-12-12): each product links its own accounts to a CORE identity with its own service credential on a product-verified channel; no product call exists yet."
+        }
+      ]
+    },
+    {
+      "id": "GET /v1/account-links/{account_id}",
+      "kind": "http",
+      "file": "contracts/openapi/core-v1.yaml",
+      "owner": "wasla-core",
+      "version": "v1",
+      "compatibility": "OpenAPI v1: additive changes only (new optional request fields, new response fields, new operations); breaking changes require /v2 (R-2).",
+      "parties": [
+        {
+          "repo": "wasla-market",
+          "role": "consumer",
+          "status": "planned",
+          "evidence": [],
+          "tests": [],
+          "note": "ADR 0027 (owner decision 2026-12-12): each product links its own accounts to a CORE identity with its own service credential on a product-verified channel; no product call exists yet."
+        },
+        {
+          "repo": "wasla-move-pro",
+          "role": "consumer",
+          "status": "planned",
+          "evidence": [],
+          "tests": [],
+          "note": "ADR 0027 (owner decision 2026-12-12): each product links its own accounts to a CORE identity with its own service credential on a product-verified channel; no product call exists yet."
+        },
+        {
+          "repo": "wasla-trust",
+          "role": "consumer",
+          "status": "planned",
+          "evidence": [],
+          "tests": [],
+          "note": "ADR 0027 (owner decision 2026-12-12): each product links its own accounts to a CORE identity with its own service credential on a product-verified channel; no product call exists yet."
+        }
+      ]
+    },
+    {
+      "id": "POST /v1/account-links/unlink",
+      "kind": "http",
+      "file": "contracts/openapi/core-v1.yaml",
+      "owner": "wasla-core",
+      "version": "v1",
+      "compatibility": "OpenAPI v1: additive changes only (new optional request fields, new response fields, new operations); breaking changes require /v2 (R-2).",
+      "parties": [
+        {
+          "repo": "wasla-market",
+          "role": "consumer",
+          "status": "planned",
+          "evidence": [],
+          "tests": [],
+          "note": "ADR 0027 (owner decision 2026-12-12): each product links its own accounts to a CORE identity with its own service credential on a product-verified channel; no product call exists yet."
+        },
+        {
+          "repo": "wasla-move-pro",
+          "role": "consumer",
+          "status": "planned",
+          "evidence": [],
+          "tests": [],
+          "note": "ADR 0027 (owner decision 2026-12-12): each product links its own accounts to a CORE identity with its own service credential on a product-verified channel; no product call exists yet."
+        },
+        {
+          "repo": "wasla-trust",
+          "role": "consumer",
+          "status": "planned",
+          "evidence": [],
+          "tests": [],
+          "note": "ADR 0027 (owner decision 2026-12-12): each product links its own accounts to a CORE identity with its own service credential on a product-verified channel; no product call exists yet."
+        }
+      ]
+    },
+    {
       "id": "GET /v1/sessions/current",
       "kind": "http",
       "file": "contracts/openapi/core-v1.yaml",
@@ -1840,6 +1942,40 @@
       "repo": "wasla-tools",
       "file": "schemas/PIN.json",
       "pattern": "\"commit\":\\s*\"([0-9a-f]{40})\""
+    }
+  ],
+  "waivers": [
+    {
+      "kind": "pin",
+      "repo": "wasla-market",
+      "coreSha": "7dcd07fe6f8e16505461415338b3be84538d9d48",
+      "contracts": [
+        "POST /v1/account-links",
+        "GET /v1/account-links/{account_id}",
+        "POST /v1/account-links/unlink"
+      ],
+      "reason": "ADR 0027 adds the account-link API and the account.link permission additively; each consumer's pin is bumped in its own PR right after this Core change merges, which retires this waiver.",
+      "expires": "2026-12-26"
+    },
+    {
+      "kind": "pin",
+      "repo": "wasla-trust",
+      "coreSha": "d329b7d76b8ebb3ec13e3bc2d9c29596d65fd1b2",
+      "contracts": [
+        "POST /v1/account-links",
+        "GET /v1/account-links/{account_id}",
+        "POST /v1/account-links/unlink"
+      ],
+      "reason": "ADR 0027 adds the account-link API and the account.link permission additively; each consumer's pin is bumped in its own PR right after this Core change merges, which retires this waiver.",
+      "expires": "2026-12-26"
+    },
+    {
+      "kind": "vendored",
+      "repo": "wasla-move-pro",
+      "coreSha": "15d470ab536c0a14a49cf5950a235f1489ad93b0",
+      "path": "docs/contracts/core/transport/core-v1.yaml",
+      "reason": "ADR 0027 adds the account-link API and the account.link permission additively; each consumer's pin is bumped in its own PR right after this Core change merges, which retires this waiver.",
+      "expires": "2026-12-26"
     }
   ]
 }

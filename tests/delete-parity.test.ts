@@ -412,7 +412,8 @@ describe.skipIf(!url)("delete-path parity against the live schema", () => {
     // (ADR 0021). 41 since 0023 added the trust graph's ten: the consent log's
     // `circle_id` is a plain uuid with no key, because a log that cascades with
     // the circle it records is not a log.
-    expect(keys.length, "no keys read: the gate would pass vacuously").toBe(41);
+    // 42 since 0026: account_link.identity_id references identity (ADR 0027).
+    expect(keys.length, "no keys read: the gate would pass vacuously").toBe(42);
     const mismatches: string[] = [];
     for (const key of keys) {
       const declared = REFERENTIAL_ACTIONS[key.conname];

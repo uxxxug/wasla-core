@@ -256,6 +256,37 @@ const reputationAppendOnly: TransitionRule = {
   },
 };
 
+/**
+ * `account_link_transition` (migration 0026, ADR 0027). A link moves once,
+ * active -> unlinked, and nothing else about it changes: who a product account
+ * was linked to is history, and rewriting it would be a silent merge.
+ */
+const accountLinkTransition: TransitionRule = {
+  trigger: "account_link_transition",
+  on: ["update"],
+  reads: [],
+  refusal(_op, next, previous) {
+    if (!previous) return undefined;
+    const id = text(previous, "account_link_id");
+    if (previous["status"] === "unlinked") {
+      return `account_link ${id}: an unlinked link is final`;
+    }
+    const frozen = [
+      "identity_id",
+      "system",
+      "account_id",
+      "basis_channel_type",
+      "basis_external_id",
+      "basis_verified_at",
+      "linked_at",
+    ];
+    if (next["status"] !== "unlinked" || frozen.some((field) => previous[field] !== next[field])) {
+      return `account_link ${id}: only active -> unlinked is allowed`;
+    }
+    return undefined;
+  },
+};
+
 /** The immediate triggers, by the table they fire on. */
 export const TRANSITION_RULES: Readonly<Record<string, readonly TransitionRule[]>> = {
   plan: [planTermsImmutable],
@@ -263,6 +294,7 @@ export const TRANSITION_RULES: Readonly<Record<string, readonly TransitionRule[]
   subscription: [subscriptionCurrencyCheck],
   usage_record: [usageWithinPeriod],
   reputation_signal: [reputationAppendOnly],
+  account_link: [accountLinkTransition],
 };
 
 /**
@@ -309,6 +341,12 @@ export const TRIGGER_INVENTORY: Readonly<Record<string, TriggerEnforcement>> = {
     kind: "deferred",
     table: "subscription_period",
     deferredIn: "InMemorySubscriptionRepository.deferMoneyAgreement",
+  },
+  account_link_transition: { kind: "immediate", table: "account_link" },
+  account_link_no_delete: {
+    kind: "exempt",
+    table: "account_link",
+    why: "the identity port has no operation that deletes an account link; unlinking is an update to status 'unlinked', which account_link_transition judges",
   },
   audit_entry_no_mutation: {
     kind: "exempt",

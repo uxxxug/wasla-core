@@ -63,13 +63,14 @@ import {
   seedSubscription,
   seedWallet,
   signal,
+  accountLink,
   type Verdict,
 } from "./support/rows.js";
 
 const url = process.env.DATABASE_URL;
 
 const TABLES = `reputation_signal, notification, notification_recipient, membership,
-  session, principal, identity_link, identity_public_handle, identity, fulfillment, ledger_entry,
+  session, principal, account_link, identity_link, identity_public_handle, identity, fulfillment, ledger_entry,
   ledger_transaction, payment_authorization, wallet, usage_record,
   subscription_period, subscription, plan_grant, plan, event_delivery,
   event_subscription, inbound_event, organization, outbox, inbox,
@@ -145,6 +146,30 @@ const CASES: readonly ParityCase[] = [
           NO_SCOPE,
         ),
       );
+    },
+  },
+  {
+    rule: "account_link_account_active_key",
+    what: "one product account actively linked to two people, the silent merge ADR 0027 forbids",
+    refusal: "error",
+    async probe(store) {
+      const { identityId: first } = await seedPrincipal(store);
+      const { identityId: second } = await seedPrincipal(store);
+      const taken = accountLink(first);
+      await store.identity.insertAccountLink(taken, NO_SCOPE);
+      return refuse(() =>
+        store.identity.insertAccountLink({ ...accountLink(second), account_id: taken.account_id }, NO_SCOPE),
+      );
+    },
+  },
+  {
+    rule: "account_link_identity_active_key",
+    what: "one person actively linked to two accounts of the same product, which merges two accounts",
+    refusal: "error",
+    async probe(store) {
+      const { identityId } = await seedPrincipal(store);
+      await store.identity.insertAccountLink(accountLink(identityId), NO_SCOPE);
+      return refuse(() => store.identity.insertAccountLink(accountLink(identityId), NO_SCOPE));
     },
   },
   {

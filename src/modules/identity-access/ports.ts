@@ -1,5 +1,5 @@
 import type { TransactionScope } from "../../platform/persistence/transaction.js";
-import type { ChannelType, Identity, IdentityLink, Membership, Principal, Session } from "./domain.js";
+import type { AccountLink, AccountSystem, ChannelType, Identity, IdentityLink, Membership, Principal, Session } from "./domain.js";
 import type { IdentityPublicHandle } from "./public-handle.js";
 
 export interface IdentityRepository {
@@ -11,6 +11,16 @@ export interface IdentityRepository {
   insertLink(link: IdentityLink, scope: TransactionScope): Promise<void>;
   findLink(channelType: ChannelType, externalId: string): Promise<IdentityLink | undefined>;
   listLinksForIdentity(identityId: string): Promise<IdentityLink[]>;
+
+  // Account links (migration 0026, ADR 0027). Only active rows are unique.
+  insertAccountLink(link: AccountLink, scope: TransactionScope): Promise<void>;
+  updateAccountLink(link: AccountLink, scope: TransactionScope): Promise<void>;
+  findActiveAccountLink(system: AccountSystem, accountId: string): Promise<AccountLink | undefined>;
+  findActiveAccountLinkForIdentity(
+    identityId: string,
+    system: AccountSystem,
+  ): Promise<AccountLink | undefined>;
+  listAccountLinksForIdentity(identityId: string): Promise<AccountLink[]>;
 
   insertPrincipal(principal: Principal, scope: TransactionScope): Promise<void>;
   getPrincipal(principalId: string): Promise<Principal | undefined>;

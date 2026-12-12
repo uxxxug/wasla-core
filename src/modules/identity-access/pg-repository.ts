@@ -1,6 +1,8 @@
 import { iso, isoRequired, runner, type Queryable } from "../../platform/persistence/postgres.js";
 import { NO_SCOPE, type TransactionScope } from "../../platform/persistence/transaction.js";
 import type {
+  AccountLink,
+  AccountSystem,
   ChannelType,
   Identity,
   IdentityLink,
@@ -121,6 +123,37 @@ const toMembership = (row: MembershipRow): Membership => ({
 
 const IDENTITY_COLUMNS = `identity_id, status, canonical_identity_id, display_name,
   created_at, updated_at, source_system, legacy_id`;
+const ACCOUNT_LINK_COLUMNS = `account_link_id, identity_id, system, account_id, basis_channel_type,
+  basis_external_id, basis_verified_at, status, linked_at, unlinked_at`;
+
+interface AccountLinkRow {
+  account_link_id: string;
+  identity_id: string;
+  system: AccountLink["system"];
+  account_id: string;
+  basis_channel_type: AccountLink["basis_channel_type"];
+  basis_external_id: string;
+  basis_verified_at: Date | string;
+  status: AccountLink["status"];
+  linked_at: Date | string;
+  unlinked_at: Date | string | null;
+}
+
+function toAccountLink(row: AccountLinkRow): AccountLink {
+  return {
+    account_link_id: row.account_link_id,
+    identity_id: row.identity_id,
+    system: row.system,
+    account_id: row.account_id,
+    basis_channel_type: row.basis_channel_type,
+    basis_external_id: row.basis_external_id,
+    basis_verified_at: isoRequired(row.basis_verified_at),
+    status: row.status,
+    linked_at: isoRequired(row.linked_at),
+    unlinked_at: iso(row.unlinked_at),
+  };
+}
+
 const LINK_COLUMNS = `identity_link_id, identity_id, channel_type, external_id, verified_at, created_at`;
 const SESSION_COLUMNS = `session_id, principal_id, token_hash, channel_type, issued_at, expires_at, revoked_at`;
 const PUBLIC_HANDLE_COLUMNS = `identity_id, wasla_code, qr_token_version, qr_rotated_at, created_at`;
@@ -221,6 +254,82 @@ export class PgIdentityRepository implements IdentityRepository {
       [identityId],
     );
     return result.rows.map(toLink);
+  }
+
+  async insertAccountLink(link: AccountLink, scope: TransactionScope = NO_SCOPE): Promise<void> {
+    await runner(this.pool, scope).query(
+      `insert into account_link (${ACCOUNT_LINK_COLUMNS}) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
+      [
+        link.account_link_id,
+        link.identity_id,
+        link.system,
+        link.account_id,
+        link.basis_channel_type,
+        link.basis_external_id,
+        link.basis_verified_at,
+        link.status,
+        link.linked_at,
+        link.unlinked_at,
+      ],
+    );
+  }
+
+  /**
+   * The only change the port expresses is the unlink. Every column is written,
+   * so a change to a frozen one reaches `account_link_transition` and is refused
+   * there rather than silently dropped here.
+   */
+  async updateAccountLink(link: AccountLink, scope: TransactionScope = NO_SCOPE): Promise<void> {
+    await runner(this.pool, scope).query(
+      `update account_link set identity_id = $2, system = $3, account_id = $4,
+         basis_channel_type = $5, basis_external_id = $6, basis_verified_at = $7,
+         status = $8, linked_at = $9, unlinked_at = $10
+       where account_link_id = $1`,
+      [
+        link.account_link_id,
+        link.identity_id,
+        link.system,
+        link.account_id,
+        link.basis_channel_type,
+        link.basis_external_id,
+        link.basis_verified_at,
+        link.status,
+        link.linked_at,
+        link.unlinked_at,
+      ],
+    );
+  }
+
+  async findActiveAccountLink(system: AccountSystem, accountId: string): Promise<AccountLink | undefined> {
+    const result = await this.pool.query<AccountLinkRow>(
+      `select ${ACCOUNT_LINK_COLUMNS} from account_link
+       where system = $1 and account_id = $2 and status = 'active'`,
+      [system, accountId],
+    );
+    const row = result.rows[0];
+    return row ? toAccountLink(row) : undefined;
+  }
+
+  async findActiveAccountLinkForIdentity(
+    identityId: string,
+    system: AccountSystem,
+  ): Promise<AccountLink | undefined> {
+    const result = await this.pool.query<AccountLinkRow>(
+      `select ${ACCOUNT_LINK_COLUMNS} from account_link
+       where identity_id = $1 and system = $2 and status = 'active'`,
+      [identityId, system],
+    );
+    const row = result.rows[0];
+    return row ? toAccountLink(row) : undefined;
+  }
+
+  async listAccountLinksForIdentity(identityId: string): Promise<AccountLink[]> {
+    const result = await this.pool.query<AccountLinkRow>(
+      `select ${ACCOUNT_LINK_COLUMNS} from account_link
+       where identity_id = $1 order by linked_at, account_link_id`,
+      [identityId],
+    );
+    return result.rows.map(toAccountLink);
   }
 
   async insertPrincipal(principal: Principal, scope: TransactionScope = NO_SCOPE): Promise<void> {

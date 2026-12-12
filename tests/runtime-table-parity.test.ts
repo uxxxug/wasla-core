@@ -201,7 +201,8 @@ describe("runtime tables: the two exemptions, tried rather than trusted", () => 
     // 23 since 0023 added the trust graph: five tables the service writes.
     // 24 since 0024 put provider payments (MOVE PRO, W-7) in the ledger.
     // 25 since 0025 gave each Idempotency-Key record the caller that owns it.
-    expect(forward.length, "no migrations found: the gate would pass vacuously").toBe(25);
+    // 26 since 0026 added the per-product account links (ADR 0027).
+    expect(forward.length, "no migrations found: the gate would pass vacuously").toBe(26);
     const silent = forward.filter((file) => {
       const sql = readFileSync(join(dir, file), "utf8");
       const version = file.replace(/\.sql$/, "");

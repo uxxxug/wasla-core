@@ -5,6 +5,26 @@
 > `docs/governance/DOCUMENTATION_RULE.md`. This file is the Core ledger the gate requires for every
 > implementation change.
 
+## 2026-12-12 — Per-product identities; CORE becomes the account-link layer (ADR 0027)
+
+**Why:** the owner's master completion directive (2026-12-12) decides that MOVE PRO, MARKET and TRUST each keep an
+independent identity source, and that CORE is not imposed as a unified identity provider. It asks for a link layer that
+keeps the product account, the cross-product identifier and sessions/permissions apart, and that never merges accounts or
+links them on similar data. ADR 0003 read as "CORE is the source of truth for identity" contradicted that.
+**What:** ADR 0027 (amends ADR 0003). Migration `0026_account_link` (table `account_link`, two partial unique indexes over
+active links, `account_link_transition` and `account_link_no_delete` triggers, RLS). `AccountLinkService` and three routes:
+`POST /v1/account-links`, `GET /v1/account-links/{account_id}`, `POST /v1/account-links/unlink`, gated on the `service`
+role and the credential's `service_name` (`wasla-market`, `wasla-move`, `wasla-trust`) so no published enum changes. A
+link rests only on an exact product-verified `telegram`, `phone` or `email` identifier; a disagreement is `409`, never a
+merge. Reference-store parity: row rules, column shapes, the foreign key, both unique keys and both triggers. OpenAPI, the
+registry (three HTTP contracts; Market, Move Pro and Trust consumers `planned`) with time-boxed pin/vendored waivers that the
+consumer pin bumps retire, `docs/account-links.md`, the ownership maps and the trigger inventory.
+**Verification:** `tests/account-links.test.ts` (12 cases, memory and PostgreSQL 18: idempotent repeat, cross-product join on
+one verified channel, both no-merge refusals, no matching on similar data, system from the credential, person and unknown
+service refused, verifiable channels only, audited unlink with history, frozen rows, no delete, a two-way race settling
+to one row); full `npm test` on both backends; migration up, down and up again; cross-repository registry check against
+`main` of the five repositories.
+
 ## 2026-12-11 — The registry stops claiming Market consumers no deployed Market path calls
 
 **Why:** a cross-repository audit compared every `wasla-market` consumer marked `implemented` with Market's production

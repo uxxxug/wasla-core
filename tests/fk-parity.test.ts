@@ -89,13 +89,14 @@ import {
   signal,
   subscription,
   transaction,
+  accountLink,
   type Verdict,
 } from "./support/rows.js";
 
 const url = process.env.DATABASE_URL;
 
 const TABLES = `reputation_signal, notification, notification_recipient, membership,
-  session, principal, identity_link, identity_public_handle, identity, fulfillment, ledger_entry,
+  session, principal, account_link, identity_link, identity_public_handle, identity, fulfillment, ledger_entry,
   ledger_transaction, payment_authorization, wallet, usage_record,
   subscription_period, subscription, plan_grant, plan, event_delivery,
   event_subscription, inbound_event, organization, outbox, inbox,
@@ -219,6 +220,13 @@ const CASES: readonly KeyCase[] = [
           NO_SCOPE,
         ),
       );
+    },
+  },
+  {
+    constraint: "account_link_identity_id_fkey",
+    what: "a product account linked to no identity, so two products could not agree who it is",
+    async probe(store) {
+      return refuse(() => store.identity.insertAccountLink(accountLink(absent()), NO_SCOPE));
     },
   },
   {

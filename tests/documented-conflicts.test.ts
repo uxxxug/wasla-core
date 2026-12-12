@@ -187,6 +187,24 @@ async function reuseKey(context: Context, label: string): Promise<Answer> {
 
 const DRIVERS: readonly Driver[] = [
   {
+    label: "POST /v1/account-links",
+    mechanism: "domain",
+    message:
+      "this account is already linked to a different CORE identity; CORE does not merge accounts — unlink it first",
+    run: (context) => {
+      // MARKET's own service credential, as the scenario recorded it; the same
+      // account presented on another verified channel is the conflict.
+      const recorded = context.recorded("POST /v1/account-links");
+      const body = recorded.body as Record<string, unknown>;
+      return context.scenario.core.router.handle({
+        method: "POST",
+        url: recorded.url,
+        headers: { authorization: recorded.headers["authorization"]! },
+        body: { ...body, external_id: "conflict-driver-other-subject" },
+      }) as Promise<Answer>;
+    },
+  },
+  {
     label: "POST /v1/memberships",
     mechanism: "domain",
     message: "membership already exists",

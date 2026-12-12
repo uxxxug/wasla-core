@@ -245,6 +245,19 @@ export const COLUMN_SHAPES: Readonly<Record<string, readonly ColumnShape[]>> = {
     { column: "verified_at", type: "timestamptz", notNull: false },
     { column: "created_at", type: "timestamptz", notNull: true, databaseDefault: "now()" },
   ],
+  // Per-product account links (migration 0026, ADR 0027).
+  account_link: [
+    { column: "account_link_id", type: "uuid", notNull: true },
+    { column: "identity_id", type: "uuid", notNull: true },
+    { column: "system", type: "text", notNull: true },
+    { column: "account_id", type: "text", notNull: true },
+    { column: "basis_channel_type", type: "text", notNull: true },
+    { column: "basis_external_id", type: "text", notNull: true },
+    { column: "basis_verified_at", type: "timestamptz", notNull: true },
+    { column: "status", type: "text", notNull: true },
+    { column: "linked_at", type: "timestamptz", notNull: true },
+    { column: "unlinked_at", type: "timestamptz", notNull: false },
+  ],
   // The public handle of an identity (migration 0022, ADR 0021). Phase 0: the
   // shape exists so a later link moves a value into a column that already has
   // its rules; no producer writes it yet.

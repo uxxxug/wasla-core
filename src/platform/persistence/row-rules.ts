@@ -180,6 +180,9 @@ export const VOCABULARIES = {
     "complaint",
   ],
   reputation_subject_type: ["identity", "organization"],
+  account_system: ["wasla-market", "wasla-move", "wasla-trust"],
+  account_link_basis: ["telegram", "phone", "email"],
+  account_link_status: ["active", "unlinked"],
 } as const satisfies Record<string, readonly string[]>;
 
 /**
@@ -244,6 +247,20 @@ export const ROW_RULES = {
   ],
   identity_link: [
     vocabulary("channel_type", VOCABULARIES.channel_type, "identity_link_channel_type_check"),
+  ],
+  // Migration 0026 (ADR 0027). `account_link_unlinked_presence` couples the
+  // status to its timestamp, so an "unlinked" link always says when.
+  account_link: [
+    vocabulary("system", VOCABULARIES.account_system, "account_link_system_check"),
+    present("account_id", "account_link_account_id_check"),
+    vocabulary("basis_channel_type", VOCABULARIES.account_link_basis, "account_link_basis_channel_check"),
+    present("basis_external_id", "account_link_basis_external_id_check"),
+    vocabulary("status", VOCABULARIES.account_link_status, "account_link_status_check"),
+    {
+      constraint: "account_link_unlinked_presence",
+      fields: ["status", "unlinked_at"],
+      holds: (row) => (at(row, "status") === "unlinked") === !isNull(at(row, "unlinked_at")),
+    },
   ],
   identity_public_handle: [
     // The stored shape of a Wasla ID. The check character is the domain's to
