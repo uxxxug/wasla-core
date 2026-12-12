@@ -8404,3 +8404,6 @@ in a change that touches no verifier file, and the next change moves the files t
   declare the new table so a cascade probe sees it. The PostgreSQL lifecycle
   run truncates the review table between tests, matching the account-link suite,
   because a reused database carried one reviewer queue into the next test.
+  CORE merges before the consumer can vendor the new surface, so the registry
+  carries one time-boxed vendored waiver for `wasla-move-pro` at `b8fc6df`; the
+  consumer's refresh retires it and a follow-up removes the entry.
