@@ -45,6 +45,40 @@ export function runner(pool: Queryable, scope: TransactionScope = NO_SCOPE): Que
 }
 
 /**
+ * Guards a client for as long as it is checked out of the pool.
+ *
+ * The pool listens for `error` only on *idle* clients and removes that listener
+ * at checkout. A checked-out client whose backend dies while no query is in
+ * flight — an administrator terminating it, a server restart, an
+ * `idle_in_transaction_session_timeout` while a decision awaits between two
+ * statements — emits `error` with no listener, and Node kills the process.
+ * Measured: `tests/account-link-race.test.ts` (holder whose connection dies)
+ * crashed the worker with 57P01 before this guard existed.
+ *
+ * The listener records the failure instead, and `release` hands it to the
+ * pool, which then destroys the client rather than lending it out again. A
+ * failed `rollback` is treated the same way: a client whose transaction could
+ * not be ended must never carry that transaction — and any
+ * `pg_advisory_xact_lock` it holds — into the next checkout.
+ */
+function watchCheckedOut(client: PoolClient): { fail(error: unknown): void; release(): void } {
+  let broken: Error | undefined;
+  const onError = (error: Error) => {
+    broken ??= error;
+  };
+  client.on("error", onError);
+  return {
+    fail(error) {
+      broken ??= error instanceof Error ? error : new Error(String(error));
+    },
+    release() {
+      client.removeListener("error", onError);
+      client.release(broken);
+    },
+  };
+}
+
+/**
  * Real transaction boundary: `BEGIN` on a dedicated client, `COMMIT` when the
  * work returns, `ROLLBACK` when it throws. The client is always released.
  *
@@ -59,6 +93,7 @@ export class PgTransactionBoundary implements TransactionBoundary {
     // independently while the outer transaction was still open.
     assertNotNested();
     const client = await this.pool.connect();
+    const connection = watchCheckedOut(client);
     try {
       await client.query("begin");
       const result = await insideTransaction(() => work({ handle: client }));
@@ -67,12 +102,14 @@ export class PgTransactionBoundary implements TransactionBoundary {
     } catch (error) {
       try {
         await client.query("rollback");
-      } catch {
-        // The connection is already broken; the original error is the useful one.
+      } catch (rollbackError) {
+        // The original error is the useful one to throw. The rollback's is kept
+        // only to decide the client's fate below.
+        connection.fail(rollbackError);
       }
       throw error;
     } finally {
-      client.release();
+      connection.release();
     }
   }
 }
@@ -101,6 +138,7 @@ export class ReadOnlyQueryable implements Queryable {
     values?: readonly unknown[],
   ): Promise<QueryResult<R>> {
     const client = await this.pool.connect();
+    const connection = watchCheckedOut(client);
     try {
       await client.query("begin transaction read only");
       const result = await client.query<R>(text, values as unknown[] | undefined);
@@ -109,12 +147,13 @@ export class ReadOnlyQueryable implements Queryable {
     } catch (error) {
       try {
         await client.query("rollback");
-      } catch {
-        // The original error is the useful one.
+      } catch (rollbackError) {
+        // The original error is the useful one; the rollback's only retires the client.
+        connection.fail(rollbackError);
       }
       throw error;
     } finally {
-      client.release();
+      connection.release();
     }
   }
 }

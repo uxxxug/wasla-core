@@ -164,7 +164,7 @@ export class AccountLinkService {
   /**
    * One decision, made on a world that cannot move under it.
    *
-   * Measured defect this replaces (docs/evidence/account-link-race.md): the
+   * Measured defect this replaces (docs/governance/ACCOUNT-LINK-CONCURRENCY.md §3): the
    * reads the decision rests on — the channel's owner, then the account's
    * active link — used to be separate autocommit statements on the pool, each
    * with its own READ COMMITTED snapshot. A twin request that committed between

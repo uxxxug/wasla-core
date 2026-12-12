@@ -122,6 +122,15 @@ expectation changed, no route/status/event/schema/contract change.
 transaction boundary; fails deterministically on the old code, passes on the new. Stability record and traces in
 `docs/governance/ACCOUNT-LINK-CONCURRENCY.md`. Full `npm test` on PostgreSQL 18.7; `check:governance`,
 `check:contracts`, `check:migrations`, `check:test-partition`.
+**Review (2026-12-13):** the review found and fixed four defects on the PR branch. (1) A checked-out pg client whose
+backend died between statements emitted an unhandled `error` and killed the process. `PgTransactionBoundary` and
+`ReadOnlyQueryable` now hold an error listener while a client is checked out and release a broken client, or one whose
+`ROLLBACK` failed, *with* the error, so the pool destroys it. (2) The stepped tests never asserted that B parked or
+that A was blocked by the lock; `expectSerialisedByLock` now checks both, and every iteration checks that no advisory
+lock is still held. (3) The memory lock had no test; the stepped scenarios now also run on the memory backend, and
+keys are de-duplicated because the memory lock is not re-entrant. (4) The stability record held placeholders; it now
+holds measured runs. New tests cover disjoint keys settled by the unique index, an injected failure, a waiter cancelled
+by the database, and a holder whose connection is killed. Mutation checks confirm each test fails without its fix.
 
 ## 2026-12-12 — Finance policies as configuration with provenance (ADR 0029 §6)
 

@@ -159,7 +159,7 @@ export class InMemoryIdentityRepository implements IdentityRepository {
   async lockAccountLinkKeys(scope: TransactionScope, keys: readonly string[]): Promise<void> {
     const journal = journalOf(scope);
     if (!journal) throw new Error("an account-link lock must be taken inside a transaction");
-    for (const key of [...keys].sort()) {
+    for (const key of [...new Set(keys)].sort()) {
       const tail = this.accountLinkLocks.get(key) ?? Promise.resolve();
       let release!: () => void;
       const held = new Promise<void>((resolve) => {

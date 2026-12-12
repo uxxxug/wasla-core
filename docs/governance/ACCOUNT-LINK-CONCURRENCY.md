@@ -124,9 +124,58 @@ channel, an 8-way identical herd (unstepped), and a retry after the race. Each
 asserts status codes, one row, the channel identity count, the review-case count
 and the audit count. Set `WASLA_RACE_TRACE=<file>` to write the first trace.
 
-The file is PostgreSQL-only (it needs `pg_stat_activity` to observe the lock
-wait); the memory backend's lock is covered by the full `account-links` suite
-running on both backends.
+Every stepped scenario also asserts that the interleaving really happened:
+B was parked inside its decision (holding the keys), and A was observed blocked
+on B's keys before B was let go (`expectSerialisedByLock`). Without that, a
+renamed repository method or a lock that never blocks would turn each scenario
+into two sequential calls that pass for the wrong reason. After every iteration
+the test also asserts that no advisory lock is still held by any session of the
+test database (`pg_locks`).
+
+Added in review (PR #118):
+
+| Scenario | Asserts |
+|---|---|
+| Two channels of one person, two accounts of one product (disjoint keys) | the locks do not serialise them; `account_link_identity_active_key` refuses the loser's write, the bounded retry re-reads and answers a real `409 identity_linked_elsewhere`, one row, one case |
+| Error thrown inside the decision (injected at the write) | `500`, `ROLLBACK`, no row, no audit, no outbox, no lock held, the next call is not blocked |
+| Waiter cancelled by the database (`pg_cancel_backend` while waiting on the lock) | the waiter rolls back, the holder still decides alone (`201`), one row, no lock held |
+| Holder's connection killed (`pg_terminate_backend` while idle in transaction) | the server frees its locks, the waiter decides (`201`), the holder answers `5xx`, the process stays up, the pool stays usable |
+| Memory backend, same stepped scenarios + herd + injected failure | same answers as PostgreSQL; gate = A queued inside `lockAccountLinkKeys` behind B's key |
+
+### 5.1 Release of the locks on every path
+
+`pg_advisory_xact_lock` is released by `COMMIT`, `ROLLBACK` or the end of the
+session, so the question is only whether every path ends the transaction.
+`PgTransactionBoundary.run`: success → `COMMIT`; any throw inside the work
+(including `notFound`, store errors, unique violations) → `ROLLBACK`; then the
+client is released in `finally`. Found in review: a checked-out client whose
+backend died while no query was in flight emitted an unhandled `error` event
+and **killed the process** (measured: uncaught `57P01` in the holder-killed
+test). The pool only listens for errors on idle clients. Fixed in
+`watchCheckedOut` (`src/platform/persistence/postgres.ts`): the error is
+recorded, and the client is released *with* it, so the pool destroys it; a
+failed `ROLLBACK` is treated the same way, so a client whose transaction could
+not be ended is never lent out again still holding it. Memory: the journal's
+`settle` runs on commit and on rollback, which runs every release hook.
+
+### 5.2 Deadlock freedom
+
+Every link decision takes exactly the keys `{account:…, channel:…}`,
+de-duplicated and in one total order (string sort), before any read or write,
+and takes no other lock until its staged writes. Two decisions sharing a key
+therefore wait in key order and cannot form a cycle among advisory locks. The
+writes after the locks can wait only on another decision's uncommitted
+unique-index entry; that decision already holds all of its advisory locks and
+never waits on an advisory lock again, so a write-wait cannot close a cycle
+either. The review case is written after the decision's transaction ends.
+Residual: the server locks the 64-bit `hashtextextended` of each key, so two
+distinct keys could collide; a cycle would need two such collisions arranged
+crosswise, and PostgreSQL's deadlock detector would then abort one transaction
+with `40P01` (an error, not a hang). Tested by the herd (8 identical decisions)
+and by every stepped scenario finishing, with no lock left behind.
+
+The memory lock is a per-key FIFO promise queue, keys de-duplicated (it is not
+re-entrant, unlike the advisory lock) and taken in the same order.
 
 ## 6. Stability record
 
@@ -134,8 +183,16 @@ running on both backends.
 |---|---|---|---|
 | `settles two racing links…` (luck-based, unchanged expectation `[200, 201]`) | `main` `743920c` (before) | 20 | **1 failed** (`[201, 409]`) |
 | `tests/account-link-race.test.ts` stepped | `main` `743920c` (before) | 1 | **failed on iteration 0** (deterministic) |
-| STABILITY_AFTER | | | |
-| STABILITY_BEFORE_LUCK | | | |
+| `tests/account-link-race.test.ts` stepped, 17 tests, `WASLA_RACE_ITERATIONS=250` | PR #118 + review fixes | 2 full runs = 500 iterations of each of the 5 looped PostgreSQL scenarios and 5 looped memory scenarios (5,000 stepped/herd decisions per backend), plus the single-shot tests twice | **0 failed** |
+| `settles two racing links…` (luck-based, unchanged expectation `[200, 201]`) | PR #118 + review fixes | 50 | **0 failed** |
+| Mutation: advisory lock replaced by a no-op | review | 1 run | 8 PostgreSQL tests fail (`expectSerialisedByLock` / statuses) — the tests detect a missing lock |
+| Mutation: memory lock does not wait | review | 1 run | 4 memory tests fail |
+| Mutation: `PgTransactionBoundary` without `watchCheckedOut` | review | 1 run | uncaught `57P01` kills the worker (run fails) |
+| Mutation: memory lock without key de-duplication | review | 1 run | repeated-key test times out (self-wait) |
 
-Environment: PostgreSQL 18.7 local (`initdb`, defaults), Node 26.15.0; CI runs
+An earlier version of this table had two placeholder rows (`STABILITY_AFTER`,
+`STABILITY_BEFORE_LUCK`) and no "after" measurement, although the PR text cited
+a 200+ run record here. The rows above replace them with measured runs.
+
+Environment: PostgreSQL 18.7 local (`initdb`, defaults; review runs on 2026-12-13 with 2 CPUs shared), Node 26.15.0; CI runs
 the same files on PostgreSQL 17 in `Verify against PostgreSQL`.

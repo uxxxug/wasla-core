@@ -34,6 +34,10 @@ Owner directive summary: `DIRECTIVE.md` held by the orchestrator (owner message
   root cause proved (decision across two autocommit snapshots), fixed with
   transaction-scoped advisory locks on the account and channel keys. VERIFIED
   locally; evidence `docs/governance/ACCOUNT-LINK-CONCURRENCY.md`.
+- Review 2026-12-13 (PR #118): checked-out client crash on backend death fixed
+  in `PgTransactionBoundary`; stepped tests now prove the lock blocked; memory
+  backend parity tests; cancel/kill/injected-failure tests; stability record
+  measured (2 × 250 iterations, 0 failures; luck-based test 50/50).
 - Next: Core-owned real Core + PostgreSQL fixture for account-link consumers
   (Move Pro, Trust) and a Core CI job running it.
 

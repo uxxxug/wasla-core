@@ -365,7 +365,7 @@ export class PgIdentityRepository implements IdentityRepository {
     if (scope.handle === null || scope.handle === undefined) {
       throw new Error("an account-link lock must be taken inside a transaction");
     }
-    for (const key of [...keys].sort()) {
+    for (const key of [...new Set(keys)].sort()) {
       await runner(this.pool, scope).query(`select pg_advisory_xact_lock(hashtextextended($1, 0))`, [
         `account_link:${key}`,
       ]);
