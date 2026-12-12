@@ -36,6 +36,8 @@ import { IdentityService, type AuthenticatedPrincipal } from "./modules/identity
 import { OrganizationService } from "./modules/organization/service.js";
 import { registerIdentityRoutes } from "./modules/identity-access/http.js";
 import { AccountLinkService } from "./modules/identity-access/account-links.js";
+import { AccountLinkReviewService } from "./modules/identity-access/account-link-review.js";
+import { registerAccountLinkReviewRoutes } from "./modules/identity-access/account-link-review-http.js";
 import { registerAccountLinkRoutes } from "./modules/identity-access/account-links-http.js";
 import { registerOrganizationRoutes } from "./modules/organization/http.js";
 import { MoneyService } from "./modules/money/service.js";
@@ -111,6 +113,7 @@ export interface CoreApp {
   identity: IdentityService;
   /** ADR 0027: which product account is which CORE identity. */
   accountLinks: AccountLinkService;
+  accountLinkReviews: AccountLinkReviewService;
   organization: OrganizationService;
   money: MoneyService;
   /**
@@ -197,7 +200,8 @@ export function createCoreApp(
   // Built before the relay because the notification fan-out resolves addresses
   // through identity's published service.
   const identity = new IdentityService(store.identity, outbox, boundary, audit, clock);
-  const accountLinks = new AccountLinkService(store.identity, outbox, boundary, audit, clock);
+  const accountLinkReviews = new AccountLinkReviewService(store.identity, outbox, boundary, audit, clock);
+  const accountLinks = new AccountLinkService(store.identity, outbox, boundary, audit, clock, accountLinkReviews);
   const fanOut = new DeliveryFanOut(store.delivery, clock, newId);
   // Addresses come from identity links through a port, never from a table this
   // module reads itself (ADR 0016, ADR 0017).
@@ -471,6 +475,7 @@ export function createCoreApp(
   registerMetricsRoutes(router, metrics);
   registerIdentityRoutes(router, identity);
   registerAccountLinkRoutes(router, accountLinks);
+  registerAccountLinkReviewRoutes(router, accountLinkReviews);
   registerOrganizationRoutes(router, organization, identity);
   registerMoneyRoutes(router, money, identity);
   registerFulfillmentRoutes(router, fulfillment, identity);
@@ -504,6 +509,7 @@ export function createCoreApp(
     audit,
     identity,
     accountLinks,
+    accountLinkReviews,
     organization,
     money,
     billing,

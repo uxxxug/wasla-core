@@ -262,6 +262,62 @@ export const ROW_RULES = {
       holds: (row) => (at(row, "status") === "unlinked") === !isNull(at(row, "unlinked_at")),
     },
   ],
+  account_link_review_case: [
+    vocabulary("system", VOCABULARIES.account_system, "account_link_review_system_check"),
+    present("account_id", "account_link_review_account_check"),
+    vocabulary(
+      "conflict_kind",
+      ["account_linked_elsewhere", "identity_linked_elsewhere", "verified_channel_inactive"],
+      "account_link_review_conflict_check",
+    ),
+    vocabulary("channel_type", VOCABULARIES.account_link_basis, "account_link_review_channel_check"),
+    present("channel_external_id", "account_link_review_external_check"),
+    vocabulary(
+      "status",
+      ["open", "in_review", "awaiting_information", "resolved_upheld", "resolved_dismissed", "reopened"],
+      "account_link_review_status_check",
+    ),
+    {
+      constraint: "account_link_review_decision_check",
+      fields: ["decision"],
+      holds: (row) => {
+        const value = at(row, "decision");
+        return isNull(value) || value === "upheld" || value === "dismissed";
+      },
+    },
+    {
+      constraint: "account_link_review_resolved_presence",
+      fields: ["status", "resolved_at", "decision", "resolved_by_principal_id"],
+      holds: (row) => {
+        const resolved = at(row, "status") === "resolved_upheld" || at(row, "status") === "resolved_dismissed";
+        // One-way: a reopened case keeps the decision it appeals.
+        if (!resolved) return true;
+        return (
+          !isNull(at(row, "resolved_at")) && !isNull(at(row, "decision")) && !isNull(at(row, "resolved_by_principal_id"))
+        );
+      },
+    },
+    {
+      constraint: "account_link_review_decision_matches_status",
+      fields: ["status", "decision"],
+      holds: (row) => {
+        const status = at(row, "status");
+        const decision = at(row, "decision");
+        if (status === "resolved_upheld") return decision === "upheld";
+        if (status === "resolved_dismissed") return decision === "dismissed";
+        return true;
+      },
+    },
+    {
+      constraint: "account_link_review_assignment_check",
+      fields: ["status", "assigned_reviewer_principal_id"],
+      holds: (row) => {
+        const status = at(row, "status");
+        if (status !== "in_review" && status !== "awaiting_information") return true;
+        return !isNull(at(row, "assigned_reviewer_principal_id"));
+      },
+    },
+  ],
   identity_public_handle: [
     // The stored shape of a Wasla ID. The check character is the domain's to
     // verify (`public-handle.ts`); the schema constrains the shape only, and

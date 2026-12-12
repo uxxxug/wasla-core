@@ -1,0 +1,65 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.wasla/events/core.identity.account_link_review.opened.v1.schema.json",
+  "title": "core.identity.account_link_review.opened v1",
+  "description": "A conflict that CORE refused to resolve by merging was given a review case (ADR 0031). Emitted by CORE through its outbox, in the same transaction that inserts the case, when a product's account-link attempt is refused because the account is already linked to a different identity, the verified channel already links another account in the same product, or the verified channel belongs to an identity that is not active. The event records which case exists, for which product account and why; it does not carry the channel identifier, the evidence, or either identity id, because a consumer of this event needs to route and count cases, not to adjudicate them — a reviewer reads the case itself through the review API, where authorization is enforced. Exactly one event is emitted when the case is created. An idempotent repeat of the same conflict finds the live case and emits nothing, and a race that loses the unique live-case index emits nothing because its transaction rolls back. Nothing in this event changes an account link: the refusal committed no link, and the case is a record of the conflict, not a resolution. Owner: CORE. Consumer: none required (operational signal; the review queue is read through the API). Delivery: CORE outbox, at-least-once. Idempotency key for any future consumer: review_case_id, which is stable for the life of the case.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "review_case_id",
+    "system",
+    "account_id",
+    "conflict_kind",
+    "status",
+    "opened_at"
+  ],
+  "properties": {
+    "review_case_id": {
+      "type": "string",
+      "format": "uuid",
+      "description": "The case's stable identifier. A repeat of the same conflict while the case is live resolves to this same id and publishes nothing new."
+    },
+    "system": {
+      "type": "string",
+      "enum": [
+        "wasla-market",
+        "wasla-move",
+        "wasla-trust"
+      ],
+      "description": "The product whose account-link attempt was refused. The case belongs to this product; no other product may read it."
+    },
+    "account_id": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The product's own account id that the refused link named. CORE never interprets it beyond the product's namespace."
+    },
+    "conflict_kind": {
+      "type": "string",
+      "enum": [
+        "account_linked_elsewhere",
+        "identity_linked_elsewhere",
+        "verified_channel_inactive"
+      ],
+      "description": "Why the link was refused: the account is already linked to a different CORE identity; the verified channel already links another account in the same product; or the verified channel belongs to an identity that is not active."
+    },
+    "status": {
+      "const": "open",
+      "description": "The status at the moment the case was opened. Always `open`: later transitions are separate facts and are not re-published as this event."
+    },
+    "opened_at": {
+      "type": "string",
+      "format": "date-time",
+      "description": "When CORE committed the case (CORE's clock)."
+    }
+  },
+  "examples": [
+    {
+      "review_case_id": "6f1c2a54-4d3e-4f7a-9a1e-2b8c5d0e7f31",
+      "system": "wasla-market",
+      "account_id": "mkt-user-1",
+      "conflict_kind": "account_linked_elsewhere",
+      "status": "open",
+      "opened_at": "2026-12-12T09:00:00.000Z"
+    }
+  ]
+}

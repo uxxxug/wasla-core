@@ -422,6 +422,61 @@ export async function runScenario(): Promise<Scenario> {
     "/v1/account-links/response-gate-account",
   );
 
+  // ── account-link review (ADR 0031) ──
+  // A conflict is made against the account linked above, on a different
+  // verified channel, so the case is real. The refused call is not recorded:
+  // the contract's successful `POST /v1/account-links` answer above is the one
+  // the response gate must keep checking.
+  const conflict = await core.router.handle({
+    method: "POST",
+    url: "/v1/account-links",
+    headers: { authorization: `Bearer ${marketSession.token}` },
+    body: {
+      account_id: "response-gate-account",
+      channel_type: "telegram",
+      external_id: "response-gate-other-subject",
+      verified_at: START.toISOString(),
+    },
+  });
+  const reviewCaseId = (conflict.body as { details?: { review_case_id?: string } }).details?.review_case_id;
+  if (!reviewCaseId) throw new Error("the response-gate scenario could not open a review case");
+  await call("GET", "/v1/account-link-review-cases", "/v1/account-link-review-cases");
+  await call(
+    "GET",
+    "/v1/account-link-review-cases/:review_case_id",
+    `/v1/account-link-review-cases/${reviewCaseId}`,
+  );
+  await call(
+    "POST",
+    "/v1/account-link-review-cases/:review_case_id/assign",
+    `/v1/account-link-review-cases/${reviewCaseId}/assign`,
+    { reviewer_principal_id: principalId },
+  );
+  await call(
+    "POST",
+    "/v1/account-link-review-cases/:review_case_id/information-request",
+    `/v1/account-link-review-cases/${reviewCaseId}/information-request`,
+    { reason: "response gate asks for proof" },
+  );
+  await call(
+    "POST",
+    "/v1/account-link-review-cases/:review_case_id/information-response",
+    `/v1/account-link-review-cases/${reviewCaseId}/information-response`,
+    { reason: "response gate records the proof" },
+  );
+  await call(
+    "POST",
+    "/v1/account-link-review-cases/:review_case_id/decision",
+    `/v1/account-link-review-cases/${reviewCaseId}/decision`,
+    { decision: "dismissed", reason: "response gate decides" },
+  );
+  await call(
+    "POST",
+    "/v1/account-link-review-cases/:review_case_id/appeal",
+    `/v1/account-link-review-cases/${reviewCaseId}/appeal`,
+    { reason: "response gate appeals" },
+  );
+
   const orderReference = "response-gate-order";
   await post(
     "/v1/events",

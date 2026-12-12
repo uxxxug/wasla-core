@@ -185,6 +185,98 @@ async function reuseKey(context: Context, label: string): Promise<Answer> {
   return context.send("POST", recorded.url, { ...body, name: `${String(body.name)} (changed)` }, key);
 }
 
+/**
+ * A reviewer principal with its own credential, and the HTTP call shape its
+ * routes need. Created through the service because the scenario exposes one
+ * administrator token and the review routes need an assignee's principal id,
+ * which no recorded request carries.
+ */
+async function reviewActor(
+  context: Context,
+  suffix: string,
+): Promise<{ token: string; principalId: string }> {
+  const core = context.scenario.core;
+  const registered = await core.identity.registerIdentity({
+    channel_type: "partner_api",
+    external_id: `conflict-reviewer-${suffix}`,
+    display_name: `Conflict Reviewer ${suffix}`,
+    correlation_id: CORR,
+  });
+  const organization = await core.organization.create({
+    name: `Conflict Driver ${suffix}`,
+    country_code: "SA",
+    correlation_id: CORR,
+  });
+  await core.identity.grantMembership({
+    principal_id: registered.principal.principal_id,
+    organization_id: organization.organization_id,
+    roles: ["support_agent"],
+    correlation_id: CORR,
+  });
+  const session = await core.identity.issueSession({
+    principal_id: registered.principal.principal_id,
+    channel_type: "partner_api",
+    correlation_id: CORR,
+  });
+  return { token: session.token, principalId: registered.principal.principal_id };
+}
+
+let reviewKeys = 0;
+function reviewSend(
+  context: Context,
+  token: string,
+  method: string,
+  url: string,
+  body?: unknown,
+): Promise<Answer> {
+  return context.scenario.core.router.handle({
+    method,
+    url,
+    headers: { authorization: `Bearer ${token}`, "idempotency-key": `conflict-review-${++reviewKeys}` },
+    ...(body === undefined ? {} : { body }),
+  }) as Promise<Answer>;
+}
+
+/**
+ * Makes a real conflict for a fresh account and returns the case it opened.
+ * MARKET's recorded credential is the one the contract already publishes, so
+ * the setup uses the same product the review case belongs to.
+ */
+async function openedReviewCase(context: Context, accountId: string): Promise<string> {
+  const recorded = context.recorded("POST /v1/account-links");
+  const authorization = recorded.headers["authorization"]!;
+  const verifiedAt = (recorded.body as { verified_at: string }).verified_at;
+  const link = (externalId: string) =>
+    context.scenario.core.router.handle({
+      method: "POST",
+      url: "/v1/account-links",
+      headers: { authorization },
+      body: { account_id: accountId, channel_type: "telegram", external_id: externalId, verified_at: verifiedAt },
+    });
+  const first = await link(`${accountId}-first`);
+  if (first.status !== 201) throw new Error(`conflict setup could not link ${accountId}: ${first.status}`);
+  const conflict = await link(`${accountId}-second`);
+  const reviewCaseId = (conflict.body as { details?: { review_case_id?: string } }).details?.review_case_id;
+  if (conflict.status !== 409 || reviewCaseId === undefined) {
+    throw new Error(`conflict setup did not open a review case for ${accountId}`);
+  }
+  return reviewCaseId;
+}
+
+/** Assigns the case to the driver's reviewer and, optionally, resolves it. */
+async function assignedCase(
+  context: Context,
+  suffix: string,
+): Promise<{ reviewCaseId: string; token: string }> {
+  const actor = await reviewActor(context, suffix);
+  const reviewCaseId = await openedReviewCase(context, `conflict-driver-${suffix}`);
+  const assigned = await reviewSend(context, actor.token, "POST", `/v1/account-link-review-cases/${reviewCaseId}/assign`, {
+    reviewer_principal_id: actor.principalId,
+  });
+  if (assigned.status !== 200) throw new Error(`conflict setup could not assign ${reviewCaseId}: ${assigned.status}`);
+  return { reviewCaseId, token: actor.token };
+}
+
 const DRIVERS: readonly Driver[] = [
   {
     label: "POST /v1/account-links",
@@ -397,6 +489,69 @@ const DRIVERS: readonly Driver[] = [
     },
   },
   {
+    label: "POST /v1/account-link-review-cases/{review_case_id}/information-request",
+    mechanism: "domain",
+    message: "that transition is not permitted for this case",
+    run: async (context) => {
+      // A resolved case cannot return to awaiting information: the decision is
+      // the end of that line, and only an appeal reopens it.
+      const { reviewCaseId, token } = await assignedCase(context, "info-request");
+      const decided = await reviewSend(context, token, "POST", `/v1/account-link-review-cases/${reviewCaseId}/decision`, {
+        decision: "dismissed",
+        reason: "driver resolves before asking",
+      });
+      if (decided.status !== 200) throw new Error(`conflict setup could not decide ${reviewCaseId}`);
+      return reviewSend(context, token, "POST", `/v1/account-link-review-cases/${reviewCaseId}/information-request`, {
+        reason: "driver asks after resolution",
+      });
+    },
+  },
+  {
+    label: "POST /v1/account-link-review-cases/{review_case_id}/information-response",
+    mechanism: "domain",
+    message: "that transition is not permitted for this case",
+    run: async (context) => {
+      const { reviewCaseId, token } = await assignedCase(context, "info-response");
+      const decided = await reviewSend(context, token, "POST", `/v1/account-link-review-cases/${reviewCaseId}/decision`, {
+        decision: "dismissed",
+        reason: "driver resolves before answering",
+      });
+      if (decided.status !== 200) throw new Error(`conflict setup could not decide ${reviewCaseId}`);
+      return reviewSend(context, token, "POST", `/v1/account-link-review-cases/${reviewCaseId}/information-response`, {
+        reason: "driver answers after resolution",
+      });
+    },
+  },
+  {
+    label: "POST /v1/account-link-review-cases/{review_case_id}/decision",
+    mechanism: "domain",
+    message: "that transition is not permitted for this case",
+    run: async (context) => {
+      // Deciding while information is outstanding is refused: the reviewer
+      // asked for facts and has not recorded that they arrived.
+      const { reviewCaseId, token } = await assignedCase(context, "decision");
+      const asked = await reviewSend(context, token, "POST", `/v1/account-link-review-cases/${reviewCaseId}/information-request`, {
+        reason: "driver asks before deciding",
+      });
+      if (asked.status !== 200) throw new Error(`conflict setup could not ask on ${reviewCaseId}`);
+      return reviewSend(context, token, "POST", `/v1/account-link-review-cases/${reviewCaseId}/decision`, {
+        decision: "upheld",
+        reason: "driver decides too early",
+      });
+    },
+  },
+  {
+    label: "POST /v1/account-link-review-cases/{review_case_id}/appeal",
+    mechanism: "domain",
+    message: "only a resolved case can be appealed",
+    run: async (context) => {
+      const reviewCaseId = await openedReviewCase(context, "conflict-driver-appeal");
+      return context.send("POST", `/v1/account-link-review-cases/${reviewCaseId}/appeal`, {
+        reason: "driver appeals an open case",
+      });
+    },
+  },
+  {
     label: "POST /v1/subscriptions/{subscription_id}/cancel",
     mechanism: "domain",
     message: "subscription has already expired",
@@ -546,12 +701,16 @@ describe("the documented conflict surface", () => {
       if (again.status === 409) produced.push(label);
     }
     expect(produced.filter((label) => !documents409.has(label))).toEqual([]);
-    // Exactly the five keyed creates whose recorded body has a field this rule
-    // can change into something still valid. `POST /v1/subscriptions` is keyed
-    // too, and its documented `409` is driven by the domain driver above; every
-    // field of its body is an identifier, so changing one answers `400` rather
-    // than reaching the key at all.
+    // Exactly the keyed writes whose recorded body has a field this rule can
+    // change into something still valid. `POST /v1/subscriptions` is keyed too,
+    // and its documented `409` is driven by the domain driver above; every field
+    // of its body is an identifier, so changing one answers `400` rather than
+    // reaching the key at all. The two review routes join the list through their
+    // free-text `reason`, which stays valid when changed, so the same key with a
+    // different request reaches the platform's key-reuse refusal.
     expect(produced.sort()).toEqual([
+      "POST /v1/account-link-review-cases/{review_case_id}/appeal",
+      "POST /v1/account-link-review-cases/{review_case_id}/information-request",
       "POST /v1/geography/cities",
       "POST /v1/geography/countries",
       "POST /v1/geography/service-areas",

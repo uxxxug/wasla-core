@@ -208,6 +208,21 @@
       ]
     },
     {
+      "id": "core.identity.account_link_review.opened.v1",
+      "kind": "event",
+      "file": "contracts/events/core.identity.account_link_review.opened.v1.schema.json",
+      "owner": "wasla-core",
+      "version": "v1",
+      "compatibility": "Additive optional fields only within v1; removing/renaming a field or changing a type requires a new .vN schema file and both versions published during migration (R-2/R-3).",
+      "parties": [
+        {
+          "repo": "wasla-core",
+          "role": "producer",
+          "status": "implemented"
+        }
+      ]
+    },
+    {
       "id": "core.identity.verified.v1",
       "kind": "event",
       "file": "contracts/events/core.identity.verified.v1.schema.json",
@@ -989,6 +1004,118 @@
             "services/marketplace/src/__tests__/core-owner-http.integration.test.ts"
           ],
           "note": "Production path: services/marketplace/src/http/core-identity-directory.ts verifies a store owner's Core identity through CoreClient.getIdentity (client.ts holds the literal path)."
+        }
+      ]
+    },
+    {
+      "id": "GET /v1/account-link-review-cases",
+      "kind": "http",
+      "file": "contracts/openapi/core-v1.yaml",
+      "owner": "wasla-core",
+      "version": "v1",
+      "compatibility": "OpenAPI v1: additive changes only (new optional request fields, new response fields, new operations); breaking changes require /v2 (R-2).",
+      "parties": [
+        {
+          "repo": "wasla-core",
+          "role": "producer",
+          "status": "implemented",
+          "note": "The reviewer queue for account-link review cases (ADR 0031). Read by the authorized reviewer surface, not by products."
+        }
+      ]
+    },
+    {
+      "id": "GET /v1/account-link-review-cases/{review_case_id}",
+      "kind": "http",
+      "file": "contracts/openapi/core-v1.yaml",
+      "owner": "wasla-core",
+      "version": "v1",
+      "compatibility": "OpenAPI v1: additive changes only (new optional request fields, new response fields, new operations); breaking changes require /v2 (R-2).",
+      "parties": [
+        {
+          "repo": "wasla-core",
+          "role": "producer",
+          "status": "implemented",
+          "note": "One review case, read by its owning product or a reviewer (ADR 0031)."
+        }
+      ]
+    },
+    {
+      "id": "POST /v1/account-link-review-cases/{review_case_id}/assign",
+      "kind": "http",
+      "file": "contracts/openapi/core-v1.yaml",
+      "owner": "wasla-core",
+      "version": "v1",
+      "compatibility": "OpenAPI v1: additive changes only (new optional request fields, new response fields, new operations); breaking changes require /v2 (R-2).",
+      "parties": [
+        {
+          "repo": "wasla-core",
+          "role": "producer",
+          "status": "implemented",
+          "note": "Assign a review case to a reviewer (ADR 0031)."
+        }
+      ]
+    },
+    {
+      "id": "POST /v1/account-link-review-cases/{review_case_id}/information-request",
+      "kind": "http",
+      "file": "contracts/openapi/core-v1.yaml",
+      "owner": "wasla-core",
+      "version": "v1",
+      "compatibility": "OpenAPI v1: additive changes only (new optional request fields, new response fields, new operations); breaking changes require /v2 (R-2).",
+      "parties": [
+        {
+          "repo": "wasla-core",
+          "role": "producer",
+          "status": "implemented",
+          "note": "Ask the product for information on a review case (ADR 0031)."
+        }
+      ]
+    },
+    {
+      "id": "POST /v1/account-link-review-cases/{review_case_id}/information-response",
+      "kind": "http",
+      "file": "contracts/openapi/core-v1.yaml",
+      "owner": "wasla-core",
+      "version": "v1",
+      "compatibility": "OpenAPI v1: additive changes only (new optional request fields, new response fields, new operations); breaking changes require /v2 (R-2).",
+      "parties": [
+        {
+          "repo": "wasla-core",
+          "role": "producer",
+          "status": "implemented",
+          "note": "Record that requested information arrived (ADR 0031)."
+        }
+      ]
+    },
+    {
+      "id": "POST /v1/account-link-review-cases/{review_case_id}/decision",
+      "kind": "http",
+      "file": "contracts/openapi/core-v1.yaml",
+      "owner": "wasla-core",
+      "version": "v1",
+      "compatibility": "OpenAPI v1: additive changes only (new optional request fields, new response fields, new operations); breaking changes require /v2 (R-2).",
+      "parties": [
+        {
+          "repo": "wasla-core",
+          "role": "producer",
+          "status": "implemented",
+          "note": "Decide a review case; never links, unlinks or merges (ADR 0031)."
+        }
+      ]
+    },
+    {
+      "id": "POST /v1/account-link-review-cases/{review_case_id}/appeal",
+      "kind": "http",
+      "file": "contracts/openapi/core-v1.yaml",
+      "owner": "wasla-core",
+      "version": "v1",
+      "compatibility": "OpenAPI v1: additive changes only (new optional request fields, new response fields, new operations); breaking changes require /v2 (R-2).",
+      "parties": [
+        {
+          "repo": "wasla-core",
+          "role": "producer",
+          "status": "implemented",
+          "note": "Appeal a resolved review case within 72 hours (ADR 0031)."
         }
       ]
     },

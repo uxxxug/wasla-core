@@ -37,6 +37,7 @@ record and is not restated here.
 | 0028 | Domain Ownership Matrix for the five repositories (Market vs Move Pro boundary; trust network → Trust) | text in `docs/adr/0028-domain-ownership-matrix.md`; `docs/data-ownership.md`, `ECOSYSTEM_OWNERSHIP.md` point to it | accepted |
 | 0029 | One ledger engine, separated books per product (`market`/`move_pro`/`trust`), one payment layer (Tap + Moyasar) | text in `docs/adr/0029-finance-books-and-payment-layer.md`; implementation tracked in `docs/EXECUTION_STATE_2026-12.md` | accepted; being implemented |
 | 0030 | Contract versioning and compatibility policy | text in `docs/adr/0030-contract-versioning-policy.md`; compat test lands with the first additive upgrade | accepted |
+| 0031 | Account-link review cases: a refused merge becomes a case with an owner, a decision and a bounded appeal — never an automatic merge or unlink | `db/migrations/0027_account_link_review.sql`, `src/modules/identity-access/account-link-review.ts`, `account-link-review-http.ts`, `tests/account-link-review.test.ts`; text in `docs/adr/0031-account-link-review-cases.md` | implemented in CORE |
 | 0027 | Each product owns its identities; CORE is the link layer (owner decision 2026-12-12) | `db/migrations/0026_account_link.sql`, `src/modules/identity-access/account-links.ts`, `account-links-http.ts`, `tests/account-links.test.ts`; text in `docs/adr/0027-per-product-identity-and-account-links.md` | implemented in CORE; product callers planned |
 
 Any new synchronous path between systems, or any change to an ownership

@@ -49,9 +49,9 @@ row is kept with `status: "unlinked"` and `unlinked_at`; a repeat answers `404`.
 
 | Situation | Answer |
 |---|---|
-| The account is already linked to a different identity | `409`, names the existing link |
-| The verified channel's identity already links another account of the same product | `409`, names the existing link |
-| The verified channel belongs to a suspended or merged identity | `409` |
+| The account is already linked to a different identity | `409`, names the existing link and the review case |
+| The verified channel's identity already links another account of the same product | `409`, names the existing link and the review case |
+| The verified channel belongs to a suspended or merged identity | `409`, with the review case |
 | `web`, `partner_api` or any other basis | `400` |
 | A person's credential, or a service CORE does not link for | `403` |
 
@@ -60,14 +60,57 @@ link. Both are audited (`account.linked`, `account.unlinked`), naming the servic
 principal, the system, the identity and the basis channel type, never the
 identifier itself.
 
+## The conflict becomes a review case (ADR 0031)
+
+A `409` is not a dead end. The same request that refuses the link opens an
+`account_link_review_case` and returns its `review_case_id`, so the product has
+a stable case to quote and support has something to work from. Opening is
+idempotent: a repeated conflict finds the live case and writes nothing, and two
+concurrent refusals produce one case.
+
+```
+GET  /v1/account-link-review-cases?status=open&limit=50   (reviewer queue)
+GET  /v1/account-link-review-cases/{id}                   (owning product or reviewer)
+POST /v1/account-link-review-cases/{id}/assign            { reviewer_principal_id }
+POST /v1/account-link-review-cases/{id}/information-request { reason }
+POST /v1/account-link-review-cases/{id}/information-response { reason }
+POST /v1/account-link-review-cases/{id}/decision          { decision, reason }
+POST /v1/account-link-review-cases/{id}/appeal            { reason }
+```
+
+- **Who reviews:** the `platform_admin` and `support_agent` roles. A reviewer
+  assigns themselves; only a platform admin assigns someone else. Only the
+  assigned reviewer decides.
+- **States:** `open → in_review ⇄ awaiting_information → resolved_upheld |
+  resolved_dismissed → reopened → in_review`. A decision while information is
+  outstanding, or before assignment, is refused.
+- **Appeal:** the owning product or a reviewer may reopen a resolved case within
+  72 hours of the decision, with a reason. After that the case is closed. A
+  reopened case keeps the decision it appeals.
+- **Isolation:** a product reads only its own case. Another product's case
+  answers the same `404` as one that does not exist, and ownership is checked
+  before state so a status error cannot confirm it exists.
+- **Nothing is merged or unlinked.** The review module writes no
+  `account_link` row. A decision is a finding; changing a link stays the
+  product's explicit, separately audited call to the unlink and link routes.
+- **Audit:** `account_link_review.opened`, `.assigned`, `.information_requested`,
+  `.information_provided`, `.decided`, `.appealed`, each appended once with the
+  previous and next status. Opening also emits
+  `core.identity.account_link_review.opened.v1` through the outbox in the same
+  transaction.
+
 ## Guarantees in the database
 
 - `account_link_account_active_key`: one active link per `(system, account_id)`.
 - `account_link_identity_active_key`: one active link per `(identity_id, system)`.
 - `account_link_transition`: a link only moves `active → unlinked`.
 - `account_link_no_delete`: links are never deleted.
+- `account_link_review_active_key`: one live review case per `(system, account_id)`.
+- `account_link_review_transition`: a case follows the closed state table above,
+  and its evidence columns are immutable.
+- `account_link_review_no_delete`: review cases are never deleted.
 - Row-level security is enabled, as on every CORE table.
 
-Both backends enforce the same rules; `tests/account-links.test.ts` and the
-check, foreign-key, uniqueness and trigger parity suites run them against the
-reference store and PostgreSQL.
+Both backends enforce the same rules; `tests/account-links.test.ts`,
+`tests/account-link-review.test.ts` and the check, foreign-key, uniqueness and
+trigger parity suites run them against the reference store and PostgreSQL.

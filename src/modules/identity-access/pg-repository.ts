@@ -13,6 +13,7 @@ import type {
   Session,
 } from "./domain.js";
 import type { IdentityRepository } from "./ports.js";
+import type { AccountLinkReviewCase, ReviewStatus } from "./account-link-review.js";
 import type { IdentityPublicHandle } from "./public-handle.js";
 
 interface IdentityRow {
@@ -172,6 +173,56 @@ const MEMBERSHIP_COLUMNS = `membership_id, principal_id, organization_id, roles,
  * token_hash; letting the database refuse a duplicate is the only check that
  * stays correct with more than one process running.
  */
+const REVIEW_CASE_COLUMNS = `review_case_id, system, account_id, conflict_kind,
+  existing_account_link_id, existing_identity_id, claimed_identity_id,
+  channel_type, channel_external_id, status, assigned_reviewer_principal_id,
+  evidence, opened_at, updated_at, resolved_at, resolved_by_principal_id,
+  decision, decision_reason`;
+
+interface ReviewCaseRow {
+  review_case_id: string;
+  system: AccountLinkReviewCase["system"];
+  account_id: string;
+  conflict_kind: AccountLinkReviewCase["conflict_kind"];
+  existing_account_link_id: string | null;
+  existing_identity_id: string;
+  claimed_identity_id: string | null;
+  channel_type: AccountLinkReviewCase["channel_type"];
+  channel_external_id: string;
+  status: ReviewStatus;
+  assigned_reviewer_principal_id: string | null;
+  evidence: Record<string, unknown>;
+  opened_at: Date | string;
+  updated_at: Date | string;
+  resolved_at: Date | string | null;
+  resolved_by_principal_id: string | null;
+  decision: AccountLinkReviewCase["decision"];
+  decision_reason: string | null;
+}
+
+function toReviewCase(row: ReviewCaseRow): AccountLinkReviewCase {
+  return {
+    review_case_id: row.review_case_id,
+    system: row.system,
+    account_id: row.account_id,
+    conflict_kind: row.conflict_kind,
+    existing_account_link_id: row.existing_account_link_id,
+    existing_identity_id: row.existing_identity_id,
+    claimed_identity_id: row.claimed_identity_id,
+    channel_type: row.channel_type,
+    channel_external_id: row.channel_external_id,
+    status: row.status,
+    assigned_reviewer_principal_id: row.assigned_reviewer_principal_id,
+    evidence: row.evidence,
+    opened_at: isoRequired(row.opened_at),
+    updated_at: isoRequired(row.updated_at),
+    resolved_at: iso(row.resolved_at),
+    resolved_by_principal_id: row.resolved_by_principal_id,
+    decision: row.decision,
+    decision_reason: row.decision_reason,
+  };
+}
+
 export class PgIdentityRepository implements IdentityRepository {
   constructor(private readonly pool: Queryable) {}
 
@@ -330,6 +381,101 @@ export class PgIdentityRepository implements IdentityRepository {
       [identityId],
     );
     return result.rows.map(toAccountLink);
+  }
+
+  async insertReviewCase(reviewCase: AccountLinkReviewCase, scope: TransactionScope = NO_SCOPE): Promise<void> {
+    await runner(this.pool, scope).query(
+      `insert into account_link_review_case (${REVIEW_CASE_COLUMNS})
+       values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18)`,
+      [
+        reviewCase.review_case_id,
+        reviewCase.system,
+        reviewCase.account_id,
+        reviewCase.conflict_kind,
+        reviewCase.existing_account_link_id,
+        reviewCase.existing_identity_id,
+        reviewCase.claimed_identity_id,
+        reviewCase.channel_type,
+        reviewCase.channel_external_id,
+        reviewCase.status,
+        reviewCase.assigned_reviewer_principal_id,
+        reviewCase.evidence,
+        reviewCase.opened_at,
+        reviewCase.updated_at,
+        reviewCase.resolved_at,
+        reviewCase.resolved_by_principal_id,
+        reviewCase.decision,
+        reviewCase.decision_reason,
+      ],
+    );
+  }
+
+  async getReviewCase(reviewCaseId: string): Promise<AccountLinkReviewCase | undefined> {
+    const result = await this.pool.query<ReviewCaseRow>(
+      `select ${REVIEW_CASE_COLUMNS} from account_link_review_case where review_case_id = $1`,
+      [reviewCaseId],
+    );
+    const row = result.rows[0];
+    return row ? toReviewCase(row) : undefined;
+  }
+
+  async findActiveReviewCase(
+    system: AccountSystem,
+    accountId: string,
+  ): Promise<AccountLinkReviewCase | undefined> {
+    const result = await this.pool.query<ReviewCaseRow>(
+      `select ${REVIEW_CASE_COLUMNS} from account_link_review_case
+       where system = $1 and account_id = $2
+         and status in ('open', 'in_review', 'awaiting_information', 'reopened')`,
+      [system, accountId],
+    );
+    const row = result.rows[0];
+    return row ? toReviewCase(row) : undefined;
+  }
+
+  async listReviewCases(status: ReviewStatus | undefined, limit: number): Promise<AccountLinkReviewCase[]> {
+    const result = status === undefined
+      ? await this.pool.query<ReviewCaseRow>(
+          `select ${REVIEW_CASE_COLUMNS} from account_link_review_case
+           order by opened_at desc, review_case_id limit $1`,
+          [limit],
+        )
+      : await this.pool.query<ReviewCaseRow>(
+          `select ${REVIEW_CASE_COLUMNS} from account_link_review_case
+           where status = $1 order by opened_at desc, review_case_id limit $2`,
+          [status, limit],
+        );
+    return result.rows.map(toReviewCase);
+  }
+
+  /**
+   * Conditional write: the WHERE clause carries the status the caller read, so
+   * two reviewers deciding the same case cannot both win — the second update
+   * matches no row and reports false instead of overwriting the first.
+   */
+  async updateReviewCase(
+    reviewCase: AccountLinkReviewCase,
+    expectedStatus: ReviewStatus,
+    scope: TransactionScope = NO_SCOPE,
+  ): Promise<boolean> {
+    const result = await runner(this.pool, scope).query(
+      `update account_link_review_case set
+         status = $2, assigned_reviewer_principal_id = $3, updated_at = $4,
+         resolved_at = $5, resolved_by_principal_id = $6, decision = $7, decision_reason = $8
+       where review_case_id = $1 and status = $9`,
+      [
+        reviewCase.review_case_id,
+        reviewCase.status,
+        reviewCase.assigned_reviewer_principal_id,
+        reviewCase.updated_at,
+        reviewCase.resolved_at,
+        reviewCase.resolved_by_principal_id,
+        reviewCase.decision,
+        reviewCase.decision_reason,
+        expectedStatus,
+      ],
+    );
+    return (result.rowCount ?? 0) > 0;
   }
 
   async insertPrincipal(principal: Principal, scope: TransactionScope = NO_SCOPE): Promise<void> {

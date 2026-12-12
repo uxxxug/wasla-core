@@ -165,7 +165,7 @@ describe("every route declares whether it needs a credential", () => {
   it("declares one on every registration, and names the anonymous ones", () => {
     // The premise. An empty list, or a declaration CORE invented a default for,
     // would make every loop below pass without asserting anything.
-    expect(registrations.length).toBeGreaterThanOrEqual(56);
+    expect(registrations.length).toBeGreaterThanOrEqual(63);
     for (const route of registrations) {
       expect(route.authentication, label(route)).toBeDefined();
       expect(typeof route.authentication.required, label(route)).toBe("boolean");
@@ -175,7 +175,9 @@ describe("every route declares whether it needs a credential", () => {
     // anonymous fails here, which is the whole point of writing the list out.
     expect(anonymous.sort()).toEqual([...ANONYMOUS].sort());
     // 56 since ADR 0027 added the three account-link routes, all authenticated.
-    expect(registrations.filter((route) => route.authentication.required).length).toBe(56);
+    // 63 since ADR 0031 added the seven account-link review routes, all
+    // authenticated: a review case is reviewer-facing, not a public read.
+    expect(registrations.filter((route) => route.authentication.required).length).toBe(63);
   });
 
   it("makes every anonymous route say why, in a sentence", () => {
@@ -444,7 +446,7 @@ describe("the contract publishes the refusal", () => {
     // two session routes require a credential.
     expect(missing).toEqual([]);
     expect(spurious).toEqual([]);
-    expect(documented.size).toBe(56);
+    expect(documented.size).toBe(63);
   });
 
   it("explains the ordering where a client will read it", () => {

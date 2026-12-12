@@ -4,6 +4,7 @@ import {
   type TransactionScope,
 } from "../../platform/persistence/transaction.js";
 import type { AccountLink, AccountSystem, ChannelType, Identity, IdentityLink, Membership, Principal, Session } from "./domain.js";
+import type { AccountLinkReviewCase, ReviewStatus } from "./account-link-review.js";
 import type { IdentityRepository } from "./ports.js";
 import type { IdentityPublicHandle } from "./public-handle.js";
 import { putRow, type Row } from "../../platform/persistence/row-rules.js";
@@ -23,6 +24,7 @@ export class InMemoryIdentityRepository implements IdentityRepository {
   private memberships = new Map<string, Membership>();
   private publicHandles = new Map<string, IdentityPublicHandle>();
   private accountLinks = new Map<string, AccountLink>();
+  private reviewCases = new Map<string, AccountLinkReviewCase>();
 
   /**
    * `identity` and `principal` are parents of five keys between them, and the
@@ -37,6 +39,7 @@ export class InMemoryIdentityRepository implements IdentityRepository {
     keys?.attach("membership", this.memberships);
     keys?.attach("identity_public_handle", this.publicHandles);
     keys?.attach("account_link", this.accountLinks);
+    keys?.attach("account_link_review_case", this.reviewCases);
   }
 
   private linkKey(channelType: ChannelType, externalId: string) {
@@ -162,6 +165,59 @@ export class InMemoryIdentityRepository implements IdentityRepository {
       (l) => l.linked_at,
       (l) => l.account_link_id,
     );
+  }
+
+  private assertReviewCaseFree(reviewCase: AccountLinkReviewCase): void {
+    const active = ["open", "in_review", "awaiting_information", "reopened"];
+    if (!active.includes(reviewCase.status)) return;
+    for (const existing of this.reviewCases.values()) {
+      if (existing.review_case_id === reviewCase.review_case_id) continue;
+      if (!active.includes(existing.status)) continue;
+      if (existing.system === reviewCase.system && existing.account_id === reviewCase.account_id) {
+        throw this.duplicate("account_link_review_active_key");
+      }
+    }
+  }
+
+  async insertReviewCase(reviewCase: AccountLinkReviewCase, _scope?: TransactionScope): Promise<void> {
+    if (this.reviewCases.has(reviewCase.review_case_id)) throw this.duplicate("account_link_review_case_pkey");
+    this.assertReviewCaseFree(reviewCase);
+    journalMapWrite(_scope, this.reviewCases, reviewCase.review_case_id);
+    putRow("account_link_review_case", this.reviewCases, reviewCase.review_case_id, reviewCase);
+  }
+
+  async getReviewCase(reviewCaseId: string): Promise<AccountLinkReviewCase | undefined> {
+    return this.reviewCases.get(reviewCaseId);
+  }
+
+  async findActiveReviewCase(
+    system: AccountSystem,
+    accountId: string,
+  ): Promise<AccountLinkReviewCase | undefined> {
+    const active = ["open", "in_review", "awaiting_information", "reopened"];
+    return [...this.reviewCases.values()].find(
+      (c) => active.includes(c.status) && c.system === system && c.account_id === accountId,
+    );
+  }
+
+  async listReviewCases(status: ReviewStatus | undefined, limit: number): Promise<AccountLinkReviewCase[]> {
+    const rows = [...this.reviewCases.values()].filter((c) => status === undefined || c.status === status);
+    rows.sort((a, b) => (a.opened_at === b.opened_at ? a.review_case_id.localeCompare(b.review_case_id) : a.opened_at < b.opened_at ? 1 : -1));
+    return rows.slice(0, limit);
+  }
+
+  async updateReviewCase(
+    reviewCase: AccountLinkReviewCase,
+    expectedStatus: ReviewStatus,
+    _scope?: TransactionScope,
+  ): Promise<boolean> {
+    const previous = this.reviewCases.get(reviewCase.review_case_id);
+    // The conditional update is the concurrency answer, not a convenience: a
+    // false return tells the service another action moved the case first.
+    if (!previous || previous.status !== expectedStatus) return false;
+    journalMapWrite(_scope, this.reviewCases, reviewCase.review_case_id);
+    putRow("account_link_review_case", this.reviewCases, reviewCase.review_case_id, reviewCase);
+    return true;
   }
 
   async insertPrincipal(principal: Principal, _scope?: TransactionScope): Promise<void> {

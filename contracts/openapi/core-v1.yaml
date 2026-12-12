@@ -321,6 +321,286 @@ paths:
         "404": { $ref: "#/components/responses/Error" }
         "429": { $ref: "#/components/responses/RateLimited" }
         "500": { $ref: "#/components/responses/Error" }
+  /v1/account-link-review-cases:
+    get:
+      parameters:
+        - $ref: "#/components/parameters/CorrelationId"
+        - name: status
+          in: query
+          required: false
+          schema: { type: string, enum: [open, in_review, awaiting_information, resolved_upheld, resolved_dismissed, reopened] }
+        - name: limit
+          in: query
+          required: false
+          schema: { type: integer, minimum: 1, maximum: 200, default: 50 }
+      summary: The account-link review queue, for an authorized reviewer (ADR 0031)
+      description: >
+        Requires the `platform_admin` or `support_agent` role; a product service
+        credential is refused with `403`. Returns live and resolved cases,
+        newest state first, optionally narrowed to one `status`. A product does
+        not see other products' conflicts here, because it cannot call this
+        route at all.
+      responses:
+        "200":
+          headers:
+            x-correlation-id: { $ref: "#/components/headers/CorrelationId" }
+            x-ratelimit-limit: { $ref: "#/components/headers/RateLimitLimit" }
+            x-ratelimit-remaining: { $ref: "#/components/headers/RateLimitRemaining" }
+            x-ratelimit-reset: { $ref: "#/components/headers/RateLimitReset" }
+          description: The queue
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [cases]
+                properties:
+                  cases:
+                    type: array
+                    items: { $ref: "#/components/schemas/AccountLinkReviewCase" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Error" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "500": { $ref: "#/components/responses/Error" }
+  /v1/account-link-review-cases/{review_case_id}:
+    get:
+      parameters:
+        - $ref: "#/components/parameters/CorrelationId"
+        - name: review_case_id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      summary: Read one account-link review case (ADR 0031)
+      description: >
+        The owning product's service credential reads its own case; a reviewer
+        reads any. A case that belongs to another product answers the same `404`
+        as one that does not exist, so the route cannot confirm another
+        product's conflict.
+      responses:
+        "200":
+          headers:
+            x-correlation-id: { $ref: "#/components/headers/CorrelationId" }
+            x-ratelimit-limit: { $ref: "#/components/headers/RateLimitLimit" }
+            x-ratelimit-remaining: { $ref: "#/components/headers/RateLimitRemaining" }
+            x-ratelimit-reset: { $ref: "#/components/headers/RateLimitReset" }
+          description: The case
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AccountLinkReviewCase" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "500": { $ref: "#/components/responses/Error" }
+  /v1/account-link-review-cases/{review_case_id}/assign:
+    post:
+      parameters:
+        - $ref: "#/components/parameters/CorrelationId"
+        - name: review_case_id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      summary: Assign a review case to a reviewer (ADR 0031)
+      description: >
+        A reviewer assigns themselves; only a `platform_admin` assigns someone
+        else. The assignee must be a person principal, not a service. Assignment
+        is routing, not a grant: the assignee's authority is checked when they
+        act. An `open` or `reopened` case becomes `in_review`; reassigning a case
+        already in review keeps its state. Repeating the same assignment writes
+        nothing.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reviewer_principal_id]
+              properties:
+                reviewer_principal_id: { type: string, format: uuid }
+      responses:
+        "200":
+          headers:
+            x-correlation-id: { $ref: "#/components/headers/CorrelationId" }
+            x-ratelimit-limit: { $ref: "#/components/headers/RateLimitLimit" }
+            x-ratelimit-remaining: { $ref: "#/components/headers/RateLimitRemaining" }
+            x-ratelimit-reset: { $ref: "#/components/headers/RateLimitReset" }
+          description: The case, now assigned
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AccountLinkReviewCase" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "500": { $ref: "#/components/responses/Error" }
+  /v1/account-link-review-cases/{review_case_id}/information-request:
+    post:
+      parameters:
+        - $ref: "#/components/parameters/CorrelationId"
+        - name: review_case_id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      summary: Ask the product for information on a review case (ADR 0031)
+      description: >
+        The assigned reviewer moves an `in_review` case to
+        `awaiting_information` with a stated reason. While information is
+        outstanding the case cannot be decided.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              properties:
+                reason: { type: string, minLength: 1, maxLength: 500 }
+      responses:
+        "200":
+          headers:
+            x-correlation-id: { $ref: "#/components/headers/CorrelationId" }
+            x-ratelimit-limit: { $ref: "#/components/headers/RateLimitLimit" }
+            x-ratelimit-remaining: { $ref: "#/components/headers/RateLimitRemaining" }
+            x-ratelimit-reset: { $ref: "#/components/headers/RateLimitReset" }
+          description: The case, awaiting information
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AccountLinkReviewCase" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "500": { $ref: "#/components/responses/Error" }
+  /v1/account-link-review-cases/{review_case_id}/information-response:
+    post:
+      parameters:
+        - $ref: "#/components/parameters/CorrelationId"
+        - name: review_case_id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      summary: Record that the requested information arrived (ADR 0031)
+      description: >
+        The assigned reviewer moves an `awaiting_information` case back to
+        `in_review` with a stated reason, so the case can be decided. The
+        product supplies the information through its own channels; this route
+        records that it arrived.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              properties:
+                reason: { type: string, minLength: 1, maxLength: 500 }
+      responses:
+        "200":
+          headers:
+            x-correlation-id: { $ref: "#/components/headers/CorrelationId" }
+            x-ratelimit-limit: { $ref: "#/components/headers/RateLimitLimit" }
+            x-ratelimit-remaining: { $ref: "#/components/headers/RateLimitRemaining" }
+            x-ratelimit-reset: { $ref: "#/components/headers/RateLimitReset" }
+          description: The case, back in review
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AccountLinkReviewCase" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "500": { $ref: "#/components/responses/Error" }
+  /v1/account-link-review-cases/{review_case_id}/decision:
+    post:
+      parameters:
+        - $ref: "#/components/parameters/CorrelationId"
+        - name: review_case_id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      summary: Decide a review case (ADR 0031)
+      description: >
+        Only the assigned reviewer decides. `upheld` keeps the original refusal
+        (the accounts are different people); `dismissed` records that the
+        refusal was wrong. The decision states a reason and is audited once. It
+        never links, unlinks or merges: changing a link remains the product's
+        explicit call to `/v1/account-links/unlink` and `/v1/account-links`, so
+        a decision cannot become an automatic merge.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [decision, reason]
+              properties:
+                decision: { type: string, enum: [upheld, dismissed] }
+                reason: { type: string, minLength: 1, maxLength: 500 }
+      responses:
+        "200":
+          headers:
+            x-correlation-id: { $ref: "#/components/headers/CorrelationId" }
+            x-ratelimit-limit: { $ref: "#/components/headers/RateLimitLimit" }
+            x-ratelimit-remaining: { $ref: "#/components/headers/RateLimitRemaining" }
+            x-ratelimit-reset: { $ref: "#/components/headers/RateLimitReset" }
+          description: The resolved case
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AccountLinkReviewCase" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "500": { $ref: "#/components/responses/Error" }
+  /v1/account-link-review-cases/{review_case_id}/appeal:
+    post:
+      parameters:
+        - $ref: "#/components/parameters/CorrelationId"
+        - name: review_case_id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      summary: Appeal a resolved review case within 72 hours (ADR 0031)
+      description: >
+        The owning product or a reviewer reopens a resolved case with a stated
+        reason, within 72 hours of the decision. After the window the case is
+        closed and the appeal is refused with `409`. A reopened case keeps the
+        decision it appeals and returns to `in_review` when assigned.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              properties:
+                reason: { type: string, minLength: 1, maxLength: 500 }
+      responses:
+        "200":
+          headers:
+            x-correlation-id: { $ref: "#/components/headers/CorrelationId" }
+            x-ratelimit-limit: { $ref: "#/components/headers/RateLimitLimit" }
+            x-ratelimit-remaining: { $ref: "#/components/headers/RateLimitRemaining" }
+            x-ratelimit-reset: { $ref: "#/components/headers/RateLimitReset" }
+          description: The reopened case
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AccountLinkReviewCase" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "500": { $ref: "#/components/responses/Error" }
   /v1/sessions/current:
     get:
       parameters:
@@ -3252,6 +3532,21 @@ components:
           properties:
             created: { type: boolean }
             identity_created: { type: boolean }
+    AccountLinkReviewCase:
+      type: object
+      required: [review_case_id, system, account_id, conflict_kind, status, decision, decision_reason, assigned, opened_at, updated_at, resolved_at]
+      properties:
+        review_case_id: { type: string, format: uuid }
+        system: { type: string, enum: [wasla-market, wasla-move, wasla-trust] }
+        account_id: { type: string }
+        conflict_kind: { type: string, enum: [account_linked_elsewhere, identity_linked_elsewhere, verified_channel_inactive] }
+        status: { type: string, enum: [open, in_review, awaiting_information, resolved_upheld, resolved_dismissed, reopened] }
+        decision: { type: string, enum: [upheld, dismissed], nullable: true }
+        decision_reason: { type: string, nullable: true }
+        assigned: { type: boolean }
+        opened_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+        resolved_at: { type: string, format: date-time, nullable: true }
     IdentitySummary:
       type: object
       required: [identity_id, status, display_name, created_at, updated_at, source_system]
