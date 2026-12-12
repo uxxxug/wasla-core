@@ -101,6 +101,7 @@ export class GeographyService {
   async addCity(input: {
     region_id: string;
     name: string;
+    name_en?: string;
     latitude: number;
     longitude: number;
     correlation_id: string;
@@ -109,12 +110,14 @@ export class GeographyService {
     const region = await this.repo.getRegion(input.region_id);
     if (!region) throw notFound("region not found");
     if (!input.name.trim()) throw invalid("name is required");
+    const nameEn = this.optionalName(input.name_en);
     this.point({ latitude: input.latitude, longitude: input.longitude });
     const city: City = {
       city_id: newId(),
       region_id: region.region_id,
       country_code: region.country_code,
       name: input.name.trim(),
+      name_en: nameEn,
       latitude: input.latitude,
       longitude: input.longitude,
       status: "active",
@@ -228,6 +231,14 @@ export class GeographyService {
     const country = await this.repo.getCountry(countryCode);
     if (!country) throw notFound("country not found");
     return country;
+  }
+
+  /** An English name is optional, but a blank one is not a name. */
+  private optionalName(value: string | undefined): string | null {
+    if (value === undefined) return null;
+    const trimmed = value.trim();
+    if (trimmed === "") throw invalid("name_en must not be blank when provided");
+    return trimmed;
   }
 
   private countryCode(value: string): string {

@@ -20,7 +20,8 @@ async function seed() {
   });
   const city = await core.geography.addCity({
     region_id: region.region_id,
-    name: "Riyadh",
+    name: "الرياض",
+    name_en: "Riyadh",
     latitude: 24.7136,
     longitude: 46.6753,
     correlation_id: "c",
@@ -41,6 +42,24 @@ describe("geography", () => {
     });
     expect(repeated.region_id).toBe(region.region_id);
     expect(await core.geography.regions("sa")).toHaveLength(1);
+  });
+
+  it("stores a bilingual city name and refuses a blank English name", async () => {
+    const { core, region, city } = await seed();
+    expect(city.name).toBe("الرياض");
+    expect(city.name_en).toBe("Riyadh");
+    const [stored] = await core.geography.cities(region.region_id);
+    expect(stored?.name_en).toBe("Riyadh");
+    await expect(
+      core.geography.addCity({
+        region_id: region.region_id,
+        name: "Blank English name",
+        name_en: "   ",
+        latitude: 24.7136,
+        longitude: 46.6753,
+        correlation_id: "c",
+      }),
+    ).rejects.toThrow(/name_en/);
   });
 
   it("resolves serviceable points, nearest area first, and rejects points outside", async () => {

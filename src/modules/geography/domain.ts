@@ -28,6 +28,8 @@ export interface City {
   region_id: string;
   country_code: string;
   name: string;
+  /** English name, when the registry publishes one next to the local name. */
+  name_en: string | null;
   latitude: number;
   longitude: number;
   status: GeoStatus;

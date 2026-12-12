@@ -224,6 +224,8 @@ export const ROW_RULES = {
   ],
   region: [vocabulary("status", VOCABULARIES.geo_status, "region_status_check")],
   city: [
+    // `btrim(name_en) <> ''`: an English name, when present, is not whitespace.
+    present("name_en", "city_name_en_check"),
     numeric("latitude", "city_latitude_check", (v) => v >= -90 && v <= 90),
     numeric("longitude", "city_longitude_check", (v) => v >= -180 && v <= 180),
     vocabulary("status", VOCABULARIES.geo_status, "city_status_check"),

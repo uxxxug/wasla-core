@@ -204,7 +204,7 @@ describe("runtime tables: the two exemptions, tried rather than trusted", () => 
     // 26 since 0026 added the per-product account links (ADR 0027).
     // 27 since 0027 added the account-link review queue (ADR 0031).
     // 28 since 0028 hardened the review case's immutability rules.
-    expect(forward.length, "no migrations found: the gate would pass vacuously").toBe(28);
+    expect(forward.length, "no migrations found: the gate would pass vacuously").toBe(29);
     const silent = forward.filter((file) => {
       const sql = readFileSync(join(dir, file), "utf8");
       const version = file.replace(/\.sql$/, "");

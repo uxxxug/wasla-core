@@ -348,6 +348,16 @@ const CASES: readonly CheckCase[] = [
     },
   },
   {
+    constraint: "city_name_en_check",
+    what: "an English name that is only whitespace, which reads as a name and is not one",
+    async probe(store) {
+      const { regionId } = await seedGeography(store);
+      return refuse(() =>
+        store.geography.insertCity(broken(city(regionId), { name_en: "   " }), NO_SCOPE),
+      );
+    },
+  },
+  {
     constraint: "service_area_centre_latitude_check",
     what: "a service area centred off the planet",
     async probe(store) {

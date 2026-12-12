@@ -160,3 +160,13 @@ caught:
 `(caller, method, scope, key)`; the reference store's map key is the same four values in the same order, so a
 record one caller owns is as invisible to another caller in memory as on PostgreSQL. Why the column exists is in
 `docs/retry-idempotency.md`.
+
+## 2026-12-12: `city.name_en` (migration 0029)
+
+`city.name_en` is `text` and nullable, so the column-shape declaration records
+`notNull: false` and its absence from `REQUIRED` is measured rather than assumed.
+The companion rule `city_name_en_check` (`btrim(name_en) <> ''`) is restated as
+`present("name_en")` in `ROW_RULES`, and `tests/check-parity.test.ts` probes a
+whitespace-only name against both backends. A legacy city with no English name
+writes `NULL` on both sides; a blank string is refused by both, in the schema's
+own constraint name.

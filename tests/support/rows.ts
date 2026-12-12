@@ -523,6 +523,7 @@ export function city(regionId: string, id: string = randomUUID()) {
     region_id: regionId,
     country_code: "SA",
     name: "Jeddah",
+    name_en: null,
     latitude: 21.4858,
     longitude: 39.1925,
     status: "active" as const,

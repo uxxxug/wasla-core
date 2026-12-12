@@ -28,6 +28,7 @@ interface CityRow {
   region_id: string;
   country_code: string;
   name: string;
+  name_en: string | null;
   latitude: number;
   longitude: number;
   status: GeoStatus;
@@ -63,6 +64,7 @@ const toCity = (row: CityRow): City => ({
   region_id: row.region_id,
   country_code: trim(row.country_code),
   name: row.name,
+  name_en: row.name_en,
   latitude: Number(row.latitude),
   longitude: Number(row.longitude),
   status: row.status,
@@ -81,7 +83,8 @@ const toServiceArea = (row: ServiceAreaRow): ServiceArea => ({
 
 const COUNTRY = `country_code, name, default_currency, status`;
 const REGION = `region_id, country_code, code, name, status`;
-const CITY = `city_id, region_id, country_code, name, latitude, longitude, status`;
+const CITY = `city_id, region_id, country_code, name, name_en, latitude, longitude,
+  status`;
 const AREA = `service_area_id, city_id, country_code, name, centre_latitude,
   centre_longitude, radius_metres, status`;
 
@@ -151,12 +154,13 @@ export class PgGeographyRepository implements GeographyRepository {
 
   async insertCity(city: City, scope: TransactionScope = NO_SCOPE): Promise<void> {
     await runner(this.pool, scope).query(
-      `insert into city (${CITY}) values ($1,$2,$3,$4,$5,$6,$7)`,
+      `insert into city (${CITY}) values ($1,$2,$3,$4,$5,$6,$7,$8)`,
       [
         city.city_id,
         city.region_id,
         city.country_code,
         city.name,
+        city.name_en,
         city.latitude,
         city.longitude,
         city.status,

@@ -139,6 +139,7 @@ async function populate(store: Persistence): Promise<Population> {
         region_id: regions[0] as string,
         country_code: "SA",
         name: cityNames[index] as string,
+        name_en: null,
         latitude: 21.4858,
         longitude: 39.1925,
         status: "active",

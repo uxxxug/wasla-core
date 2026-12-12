@@ -182,6 +182,7 @@ export const COLUMN_SHAPES: Readonly<Record<string, readonly ColumnShape[]>> = {
     { column: "latitude", type: "double", notNull: true },
     { column: "longitude", type: "double", notNull: true },
     { column: "status", type: "text", notNull: true },
+    { column: "name_en", type: "text", notNull: false },
   ],
   country: [
     { column: "country_code", type: "char", length: 2, notNull: true },

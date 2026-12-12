@@ -430,6 +430,7 @@ describe.each(harnesses)("%s adapters", (_name, harness) => {
         region_id: region.region_id,
         country_code: "SA",
         name: "Jeddah",
+        name_en: null,
         latitude: 21.4858,
         longitude: 39.1925,
         status: "active" as const,

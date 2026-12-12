@@ -8438,3 +8438,21 @@ in a change that touches no verifier file, and the next change moves the files t
   pins `127.0.0.2`, reaching `https://localhost/health` with `--resolve` on the
   same port 443. Ports are still published, TLS is still asserted end to end,
   and nothing in the job was skipped or softened.
+
+## Cycle 2026-12-12 (W4: bilingual reference city names)
+
+- `city.name_en` added by migration `0029_geography_city_name_en` as a nullable
+  `text` column with `city_name_en_check` refusing whitespace, and declared in
+  `column-shapes.ts` as nullable so the reference store refuses exactly what
+  PostgreSQL refuses. `name_en` travels through the domain, the service, both
+  repositories and the `City` response schema.
+- `POST /v1/geography/cities` accepts `name_en` as an **optional** body field —
+  the v1 contract permits new optional request fields and forbids new required
+  ones, so a stable `city_code` was deliberately not introduced here: it would
+  have required a breaking change or a v2 operation, and neither is taken
+  without an owner decision.
+- Proven with unit tests over the bilingual path and the blank-name refusal, the
+  new `city_name_en_check` probe in `tests/check-parity.test.ts` against both
+  backends, and the column-shape gate. The two `contract-registry` failures in
+  the local suite reproduce unchanged on `main` under Node 20 and are not caused
+  by this change.

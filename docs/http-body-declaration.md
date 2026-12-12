@@ -238,3 +238,13 @@ falsification was attempted again**, and every reading in the table above was
 taken with a clean tree and confirmed clean after the revert. The first round's
 numbers are discarded, not reported. The lesson is recorded here because the
 falsification log is only worth what its method is worth.
+
+## 2026-12-12: optional `name_en` on `POST /v1/geography/cities`
+
+The route now accepts an optional `name_en` string and the published contract
+declares it with `minLength: 1` but outside `required`, so the addition stays
+inside the v1 rule of additive-only change. The route's declared body and the
+contract agree on the field's optionality, which is what this gate measures; a
+caller that omits it gets `name_en: null` in the city response, and a caller that
+sends whitespace is refused as an invalid request rather than storing a name
+that is not a name.

@@ -215,6 +215,7 @@ async function populate(core: CoreApp, store: Persistence): Promise<Population> 
         region_id: regionId,
         country_code: "SA",
         name,
+        name_en: null,
         latitude: 21.5,
         longitude: 39.2,
         status: "active",
