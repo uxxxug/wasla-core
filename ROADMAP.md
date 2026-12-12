@@ -28,6 +28,11 @@ Move Pro not in the stack; the 3-site drill is one runner, not production multi-
 **Verification:** local PG 18.7: `dr-drill.sh` ALL PASS (27 steps); promtool 3.5.0 `check rules`,
 `test rules`, `check config`; amtool `check-config`; both new self-tests; the exposure gate fails on
 the previous head and passes now. CI on the PR.
+**Follow-up (same day):** after rebasing #119 onto `608a0f4`, push run 49041539690 failed
+`Roadmap freshness` closed: a force-push reports `before` = the old, unfetched head. The gate now
+reads `github.event.forced` (`PUSH_FORCED`) and compares such a push against the merge-base with
+`origin/main`; a non-forced unresolvable `before` still fails. Self-test 8 → 13 cases (the new
+forced-push case fails on the previous script).
 
 ## 2026-12-13 — Finance policy engine: exact range, no silent BigInt→Number rounding (ADR 0029 §4, §6)
 

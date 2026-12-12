@@ -10,8 +10,9 @@
  * In CI the refs come from the push event (each push must carry its own
  * ROADMAP.md change) or, for a pull request, from the PR base; locally it
  * defaults to HEAD~1..HEAD. A new branch (before = 000…) is compared with its
- * merge-base on origin/main. In CI an unresolvable range fails instead of
- * skipping.
+ * merge-base on origin/main, and so is a forced push (PUSH_FORCED=true) whose
+ * `before` is not an ancestor of the new head. In CI an unresolvable range
+ * fails instead of skipping.
  */
 import { execSync } from "node:child_process";
 
@@ -40,6 +41,26 @@ if (ZERO.test(base)) {
   }
   base = mergeBase;
   console.log(`Roadmap check: new branch, comparing against its merge-base with origin/${def} (${mergeBase.slice(0, 7)}).`);
+}
+
+// A force-push (every rebase) reports `before` = the old head, which is no
+// longer an ancestor and usually was never fetched (run 49041539690:
+// "cannot resolve ca23fe7..49db462"). GitHub marks such pushes `forced`; compare
+// the whole branch against its merge-base instead — a superset of the pushed
+// range, so the branch as a whole must carry a ROADMAP.md change. An
+// unresolvable `before` on a push that is NOT forced still fails closed below.
+const forced = process.env.PUSH_FORCED === "true";
+if (forced && !ZERO.test(base) && git(`merge-base --is-ancestor ${base} ${head}`) === null) {
+  const def = process.env.DEFAULT_BRANCH || "main";
+  const mergeBase = git(`merge-base origin/${def} ${head}`);
+  if (!mergeBase) {
+    console.error(`Roadmap check: forced push, and no merge-base with origin/${def} (fetch-depth 0 required).`);
+    process.exit(1);
+  }
+  console.log(
+    `Roadmap check: forced push (${base.slice(0, 7)} is not an ancestor of ${head.slice(0, 7)}), comparing the branch against its merge-base with origin/${def} (${mergeBase.slice(0, 7)}).`,
+  );
+  base = mergeBase;
 }
 
 function changedFiles(from, to) {

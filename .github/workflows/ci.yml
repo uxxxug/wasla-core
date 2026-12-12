@@ -58,11 +58,13 @@ jobs:
         run: node scripts/integration-matrix.mjs --check
 
       # Push: the pushed range (every push carries its own ROADMAP.md change).
+      # A forced push (rebase) whose before is not an ancestor: the branch vs its merge-base.
       # Pull request: the whole PR against its base. A branch's first push
       # (before = 000…) is compared with its merge-base on origin/main.
       - name: Roadmap freshness
         env:
           BASE_SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+          PUSH_FORCED: ${{ github.event_name == 'push' && github.event.forced || false }}
           HEAD_SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
         run: node scripts/check-roadmap.mjs
