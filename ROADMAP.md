@@ -8458,3 +8458,13 @@ in a change that touches no verifier file, and the next change moves the files t
   برمزٍ فريدٍ واسـمَين غيرِ فارغَين؛ البذرُ الأوّلُ يُنشئُ ١٣ والثاني يُبلِّغُ ١٣ قائمةً ولا يُنشئُ؛
   `geography.cities(SA-01)` فارغةٌ بعدَ البذرِ — الغيابُ مُثبَتٌ لا مسكوتٌ عنه؛ والرفضانِ
   والاستخدامُ الخاطئُ. التفاصيلُ في [`docs/geography-registry.md`](docs/geography-registry.md).
+
+## 2026-12-12 · إصلاحُ تزاحمِ تشغيلَي CI على منفذِ حزمةِ المضيف
+
+- قِيسَ على `wasla-core#116`: تشغيلانِ لالتزامٍ واحد (push وpull_request) بدآ بفارقِ ثلاثِ ثوانٍ،
+  فبلَغا وظيفةَ `container` معاً وفشلَ الثاني في ربطِ `127.0.0.2:443` (`address already in use`)،
+  بينما نجحَ التشغيلُ الآخرُ للالتزامِ نفسِه — فالعيبُ في التزامنِ لا في الحزمة.
+- أُضيفَ `concurrency` بمجموعةٍ مفتاحُها SHA الالتزامِ إلى وظيفةِ `container` وحدَها، بِـ
+  `cancel-in-progress: false`: التشغيلُ الثاني يُصفُّ ولا يُلغى، لأنّ إلغاءَ بوابةٍ يعني أنّها لم
+  تُقَس. ولا يُدّعى أكثرُ من ذلك: تزاحمُ التزامَينِ مختلفَينِ لم يُقَس. التفاصيلُ في
+  [`docs/governance/CI_CONCURRENCY.md`](docs/governance/CI_CONCURRENCY.md).
