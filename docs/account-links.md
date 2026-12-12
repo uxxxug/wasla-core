@@ -106,8 +106,9 @@ POST /v1/account-link-review-cases/{id}/appeal            { reason }
 - `account_link_transition`: a link only moves `active → unlinked`.
 - `account_link_no_delete`: links are never deleted.
 - `account_link_review_active_key`: one live review case per `(system, account_id)`.
-- `account_link_review_transition`: a case follows the closed state table above,
-  and its evidence columns are immutable.
+- `account_link_review_transition`: a case follows the closed state table above;
+  its identity, evidence and decision columns are immutable, and the decision
+  columns change only on a transition into a resolved status.
 - `account_link_review_no_delete`: review cases are never deleted.
 - Row-level security is enabled, as on every CORE table.
 

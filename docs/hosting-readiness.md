@@ -112,7 +112,7 @@ executed on each push by the CI job `container`, on a throwaway runner:
 |---|---|
 | Image builds and migrates | `migrate` exits 0 after `0023_trust_network` |
 | Both processes on Postgres | `/ready` reports `postgres`; relay logs the four workers |
-| TLS edge, probes hidden (B-5) | `https://localhost/health` 200, `/ready` and `/metrics` 404 through Caddy |
+| TLS edge, probes hidden (B-5) | `https://localhost/health` 200, `/ready` and `/metrics` 404 through Caddy, reached on port 443 through a loopback address the job owns (`CORE_HTTPS_BIND`) so a shared runner host cannot collide with it |
 | Restart keeps data | identity written, API+relay+Postgres restarted, same call answers `created:false` |
 | Backup and restore | `pg_dump` custom format, restored into a scratch database, all row counts equal |
 | First tenant and MARKET credential | `organization-main.js` then `bootstrap/main.js --service-name wasla-market` |

@@ -646,6 +646,80 @@ const CASES: readonly TriggerCase[] = [
           );
         },
       },
+      {
+        what: "rewrites the evidence while leaving the status alone, so no transition is recorded",
+        says: "evidence is immutable",
+        async run(store) {
+          const { identityId } = await seedPrincipal(store);
+          const reviewCaseId = randomUUID();
+          const openedAt = NOW;
+          const base = {
+            review_case_id: reviewCaseId,
+            system: "wasla-market" as const,
+            account_id: `parity-review-${reviewCaseId}`,
+            conflict_kind: "account_linked_elsewhere" as const,
+            existing_account_link_id: null,
+            existing_identity_id: identityId,
+            claimed_identity_id: null,
+            channel_type: "telegram" as const,
+            channel_external_id: `parity-review-${reviewCaseId}`,
+            status: "open" as const,
+            assigned_reviewer_principal_id: null,
+            evidence: {},
+            opened_at: openedAt,
+            updated_at: openedAt,
+            resolved_at: null,
+            resolved_by_principal_id: null,
+            decision: null,
+            decision_reason: null,
+          };
+          await store.identity.insertReviewCase(base, NO_SCOPE);
+          return refuse(() =>
+            store.identity.updateReviewCase(
+              { ...base, evidence: { rewritten: true } },
+              "open",
+              NO_SCOPE,
+            ),
+          );
+        },
+      },
+      {
+        what: "writes a decision reason without moving the case to a resolved status",
+        says: "decision is immutable outside a deciding transition",
+        async run(store) {
+          const { identityId } = await seedPrincipal(store);
+          const reviewCaseId = randomUUID();
+          const openedAt = NOW;
+          const base = {
+            review_case_id: reviewCaseId,
+            system: "wasla-market" as const,
+            account_id: `parity-review-${reviewCaseId}`,
+            conflict_kind: "account_linked_elsewhere" as const,
+            existing_account_link_id: null,
+            existing_identity_id: identityId,
+            claimed_identity_id: null,
+            channel_type: "telegram" as const,
+            channel_external_id: `parity-review-${reviewCaseId}`,
+            status: "open" as const,
+            assigned_reviewer_principal_id: null,
+            evidence: {},
+            opened_at: openedAt,
+            updated_at: openedAt,
+            resolved_at: null,
+            resolved_by_principal_id: null,
+            decision: null,
+            decision_reason: null,
+          };
+          await store.identity.insertReviewCase(base, NO_SCOPE);
+          return refuse(() =>
+            store.identity.updateReviewCase(
+              { ...base, decision_reason: "written with no decision" },
+              "open",
+              NO_SCOPE,
+            ),
+          );
+        },
+      },
     ],
   },
   {

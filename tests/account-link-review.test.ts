@@ -17,10 +17,12 @@ import {
   type Persistence,
 } from "../src/platform/persistence/backends.js";
 import { REVIEW_APPEAL_WINDOW_MS } from "../src/modules/identity-access/account-link-review.js";
+import { NO_SCOPE } from "../src/platform/persistence/transaction.js";
 
 const url = process.env.DATABASE_URL;
 const START = new Date("2026-12-12T09:00:00.000Z");
 const VERIFIED = "2026-12-12T08:59:00.000Z";
+const LATER = "2026-12-12T09:05:00.000Z";
 
 interface Backend {
   name: string;
@@ -423,6 +425,281 @@ for (const backend of backends) {
       expect((await agent.queue("?limit=0")).status).toBe(400);
       expect((await agent.queue("?limit=201")).status).toBe(400);
       expect((await agent.queue("?status=open&limit=10")).status).toBe(200);
+    });
+  });
+}
+
+/**
+ * The trigger is the barrier, not the service.
+ *
+ * Every test above drives the service, so a service that simply never issues a
+ * bad UPDATE would pass them all while the table stayed writable by any other
+ * SQL client. These tests therefore do not go through the app at all: they
+ * issue the UPDATE and DELETE statements directly against PostgreSQL and
+ * require the database itself to refuse them. Migration 0028 closed the path
+ * where a same-status UPDATE could rewrite the evidence or the decision with no
+ * transition to audit; these are the proofs that it is closed.
+ */
+describe.skipIf(!url)("account-link review immutability (PostgreSQL trigger, direct SQL)", () => {
+  let core: CoreApp;
+  let market: ReturnType<typeof product>;
+  let agent: ReturnType<typeof reviewer>;
+  let agentId: string;
+  let otherReviewerId: string;
+
+  const query = (text: string, values: unknown[] = []) => {
+    if (!pool) throw new Error("the PostgreSQL pool is not open");
+    return pool.query(text, values);
+  };
+
+  beforeEach(async () => {
+    if (!pool) {
+      const { Pool } = await import("pg");
+      pool = new Pool({ connectionString: url, max: 8 });
+    }
+    await pool.query(`truncate ${TABLES} restart identity cascade`);
+    const clock = new FixedClock(START);
+    const store = postgresPersistence(pool as never, clock);
+    core = createCoreApp({ clock, persistence: store, rateLimit: false });
+    market = product(core, await serviceToken(core, "wasla-market"));
+    const reviewerCredential = await reviewerToken(core, "support-one");
+    agent = reviewer(core, reviewerCredential.token);
+    agentId = reviewerCredential.principalId;
+    otherReviewerId = (await reviewerToken(core, "support-two")).principalId;
+  });
+
+  /** Opens a real case through the product path, so the row is the one CORE writes. */
+  async function openCase(): Promise<string> {
+    expect((await market.link(linkBody("mkt-user-1", "tg-1001"))).status).toBe(201);
+    const refused = await market.link(linkBody("mkt-user-1", "tg-1002"));
+    expect(refused.status).toBe(409);
+    return caseIdOf(refused);
+  }
+
+  it("refuses a same-status UPDATE that rewrites the evidence", async () => {
+    const id = await openCase();
+    await expect(
+      query(`update account_link_review_case set evidence = $2 where review_case_id = $1`, [
+        id,
+        JSON.stringify({ rewritten: true }),
+      ]),
+    ).rejects.toThrow(/evidence is immutable/);
+    const row = await query(`select evidence from account_link_review_case where review_case_id = $1`, [id]);
+    expect(row.rows[0].evidence).not.toEqual({ rewritten: true });
+  });
+
+  it("refuses rewriting the evidence while moving the status", async () => {
+    const id = await openCase();
+    await expect(
+      query(
+        `update account_link_review_case
+           set status = 'in_review', assigned_reviewer_principal_id = $2,
+               evidence = $3, updated_at = now()
+         where review_case_id = $1`,
+        [id, agentId, JSON.stringify({ rewritten: true })],
+      ),
+    ).rejects.toThrow(/evidence is immutable/);
+    const row = await query(`select status from account_link_review_case where review_case_id = $1`, [id]);
+    expect(row.rows[0].status).toBe("open");
+  });
+
+  it("refuses a decision written without a status change", async () => {
+    const id = await openCase();
+    expect((await agent.assign(id, agentId)).status).toBe(200);
+    await expect(
+      query(`update account_link_review_case set decision_reason = $2 where review_case_id = $1`, [
+        id,
+        "written from psql",
+      ]),
+    ).rejects.toThrow(/decision is immutable outside a deciding transition/);
+  });
+
+  it("refuses a decision written on a transition that does not decide the case", async () => {
+    const id = await openCase();
+    expect((await agent.assign(id, agentId)).status).toBe(200);
+    await expect(
+      query(
+        `update account_link_review_case
+           set status = 'awaiting_information', decision = 'upheld', updated_at = now()
+         where review_case_id = $1`,
+        [id],
+      ),
+    ).rejects.toThrow(/decision is immutable outside a deciding transition/);
+  });
+
+  it("refuses changing the identity of a case after it opens", async () => {
+    const id = await openCase();
+    await expect(
+      query(`update account_link_review_case set account_id = $2 where review_case_id = $1`, [
+        id,
+        "another-account",
+      ]),
+    ).rejects.toThrow(/identity of the case is immutable/);
+    await expect(
+      query(`update account_link_review_case set channel_external_id = $2 where review_case_id = $1`, [
+        id,
+        "tg-9999",
+      ]),
+    ).rejects.toThrow(/identity of the case is immutable/);
+  });
+
+  it("refuses deleting a review case", async () => {
+    const id = await openCase();
+    await expect(
+      query(`delete from account_link_review_case where review_case_id = $1`, [id]),
+    ).rejects.toThrow(/review cases are never deleted/);
+  });
+
+  it("still allows the operational update and the real transitions", async () => {
+    const id = await openCase();
+    // Reassignment is handling, not evidence: it must keep working.
+    const assigned = await query(
+      `update account_link_review_case
+         set assigned_reviewer_principal_id = $2, updated_at = now()
+       where review_case_id = $1`,
+      [id, agentId],
+    );
+    expect(assigned.rowCount).toBe(1);
+    const reassigned = await query(
+      `update account_link_review_case
+         set assigned_reviewer_principal_id = $2, updated_at = now()
+       where review_case_id = $1`,
+      [id, otherReviewerId],
+    );
+    expect(reassigned.rowCount).toBe(1);
+
+    const reviewing = await query(
+      `update account_link_review_case
+         set status = 'in_review', assigned_reviewer_principal_id = $2, updated_at = now()
+       where review_case_id = $1`,
+      [id, agentId],
+    );
+    expect(reviewing.rowCount).toBe(1);
+
+    const decided = await query(
+      `update account_link_review_case
+         set status = 'resolved_dismissed', decision = 'dismissed',
+             decision_reason = 'decided from psql', resolved_at = now(),
+             resolved_by_principal_id = $2, updated_at = now()
+       where review_case_id = $1`,
+      [id, agentId],
+    );
+    expect(decided.rowCount).toBe(1);
+
+    const reopened = await query(
+      `update account_link_review_case set status = 'reopened', updated_at = now() where review_case_id = $1`,
+      [id],
+    );
+    expect(reopened.rowCount).toBe(1);
+    // The decision the appeal is about is still there, unchanged.
+    const row = await query(
+      `select status, decision, decision_reason from account_link_review_case where review_case_id = $1`,
+      [id],
+    );
+    expect(row.rows[0]).toMatchObject({
+      status: "reopened",
+      decision: "dismissed",
+      decision_reason: "decided from psql",
+    });
+  });
+
+  it("keeps the audit trail append-only under direct SQL", async () => {
+    const id = await openCase();
+    const before = await query(
+      `select count(*)::int as n from audit_entry where entity_id = $1 and entity_type = 'account_link_review_case'`,
+      [id],
+    );
+    await expect(
+      query(`update audit_entry set action = 'rewritten' where entity_id = $1`, [id]),
+    ).rejects.toThrow(/append-only/);
+    await expect(query(`delete from audit_entry where entity_id = $1`, [id])).rejects.toThrow(
+      /append-only/,
+    );
+    const after = await query(
+      `select count(*)::int as n from audit_entry where entity_id = $1 and entity_type = 'account_link_review_case'`,
+      [id],
+    );
+    expect(after.rows[0].n).toBe(before.rows[0].n);
+  });
+});
+
+/**
+ * The same refusals on both engines.
+ *
+ * The trigger above is PostgreSQL's; the memory store has its own statement of
+ * the rule in `transition-rules.ts`. If only one refuses, the in-memory suite is
+ * a green light for a write production will reject — or worse, the reverse.
+ * These tests call the repository directly, so they measure the rule rather than
+ * the service that happens to respect it.
+ */
+for (const backend of backends) {
+  describe.skipIf(!backend.enabled)(`account-link review immutability (${backend.name}, repository)`, () => {
+    let core: CoreApp;
+    let store: Persistence;
+    let market: ReturnType<typeof product>;
+
+    beforeEach(async () => {
+      const made = await backend.make();
+      core = made.core;
+      store = made.store;
+      market = product(core, await serviceToken(core, "wasla-market"));
+    });
+
+    async function openCase() {
+      expect((await market.link(linkBody("mkt-user-1", "tg-1001"))).status).toBe(201);
+      const refused = await market.link(linkBody("mkt-user-1", "tg-1002"));
+      expect(refused.status).toBe(409);
+      const id = caseIdOf(refused);
+      const found = await store.identity.getReviewCase(id);
+      if (!found) throw new Error("the review case the conflict opened is not readable");
+      return found;
+    }
+
+    it("refuses rewritten evidence without a status change", async () => {
+      const reviewCase = await openCase();
+      await expect(
+        store.identity.updateReviewCase(
+          { ...reviewCase, evidence: { rewritten: true } },
+          reviewCase.status,
+          NO_SCOPE,
+        ),
+      ).rejects.toThrow(/evidence is immutable/);
+      expect((await store.identity.getReviewCase(reviewCase.review_case_id))?.evidence).toEqual(
+        reviewCase.evidence,
+      );
+    });
+
+    it("refuses a decision written without a deciding transition", async () => {
+      const reviewCase = await openCase();
+      await expect(
+        store.identity.updateReviewCase(
+          { ...reviewCase, decision_reason: "written directly" },
+          reviewCase.status,
+          NO_SCOPE,
+        ),
+      ).rejects.toThrow(/decision is immutable outside a deciding transition/);
+    });
+
+    it("refuses a changed identity", async () => {
+      const reviewCase = await openCase();
+      await expect(
+        store.identity.updateReviewCase(
+          { ...reviewCase, account_id: "another-account" },
+          reviewCase.status,
+          NO_SCOPE,
+        ),
+      ).rejects.toThrow(/identity of the case is immutable/);
+    });
+
+    it("still allows the operational update", async () => {
+      const reviewCase = await openCase();
+      const moved = await store.identity.updateReviewCase(
+        { ...reviewCase, updated_at: LATER },
+        reviewCase.status,
+        NO_SCOPE,
+      );
+      expect(moved).toBe(true);
+      expect((await store.identity.getReviewCase(reviewCase.review_case_id))?.updated_at).toBe(LATER);
     });
   });
 }
