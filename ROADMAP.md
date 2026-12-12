@@ -5,6 +5,22 @@
 > `docs/governance/DOCUMENTATION_RULE.md`. This file is the Core ledger the gate requires for every
 > implementation change.
 
+## 2026-12-13 — Integration matrix §5: the directive's 11 product → CORE rows
+
+**Why:** the owner directive asks for one row per product-to-CORE integration (Move Pro → account
+links / geography / finance; Market → identity / reputation / finance; Trust → account links /
+review cases / verification events; Tools → credentials / run binding; all → event registry), each
+with owner, version, source + hash, provider/consumer tests, idempotency, replay, outage behaviour,
+side-effect dedupe, journey proof and an honest status — a transferred contract is not a live
+integration.
+**What:** `docs/integration-matrix.md` §5 (hand-curated, hashes snapshotted at main `e86dcbf`, read
+from `contracts/registry.json` and the five repositories' heads). Documentation only.
+**Status per row:** VERIFIED 1 (Trust verification events, CI stack only — not deployed); PARTIALLY
+VERIFIED 4 (Market identity, Trust account links, Tools run binding, event registry); NOT VERIFIED 6
+(Move Pro account links / geography / finance, Market reputation / finance, Trust review cases).
+**Not done / BLOCKED:** no product journey through a deployed CORE (D-1); Market and Move Pro are not
+in the integration stack; Move Pro's payment producer is planned (W-7); F-2 open with the owner.
+
 ## 2026-12-13 — PR #119 review: write-once backups, post-write verification, exposure and roadmap gates
 
 **Why:** review of the ops/DR batch. CI push run 49003200272 failed `Roadmap freshness`
