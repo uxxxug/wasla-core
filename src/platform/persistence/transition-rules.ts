@@ -299,7 +299,7 @@ const accountLinkTransition: TransitionRule = {
 };
 
 /**
- * `account_link_review_transition` (migration 0027, ADR 0031). A case's
+ * `account_link_review_transition` (migrations 0027–0028, ADR 0031). A case's
  * evidence is fixed when it opens; only its handling moves. The permitted moves
  * are the same table `REVIEW_TRANSITIONS` states in the module and the
  * migration restates in SQL — three copies on purpose, and a test requires
@@ -312,7 +312,8 @@ const accountLinkReviewTransition: TransitionRule = {
   refusal(_op, next, previous) {
     if (!previous) return undefined;
     const id = text(previous, "review_case_id");
-    const frozen = [
+    const identity = [
+      "review_case_id",
       "system",
       "account_id",
       "conflict_kind",
@@ -321,15 +322,29 @@ const accountLinkReviewTransition: TransitionRule = {
       "claimed_identity_id",
       "channel_type",
       "channel_external_id",
-      "evidence",
       "opened_at",
     ];
-    if (frozen.some((field) => field in next && !sameValue(previous[field], next[field]))) {
+    if (identity.some((field) => field in next && !sameValue(previous[field], next[field]))) {
+      return `account_link_review_case ${id}: identity of the case is immutable`;
+    }
+    if ("evidence" in next && !sameValue(previous["evidence"], next["evidence"])) {
       return `account_link_review_case ${id}: evidence is immutable`;
     }
+    // A finding may only be written by a transition that lands on a resolved
+    // status. Migration 0028 states the same rule in SQL; before it, a
+    // same-status update could rewrite the decision with no transition to audit.
+    const decision = ["decision", "decision_reason", "resolved_at", "resolved_by_principal_id"];
+    const decisionMoved = decision.some(
+      (field) => field in next && !sameValue(previous[field], next[field]),
+    );
     const from = text(previous, "status");
     const to = text(next, "status");
-    if (from === to) return undefined;
+    if (from === to) {
+      if (decisionMoved) {
+        return `account_link_review_case ${id}: decision is immutable outside a deciding transition`;
+      }
+      return undefined;
+    }
     const allowed: Readonly<Record<string, readonly string[]>> = {
       open: ["in_review"],
       in_review: ["awaiting_information", "resolved_upheld", "resolved_dismissed"],
@@ -340,6 +355,9 @@ const accountLinkReviewTransition: TransitionRule = {
     };
     if (!(allowed[from] ?? []).includes(to)) {
       return `account_link_review_case ${id}: ${from} -> ${to} is not a permitted transition`;
+    }
+    if (decisionMoved && !["resolved_upheld", "resolved_dismissed"].includes(to)) {
+      return `account_link_review_case ${id}: decision is immutable outside a deciding transition`;
     }
     return undefined;
   },

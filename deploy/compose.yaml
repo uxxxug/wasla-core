@@ -83,9 +83,14 @@ services:
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - core-caddy-data:/data
+    # The host address is a deployment input, not a constant: on a shared host
+    # another service may already hold 80/443 on the wildcard address, and the
+    # edge still has to be reachable on the standard ports. Operators leave the
+    # default; the CI job pins 127.0.0.2 so its throwaway edge cannot collide
+    # with whatever else runs on the runner. The container ports never change.
     ports:
-      - "80:80"
-      - "443:443"
+      - "${CORE_HTTP_BIND:-0.0.0.0}:80:80"
+      - "${CORE_HTTPS_BIND:-0.0.0.0}:443:443"
     depends_on:
       api:
         condition: service_healthy

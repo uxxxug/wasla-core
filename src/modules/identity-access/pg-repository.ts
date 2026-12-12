@@ -452,6 +452,12 @@ export class PgIdentityRepository implements IdentityRepository {
    * Conditional write: the WHERE clause carries the status the caller read, so
    * two reviewers deciding the same case cannot both win — the second update
    * matches no row and reports false instead of overwriting the first.
+   *
+   * The statement writes every column the case owns, including the identity and
+   * evidence columns the trigger holds immutable. Handing back a different
+   * identity or different evidence is therefore refused by
+   * `account_link_review_transition` rather than silently dropped, which is also
+   * what the reference store does; the two backends refuse the same writes.
    */
   async updateReviewCase(
     reviewCase: AccountLinkReviewCase,
@@ -460,11 +466,26 @@ export class PgIdentityRepository implements IdentityRepository {
   ): Promise<boolean> {
     const result = await runner(this.pool, scope).query(
       `update account_link_review_case set
-         status = $2, assigned_reviewer_principal_id = $3, updated_at = $4,
-         resolved_at = $5, resolved_by_principal_id = $6, decision = $7, decision_reason = $8
-       where review_case_id = $1 and status = $9`,
+         system = $2, account_id = $3, conflict_kind = $4,
+         existing_account_link_id = $5, existing_identity_id = $6,
+         claimed_identity_id = $7, channel_type = $8, channel_external_id = $9,
+         evidence = $10, opened_at = $11, status = $12,
+         assigned_reviewer_principal_id = $13, updated_at = $14,
+         resolved_at = $15, resolved_by_principal_id = $16,
+         decision = $17, decision_reason = $18
+       where review_case_id = $1 and status = $19`,
       [
         reviewCase.review_case_id,
+        reviewCase.system,
+        reviewCase.account_id,
+        reviewCase.conflict_kind,
+        reviewCase.existing_account_link_id,
+        reviewCase.existing_identity_id,
+        reviewCase.claimed_identity_id,
+        reviewCase.channel_type,
+        reviewCase.channel_external_id,
+        reviewCase.evidence,
+        reviewCase.opened_at,
         reviewCase.status,
         reviewCase.assigned_reviewer_principal_id,
         reviewCase.updated_at,

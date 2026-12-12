@@ -8407,3 +8407,34 @@ in a change that touches no verifier file, and the next change moves the files t
   CORE merged before the consumer could vendor the new surface, so that PR carried
   one time-boxed vendored waiver for `wasla-move-pro` at `b8fc6df`. wasla-move-pro
   merged its refresh (`992183e` bytes) on 2026-12-12, so the waiver is retired here.
+
+## 2026-12-12 · W3 hardening — review-case immutability and host-bundle isolation
+
+- `0028_account_link_review_immutability.sql` replaces the review-case trigger.
+  The 0027 body returned `NEW` untouched when an update kept the status, so a
+  direct `UPDATE` could rewrite `evidence` or write a decision with no
+  transition, and the transition branch never checked the decision columns.
+  The new body keeps the closed state table and adds three refusals that hold on
+  every update: identity columns (now including `review_case_id` and
+  `opened_at`), `evidence`, and the decision columns outside a transition into a
+  resolved status. `decision_reason`, `resolved_at` and
+  `resolved_by_principal_id` move with `decision`, never alone.
+  `src/platform/persistence/transition-rules.ts` mirrors the same rules, so the
+  reference store is not more permissive than the database. The repository's
+  update statement now writes every column the case owns, immutable ones
+  included, so a caller that hands back a different identity or evidence is
+  refused by the trigger instead of having the change silently dropped.
+- Proven at the database, not only through the service:
+  `tests/account-link-review.test.ts` issues the raw `UPDATE`/`DELETE` statements
+  against PostgreSQL for evidence rewrites with and without a status move,
+  a decision without a deciding transition, identity changes, deletion, and the
+  legitimate path (assignment, a real decision, reopen preserving it), plus the
+  append-only audit trail. The same refusals run against both backends through
+  the repository, and `tests/trigger-parity.test.ts` adds the two new refusals
+  to the PostgreSQL↔reference parity set.
+- The host-bundle CI job no longer competes for the runner's wildcard port 443:
+  `deploy/compose.yaml` takes the edge's host address from `CORE_HTTP_BIND` /
+  `CORE_HTTPS_BIND` (default `0.0.0.0`, so a real host is unchanged) and the job
+  pins `127.0.0.2`, reaching `https://localhost/health` with `--resolve` on the
+  same port 443. Ports are still published, TLS is still asserted end to end,
+  and nothing in the job was skipped or softened.

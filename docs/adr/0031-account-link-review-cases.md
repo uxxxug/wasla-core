@@ -37,6 +37,11 @@ work from.
    kind, the existing link and identity it collided with, the claimed identity
    (when there was one), and the channel it was attempted on. Those fields are
    immutable; a database trigger refuses any update that changes them.
+   Evidence is immutable for the same reason, and the decision — its outcome,
+   stated reason, deciding principal and resolution time — is written once, by
+   a transition into a resolved state and by nothing else (migration
+   `0028_account_link_review_immutability.sql`). Status changes that carry no
+   decision may still move only the operational fields.
 4. **States and transitions are closed.** `open → in_review →
    awaiting_information → in_review`, `in_review → resolved_upheld |
    resolved_dismissed`, and `resolved_* → reopened → in_review`. The same table
