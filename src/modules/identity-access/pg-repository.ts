@@ -242,8 +242,8 @@ export class PgIdentityRepository implements IdentityRepository {
     );
   }
 
-  async getIdentity(identityId: string): Promise<Identity | undefined> {
-    const result = await this.pool.query<IdentityRow>(
+  async getIdentity(identityId: string, scope: TransactionScope = NO_SCOPE): Promise<Identity | undefined> {
+    const result = await runner(this.pool, scope).query<IdentityRow>(
       `select ${IDENTITY_COLUMNS} from identity where identity_id = $1`,
       [identityId],
     );
@@ -290,8 +290,12 @@ export class PgIdentityRepository implements IdentityRepository {
     );
   }
 
-  async findLink(channelType: ChannelType, externalId: string): Promise<IdentityLink | undefined> {
-    const result = await this.pool.query<LinkRow>(
+  async findLink(
+    channelType: ChannelType,
+    externalId: string,
+    scope: TransactionScope = NO_SCOPE,
+  ): Promise<IdentityLink | undefined> {
+    const result = await runner(this.pool, scope).query<LinkRow>(
       `select ${LINK_COLUMNS} from identity_link where channel_type = $1 and external_id = $2`,
       [channelType, externalId],
     );
@@ -351,8 +355,29 @@ export class PgIdentityRepository implements IdentityRepository {
     );
   }
 
-  async findActiveAccountLink(system: AccountSystem, accountId: string): Promise<AccountLink | undefined> {
-    const result = await this.pool.query<AccountLinkRow>(
+  /**
+   * The lock behind every account-link decision (see `AccountLinkService`).
+   * `hashtextextended` is the stable 64-bit hash, so every CORE process agrees
+   * on the lock a key names; the `account_link:` prefix keeps these keys apart
+   * from the trust graph's keys, which share the advisory-lock space.
+   */
+  async lockAccountLinkKeys(scope: TransactionScope, keys: readonly string[]): Promise<void> {
+    if (scope.handle === null || scope.handle === undefined) {
+      throw new Error("an account-link lock must be taken inside a transaction");
+    }
+    for (const key of [...keys].sort()) {
+      await runner(this.pool, scope).query(`select pg_advisory_xact_lock(hashtextextended($1, 0))`, [
+        `account_link:${key}`,
+      ]);
+    }
+  }
+
+  async findActiveAccountLink(
+    system: AccountSystem,
+    accountId: string,
+    scope: TransactionScope = NO_SCOPE,
+  ): Promise<AccountLink | undefined> {
+    const result = await runner(this.pool, scope).query<AccountLinkRow>(
       `select ${ACCOUNT_LINK_COLUMNS} from account_link
        where system = $1 and account_id = $2 and status = 'active'`,
       [system, accountId],
@@ -364,8 +389,9 @@ export class PgIdentityRepository implements IdentityRepository {
   async findActiveAccountLinkForIdentity(
     identityId: string,
     system: AccountSystem,
+    scope: TransactionScope = NO_SCOPE,
   ): Promise<AccountLink | undefined> {
-    const result = await this.pool.query<AccountLinkRow>(
+    const result = await runner(this.pool, scope).query<AccountLinkRow>(
       `select ${ACCOUNT_LINK_COLUMNS} from account_link
        where identity_id = $1 and system = $2 and status = 'active'`,
       [identityId, system],

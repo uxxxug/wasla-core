@@ -103,6 +103,26 @@ restore 1.6 s); stack 25/25 against Trust `34be1cd`, Tools `fa8ea19`; promtool `
 `test rules`, `check metrics` on the drill's textfiles; `check-alert-rules.mjs --self-test`
 (and a deliberate typo refused); `integration-matrix.mjs --check`. CI on the PR.
 
+## 2026-12-12 — Account links: a race no longer answers a false 409 (ADR 0027 amendment 1)
+
+**Why:** two identical concurrent `POST /v1/account-links` were observed to answer `[201, 409]` instead of
+`[200, 201]`, and the loser opened an ADR 0031 review case for a conflict that did not exist. Reproduced on real
+PostgreSQL: 1 in 20 runs of the luck-based test, and on the first iteration every time with a stepped test. Root
+cause, proved by a recorded trace: the decision read the channel's owner and the account's active link as two
+autocommit statements with two READ COMMITTED snapshots; a twin committing between them made the loser combine
+"nobody owns this channel" with "this account belongs to that channel's owner". No unique key fires on that path,
+so the `RACE_KEYS` retry could not catch it.
+**What:** `AccountLinkService.attemptLink` decides inside one transaction that first takes
+`pg_advisory_xact_lock` on `account:<system>:<account_id>` and `channel:<type>:<external_id>` (sorted), with
+every read on that transaction (`IdentityRepository.lockAccountLinkKeys` plus an optional scope on four reads, both
+backends). Refusals stage nothing; the review case is opened after commit, as before. No retry added, no
+expectation changed, no route/status/event/schema/contract change.
+**Verification:** `tests/account-link-race.test.ts` — six stepped scenarios on PostgreSQL (barrier released on
+"A answered" or "a session waits on a lock", never a timer), each ×25 per run, logging every read, write and
+transaction boundary; fails deterministically on the old code, passes on the new. Stability record and traces in
+`docs/governance/ACCOUNT-LINK-CONCURRENCY.md`. Full `npm test` on PostgreSQL 18.7; `check:governance`,
+`check:contracts`, `check:migrations`, `check:test-partition`.
+
 ## 2026-12-12 — Finance policies as configuration with provenance (ADR 0029 §6)
 
 **Why:** ADR 0029 separates the product books and makes commission, fees, discounts, tax and plan

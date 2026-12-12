@@ -5,21 +5,35 @@ import type { IdentityPublicHandle } from "./public-handle.js";
 
 export interface IdentityRepository {
   insertIdentity(identity: Identity, scope: TransactionScope): Promise<void>;
-  getIdentity(identityId: string): Promise<Identity | undefined>;
+  getIdentity(identityId: string, scope?: TransactionScope): Promise<Identity | undefined>;
   updateIdentity(identity: Identity, scope: TransactionScope): Promise<void>;
   listIdentities(): Promise<Identity[]>;
 
   insertLink(link: IdentityLink, scope: TransactionScope): Promise<void>;
-  findLink(channelType: ChannelType, externalId: string): Promise<IdentityLink | undefined>;
+  findLink(channelType: ChannelType, externalId: string, scope?: TransactionScope): Promise<IdentityLink | undefined>;
   listLinksForIdentity(identityId: string): Promise<IdentityLink[]>;
 
   // Account links (migration 0026, ADR 0027). Only active rows are unique.
+  /**
+   * Serialises every account-link decision that names one of these keys, for
+   * the rest of the surrounding transaction. Keys are taken one at a time in
+   * sorted order, so two decisions naming the same two keys cannot deadlock.
+   * Postgres: `pg_advisory_xact_lock`, released by COMMIT or ROLLBACK. Memory:
+   * a per-key queue released when the journal settles. Refused outside a
+   * transaction, where there is no point at which to release it.
+   */
+  lockAccountLinkKeys(scope: TransactionScope, keys: readonly string[]): Promise<void>;
   insertAccountLink(link: AccountLink, scope: TransactionScope): Promise<void>;
   updateAccountLink(link: AccountLink, scope: TransactionScope): Promise<void>;
-  findActiveAccountLink(system: AccountSystem, accountId: string): Promise<AccountLink | undefined>;
+  findActiveAccountLink(
+    system: AccountSystem,
+    accountId: string,
+    scope?: TransactionScope,
+  ): Promise<AccountLink | undefined>;
   findActiveAccountLinkForIdentity(
     identityId: string,
     system: AccountSystem,
+    scope?: TransactionScope,
   ): Promise<AccountLink | undefined>;
   listAccountLinksForIdentity(identityId: string): Promise<AccountLink[]>;
 

@@ -28,6 +28,15 @@ Owner directive summary: `DIRECTIVE.md` held by the orchestrator (owner message
 | 7 | Ecosystem hosting stack (compose for all repos' services), backup/DR multi-site design, scripts, local restore test, RPO/RTO | planned |
 | 8 | Delete the 43 superseded remote branches per `docs/governance/BRANCH_LOG-2026-12.md` | after wave 1 merges |
 
+## Track G — account-link race (2026-12-12)
+
+- `[201, 409]` on two identical concurrent links: reproduced on PostgreSQL 18.7,
+  root cause proved (decision across two autocommit snapshots), fixed with
+  transaction-scoped advisory locks on the account and channel keys. VERIFIED
+  locally; evidence `docs/governance/ACCOUNT-LINK-CONCURRENCY.md`.
+- Next: Core-owned real Core + PostgreSQL fixture for account-link consumers
+  (Move Pro, Trust) and a Core CI job running it.
+
 ## Commitments made to other agents (shapes announced 2026-12-12)
 
 - Market: policy endpoint shape; additive review fields; `location` object;

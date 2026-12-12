@@ -87,3 +87,17 @@ the amendment.
   in. That is a product and privacy decision for the owner.
 - Self-service unlink by the person. Today only the product's service credential
   can end a link.
+
+## Amendment 1 (2026-12-12) — a link decision is made under locks, on one connection
+
+A measured defect: two identical concurrent links could answer `[201, 409]`
+instead of `[200, 201]`, and the loser opened a review case for a conflict that
+did not exist. The decision read the channel's owner and the account's active
+link as two autocommit statements with two snapshots; a twin committing between
+them produced a world that never existed. Decision: `linkAccount` decides inside
+one transaction that first takes a transaction-scoped advisory lock on
+`account:<system>:<account_id>` and `channel:<channel_type>:<external_id>`
+(sorted), and reads on that transaction's connection. Refusals stage nothing and
+the review case is opened afterwards, as before. No route, status, event or
+schema changes. Evidence, traces and the stability record:
+[`docs/governance/ACCOUNT-LINK-CONCURRENCY.md`](../governance/ACCOUNT-LINK-CONCURRENCY.md).
