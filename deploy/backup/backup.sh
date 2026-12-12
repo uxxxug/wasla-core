@@ -19,6 +19,11 @@
 #
 # Fails closed:
 #   - no recipient            -> exit 2, nothing written (no plaintext mode exists)
+#   - no destination          -> exit 2 (BACKUP_DIR empty), nothing written
+#   - a set with the same name already exists -> exit 2; an existing backup is
+#     never replaced (write-once: published by hard link, which cannot overwrite)
+#   - the published files do not re-read to the recorded sha256 / age header
+#     -> exit 1, the set is withdrawn
 #   - role cannot bypass RLS  -> pg_dump / stats refuse (row_security=off), exit 1
 #   - any pipeline stage fails -> partial files removed, exit 1
 #
@@ -29,7 +34,7 @@ umask 077
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 service="${BACKUP_SERVICE:-wasla-core}"
-dir="${BACKUP_DIR:?BACKUP_DIR is required}"
+dir="${BACKUP_DIR:-}"
 keep="${BACKUP_KEEP:-14}"
 recipients="${BACKUP_AGE_RECIPIENTS:-${AGE_RECIPIENT:-}}"
 
@@ -41,6 +46,10 @@ textfile_metric() { # file-stem metric labels value
 }
 log() { printf '{"component":"backup","service":"%s","event":"%s"%s}\n' "$service" "$1" "${2:-}" >&2; }
 
+if [[ -z "$dir" ]]; then
+  log refused ',"reason":"no_backup_destination","detail":"BACKUP_DIR is empty; nothing is written"'
+  exit 2
+fi
 if [[ -z "${recipients// /}" ]]; then
   log refused ',"reason":"no_age_recipient","detail":"BACKUP_AGE_RECIPIENTS is empty; an unencrypted backup is never written"'
   exit 2
@@ -60,6 +69,9 @@ stamp="$(date -u +%Y%m%dT%H%M%SZ)"
 base="${service}-${stamp}"
 artefact="$dir/${base}.dump.age"
 manifest="$dir/${base}.manifest.json"
+for f in "$artefact" "$artefact.sha256" "$manifest"; do
+  [[ ! -e "$f" ]] || { log refused ',"reason":"already_exists_write_once","detail":"a backup set with this name exists and is never replaced"'; exit 2; }
+done
 tmp="$(mktemp -d "$dir/.tmp-${base}-XXXX")"
 cleanup() { rm -rf "$tmp"; }
 trap cleanup EXIT
@@ -116,9 +128,30 @@ cat > "$tmp/manifest" <<JSON
  "tables":$tables,
  "seconds":$seconds}
 JSON
-mv "$tmp/artefact" "$artefact"
-mv "$tmp/manifest" "$manifest"
-printf '%s  %s\n' "$sha" "$(basename "$artefact")" > "$artefact.sha256"
+printf '%s  %s\n' "$sha" "$(basename "$artefact")" > "$tmp/sha256"
+chmod 0444 "$tmp/artefact" "$tmp/manifest" "$tmp/sha256"
+
+# Publish write-once. `ln` (a hard link in the same directory tree) fails when
+# the target exists, atomically, so a concurrent or same-second run can never
+# replace a set that is already there; `mv` would silently overwrite it.
+published=()
+publish() { # tmp-name final-path
+  if ln -- "$tmp/$1" "$2" 2>/dev/null; then published+=("$2"); return 0; fi
+  for p in "${published[@]}"; do rm -f -- "$p"; done
+  log refused ',"reason":"already_exists_write_once","stage":"publish"'
+  exit 2
+}
+publish artefact "$artefact"
+publish manifest "$manifest"
+publish sha256 "$artefact.sha256"
+
+# Post-write verification: re-read what is now on disk, not what we meant to write.
+withdraw() { for p in "${published[@]}"; do rm -f -- "$p"; done; log failed ",\"stage\":\"post_write_verify\",\"reason\":\"$1\""; exit 1; }
+[[ "$(sha256sum "$artefact" | cut -d' ' -f1)" == "$sha" ]] || withdraw artefact_sha256
+[[ "$(cut -d' ' -f1 "$artefact.sha256")" == "$sha" ]] || withdraw sha256_file
+grep -q "\"sha256\":\"$sha\"" "$manifest" || withdraw manifest_sha256
+[[ "$(head -n 1 "$artefact")" == "age-encryption.org/v1" ]] || withdraw not_age_ciphertext
+[[ "$(stat -c %s "$artefact")" == "$bytes" ]] || withdraw size
 
 # 5. local retention (run site staging only).
 ls -1t "$dir"/"$service"-*.dump.age 2>/dev/null | tail -n +"$((keep + 1))" | while read -r old; do
@@ -127,5 +160,5 @@ done
 
 textfile_metric "wasla_backup_${service}" wasla_backup_last_success_timestamp_seconds "service=\"$service\"" "$(date +%s)"
 table_count="$(printf '%s' "$tables" | grep -o '"name"' | wc -l)"
-printf '{"component":"backup","service":"%s","result":"ok","artefact":"%s","manifest":"%s","sha256":"%s","bytes":%s,"tables":%s}\n' \
+printf '{"component":"backup","service":"%s","result":"ok","post_write_verified":true,"artefact":"%s","manifest":"%s","sha256":"%s","bytes":%s,"tables":%s}\n' \
   "$service" "$(basename "$artefact")" "$(basename "$manifest")" "$sha" "$bytes" "$table_count"

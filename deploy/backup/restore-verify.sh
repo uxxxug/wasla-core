@@ -12,7 +12,10 @@
 #   2. the target database must NOT exist (never restores over live data);
 #   3. age -d | pg_restore --exit-on-error --single-transaction (no plaintext file);
 #   4. stats.sql on the restored database == manifest.tables, exactly
-#      (every table, row count and content hash), and the migration list matches.
+#      (every table, row count and content hash), and the migration list matches;
+#   5. the manifest names THIS artefact and format wasla-backup-manifest/1 (checked
+#      before step 2), and the restoring server's major version is not older
+#      than the source's (both recorded in the output line).
 # Prints one JSON line with the measured restore seconds (the data RTO part).
 set -euo pipefail
 umask 077
@@ -42,6 +45,21 @@ recorded="$(cut -d' ' -f1 "$artefact.sha256")"
 in_manifest="$(grep -o '"sha256":"[0-9a-f]\{64\}"' "$manifest" | head -1 | cut -d'"' -f4)"
 if [[ "$actual" != "$recorded" || "$actual" != "$in_manifest" ]]; then
   out '"result":"refused","reason":"checksum_mismatch"'; exit 1
+fi
+
+field() { # first string value of key $1 in the manifest, "" when absent (JSON may space around ':')
+  { grep -o "\"$1\" *: *\"[^\"]*\"" "$manifest" || true; } | head -1 | sed -E 's/.*: *"([^"]*)"$/\1/'
+}
+manifest_format="$(field format)"
+manifest_artefact="$(field artefact)"
+if [[ "$manifest_format" != "wasla-backup-manifest/1" || "$manifest_artefact" != "$(basename "$artefact")" ]]; then
+  out '"result":"refused","reason":"manifest_does_not_describe_artefact"'; exit 1
+fi
+source_version="$(field server_version)"
+restore_version="$(psql -X "$admin/postgres" -qAtc "show server_version")"
+[[ -n "$source_version" ]] || { out '"result":"refused","reason":"manifest_without_server_version"'; exit 1; }
+if (( ${restore_version%%[.]*} < ${source_version%%[.]*} )); then
+  out "\"result\":\"refused\",\"reason\":\"restore_server_older_than_source\",\"source_server\":\"$source_version\",\"restore_server\":\"$restore_version\""; exit 2
 fi
 
 exists="$(psql -X "$admin/postgres" -qAtc "select 1 from pg_database where datname = '$target'")"
@@ -78,4 +96,4 @@ if [[ "$want_tables" != "$got_tables" || "$want_migrations" != "$got_migrations"
 fi
 service="$(grep -o '"service":"[a-z0-9-]*"' "$manifest" | head -1 | cut -d'"' -f4)"
 textfile_metric "wasla_restore_drill_${service}" wasla_restore_drill_last_success_timestamp_seconds "service=\"$service\"" "$(date +%s)"
-out "\"result\":\"match\",\"tables\":$tables_n,\"rows\":${rows_n:-null},\"restore_seconds\":$(secs "$restored_at" "$start"),\"total_seconds\":$(secs "$verified_at" "$start")"
+out "\"result\":\"match\",\"source_server\":\"$source_version\",\"restore_server\":\"$restore_version\",\"migrations\":$(printf '%s' "$got_migrations" | grep -o '"' | wc -l | awk '{print $1/2}'),\"tables\":$tables_n,\"rows\":${rows_n:-null},\"restore_seconds\":$(secs "$restored_at" "$start"),\"total_seconds\":$(secs "$verified_at" "$start")"

@@ -57,12 +57,21 @@ jobs:
       - name: Integration matrix is generated from the registry
         run: node scripts/integration-matrix.mjs --check
 
+      # Push: the pushed range (every push carries its own ROADMAP.md change).
+      # Pull request: the whole PR against its base. A branch's first push
+      # (before = 000…) is compared with its merge-base on origin/main.
       - name: Roadmap freshness
-        if: github.event_name == 'push'
         env:
-          BASE_SHA: ${{ github.event.before }}
-          HEAD_SHA: ${{ github.sha }}
+          BASE_SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+          HEAD_SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
         run: node scripts/check-roadmap.mjs
+
+      - name: Roadmap freshness gate refuses what it must
+        run: bash scripts/check-roadmap.selftest.sh
+
+      - name: Compose bundle exposes nothing unauthenticated
+        run: node scripts/check-compose-exposure.mjs --self-test
 
       - name: Secret scan
         run: |
@@ -266,9 +275,6 @@ jobs:
             # to this job alone — same ports, same TLS, no collision.
             echo "CORE_HTTP_BIND=127.0.0.2"
             echo "CORE_HTTPS_BIND=127.0.0.2"
-            echo "CORE_OBS_BIND=127.0.0.2"
-            echo "CORE_PROMETHEUS_PORT=19090"
-            echo "CORE_ALERTMANAGER_PORT=19093"
           } > deploy/ci.env
 
       - name: Alert rules compile and their unit tests pass (promtool)
@@ -337,7 +343,7 @@ jobs:
         run: |
           c="docker compose -f deploy/compose.yaml --env-file deploy/ci.env --profile observability"
           $c up -d prometheus alertmanager node-exporter
-          q() { curl -fsS "http://127.0.0.2:19090/api/v1/query" --data-urlencode "query=$1"; }
+          q() { curl -fsS "http://127.0.0.1:9090/api/v1/query" --data-urlencode "query=$1"; }
           for i in $(seq 1 45); do
             q 'up{job="wasla-core-api"}' | grep -q '"value":\[[0-9.]*,"1"\]' && \
             q 'wasla_backup_last_success_timestamp_seconds{service="wasla-core"}' | grep -q '"result":\[{' && break
@@ -346,9 +352,9 @@ jobs:
           q 'up{job="wasla-core-api"}' | tee /tmp/up.json; grep -q '"value":\[[0-9.]*,"1"\]' /tmp/up.json
           q 'core_http_requests_total' | grep -q '"result":\[{'
           q 'wasla_backup_last_success_timestamp_seconds{service="wasla-core"}' | tee /tmp/bk.json; grep -q '"result":\[{' /tmp/bk.json
-          curl -fsS http://127.0.0.2:19090/api/v1/rules | tee /tmp/rules.json | grep -q '"name":"CoreApiDown"'
+          curl -fsS http://127.0.0.1:9090/api/v1/rules | tee /tmp/rules.json | grep -q '"name":"CoreApiDown"'
           test "$(grep -o '"type":"alerting"' /tmp/rules.json | wc -l)" = 13
-          curl -fsS http://127.0.0.2:19090/api/v1/alertmanagers | grep -q '"activeAlertmanagers":\[{'
+          curl -fsS http://127.0.0.1:9090/api/v1/alertmanagers | grep -q '"activeAlertmanagers":\[{'
 
       - name: Backup refuses without an encryption recipient
         run: |

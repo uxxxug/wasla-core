@@ -574,7 +574,9 @@ too slow. It says nothing about the subscriber, the payload or the bus.
 rules (`alerts.yml`) with promtool unit tests (`alerts.test.yml`), and an Alertmanager
 configuration whose only receiver is a placeholder: **nobody is paged until the owner names the
 channel (BLOCKED-OPS-4, `docs/backup-dr.md` §9)**. The compose profile `observability` runs
-Prometheus, Alertmanager and node_exporter on a loopback address only; `/metrics` stays off the
+Prometheus and Alertmanager on the literal `127.0.0.1` only (they have no authentication; the bind
+address is hard-coded, not configurable, and `scripts/check-compose-exposure.mjs` fails CI if any
+non-edge service leaves loopback), node_exporter publishes no port; `/metrics` stays off the
 edge (B-5).
 
 The rules use only names from the catalogue above plus three textfile metrics the backup scripts

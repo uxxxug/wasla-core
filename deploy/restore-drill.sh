@@ -3,7 +3,8 @@
 # backup set produced by the compose `backup` service, restores it into a
 # scratch database on the same PostgreSQL container, and compares every
 # table's row count AND content hash against the backup's own manifest (taken
-# in the dump's snapshot, deploy/backup/stats.sql). Drops the scratch database.
+# in the dump's snapshot, deploy/backup/stats.sql) and the applied migrations
+# against the manifest's. Drops the scratch database.
 # Exits non-zero on any mismatch. The plaintext dump never touches disk.
 #
 #   CORE_BACKUP_AGE_IDENTITY=/secure/restore.key \
@@ -30,6 +31,10 @@ age -d -i "$identity" "$artefact" \
   | "${compose[@]}" exec -T postgres pg_restore -U "$user" -d "$scratch" --no-owner --exit-on-error --single-transaction
 restored="$("${compose[@]}" exec -T postgres psql -X -qAt -U "$user" -d "$scratch" -v ON_ERROR_STOP=1 -f - < "$here/backup/stats.sql" | jq -cS .)"
 expected="$(jq -cS .tables "$manifest")"
+restored_migrations="$("${compose[@]}" exec -T postgres psql -X -qAt -U "$user" -d "$scratch" -v ON_ERROR_STOP=1 \
+  -c "select coalesce(json_agg(version order by version), '[]'::json) from schema_migrations" | jq -cS .)"
+[[ "$restored_migrations" == "$(jq -cS .source.migrations "$manifest")" ]] || { out '"result":"migrations_mismatch"'; exit 1; }
+[[ "$(jq -r .artefact "$manifest")" == "$(basename "$artefact")" ]] || { out '"result":"manifest_names_another_artefact"'; exit 1; }
 tables="$(jq 'length' <<<"$expected")"
 if [[ "$restored" != "$expected" ]]; then
   out "\"result\":\"mismatch\",\"tables\":$tables"; exit 1

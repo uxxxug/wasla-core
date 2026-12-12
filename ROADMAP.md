@@ -5,6 +5,30 @@
 > `docs/governance/DOCUMENTATION_RULE.md`. This file is the Core ledger the gate requires for every
 > implementation change.
 
+## 2026-12-13 — PR #119 review: write-once backups, post-write verification, exposure and roadmap gates
+
+**Why:** review of the ops/DR batch. CI push run 49003200272 failed `Roadmap freshness`
+deterministically (commit `396e14b` changed `.github/workflows/ci.yml` without ROADMAP.md; the
+pull_request run skipped the step, so the two runs disagreed — not a flake). The review also found:
+`backup.sh` published with `mv`, so a same-second run replaced an existing set, and nothing re-read
+what was written; Prometheus/Alertmanager (no authentication) took their bind address from
+`CORE_OBS_BIND`, which a host could set to `0.0.0.0`; `restore-verify.sh` did not check that the
+manifest named the artefact nor the server versions; the drill accepted any non-zero exit as a
+refusal; the roadmap gate skipped a branch's first push (before = 000…) and any unresolvable range.
+**What:** `backup.sh` refuses without `BACKUP_DIR`, refuses an existing set, publishes by hard link,
+re-reads sha256/size/age header and withdraws on mismatch, files `0444`; `restore-verify.sh`
+checks manifest format + artefact name and refuses a restore server older than the source (both
+versions reported); `restore-drill.sh` also compares migrations; `dr-drill.sh` 18 → 27 steps, every
+refusal checked for its reason, plus a PGDMP scan of every file written; observability bind
+hard-coded to `127.0.0.1` + `scripts/check-compose-exposure.mjs`; `check-roadmap.mjs` runs on push
+and pull_request, merge-base for new branches, fail-closed in CI, `check-roadmap.selftest.sh`.
+Docs: `backup-dr.md` "what this does NOT prove", `OPS_CI_GATES.md`, `RISK_REGISTER.md` OPS-11/12.
+**Not done / BLOCKED:** unchanged — D-1, B-1…B-4, OPS-4; rclone/object lock NOT VERIFIED; Market and
+Move Pro not in the stack; the 3-site drill is one runner, not production multi-site DR.
+**Verification:** local PG 18.7: `dr-drill.sh` ALL PASS (27 steps); promtool 3.5.0 `check rules`,
+`test rules`, `check config`; amtool `check-config`; both new self-tests; the exposure gate fails on
+the previous head and passes now. CI on the PR.
+
 ## 2026-12-13 — Finance policy engine: exact range, no silent BigInt→Number rounding (ADR 0029 §4, §6)
 
 **Why:** `applyRateBps` computed exactly in `BigInt` and then returned `Number(quotient)` without checking
@@ -31,6 +55,7 @@ fixed amounts and prices; `null` stays `missing_rate`; `-0` normalised; producti
 overflowing policy as `unapproved_in_production` and range-checks an approved one. Negative proof: the same
 file run against the `main` engine fails 11 of 37. Existing `tests/finance-policies.test.ts` (19) unchanged
 and green.
+
 ## 2026-12-12 — Multi-site backup/DR, alerting and the cross-repository integration stack
 
 **Why:** SECTION 9/7/10 asked for a complete local hosting package with real restore tests and a
@@ -281,7 +306,6 @@ changes. A later PR drops the 1.2.0 hashes once Market, Move Pro and Trust carry
 **Verification:** `sha256sum` of the three files equals the pinned values; `node --test tools/doc-gate/` 67/67
 (32 of them `integrity.test.mjs`); doc-gate-integrity on this PR runs from `main` and judges these bytes.
 
-
 ## 2026-12-10 — Runtime: Node 26 (Dependabot #72)
 
 **What:** image `node:26-bookworm-slim` (Dependabot #72), `node-version: "26"` in the three `ci.yml` jobs, and
@@ -290,7 +314,6 @@ dropped corepack, so the consumer job installs `pnpm@9.15.9` from npm. The hash-
 their own two-step pin PR. `@types/node` 26 (#76) and `vitest` 5 (#77) follow as separate major updates (policy §٤).
 **Verification:** Node 26.15.0 — typecheck and build clean; without a database 987/179 and 0/1; with PostgreSQL 18
 1638/1638 and 1/1; MARKET core-e2e against this CORE 16/16 and 6/6; CI on the PR.
-
 
 ## 2026-12-10 — Gate verifier 1.2.1: pin the fingerprints (step 1 of 2)
 
@@ -7427,7 +7450,6 @@ a second way to run the suite that produces a different number. Every earlier
 record keeps its 148 and its wrong hypothesis, as corrections here are additive;
 from this commit on, one number.
 
-
 ## Cycle 2026-09-15 (twenty-fifth) — a probe that could be made to refuse, and eighteen statuses with nothing behind them
 
 The answer surface has been gated from the contract outwards since milestone 27.
@@ -8202,7 +8224,6 @@ No migration, no route, no event, no producer.
 
 No migration, no route, no event, no contract change. No server ordered. D-1
 onward in `docs/hosting-readiness.md` is untouched.
-
 
 ## 2026-12-04 — the trust network moves into CORE (ADR 0326)
 
