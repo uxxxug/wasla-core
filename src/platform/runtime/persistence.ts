@@ -53,7 +53,7 @@ export function resolvePersistenceKind(env: NodeJS.ProcessEnv): Persistence["kin
  */
 export function openPersistence(
   env: NodeJS.ProcessEnv,
-  role: "http" | "relay",
+  role: "http" | "relay" | "seed",
   clock: Clock = systemClock,
 ): OpenedPersistence {
   const kind = resolvePersistenceKind(env);
