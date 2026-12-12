@@ -8420,7 +8420,10 @@ in a change that touches no verifier file, and the next change moves the files t
   resolved status. `decision_reason`, `resolved_at` and
   `resolved_by_principal_id` move with `decision`, never alone.
   `src/platform/persistence/transition-rules.ts` mirrors the same rules, so the
-  reference store is not more permissive than the database.
+  reference store is not more permissive than the database. The repository's
+  update statement now writes every column the case owns, immutable ones
+  included, so a caller that hands back a different identity or evidence is
+  refused by the trigger instead of having the change silently dropped.
 - Proven at the database, not only through the service:
   `tests/account-link-review.test.ts` issues the raw `UPDATE`/`DELETE` statements
   against PostgreSQL for evidence rewrites with and without a status move,

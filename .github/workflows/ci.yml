@@ -243,8 +243,8 @@ jobs:
             echo "CORE_PG_SHARED_BUFFERS=128MB"
             echo "CORE_BACKUP_DIR=./backups"
             # Runner hosts are shared, and 80/443 on the wildcard address are
-            # not ours to assume. Publish the edge on a loopback alias only this
-            # job uses: same ports, same TLS, no collision with the host.
+            # not ours to assume. Publish the edge on a loopback alias belonging
+            # to this job alone — same ports, same TLS, no collision.
             echo "CORE_HTTP_BIND=127.0.0.2"
             echo "CORE_HTTPS_BIND=127.0.0.2"
           } > deploy/ci.env
