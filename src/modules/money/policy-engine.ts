@@ -48,22 +48,69 @@ export interface PolicyResult {
 }
 
 const BPS_PER_UNIT = 10_000n;
+const MAX_SAFE_MINOR = BigInt(Number.MAX_SAFE_INTEGER);
+
+/**
+ * The one door from exact `BigInt` arithmetic back to a `number`.
+ *
+ * `Number(big)` silently rounds anything above 2^53 - 1 to the nearest double,
+ * so a result that is too large would leave this engine as a *different*
+ * amount of money with no error. Every computed amount passes through here
+ * and is refused as `amount_out_of_range` instead. Negative results cannot
+ * arise from validated inputs, but the check is symmetric so the invariant is
+ * stated rather than inferred.
+ */
+function toSafeMinor(value: bigint, policyId: string, what: string): number {
+  if (value > MAX_SAFE_MINOR || value < -MAX_SAFE_MINOR) {
+    throw new PolicyError(
+      "amount_out_of_range",
+      `policy ${policyId} would compute ${what} of ${value.toString()} minor units, outside the exactly representable range (|x| <= ${Number.MAX_SAFE_INTEGER})`,
+    );
+  }
+  const result = Number(value);
+  // Normalise -0 so a zero amount is always the same value.
+  return result === 0 ? 0 : result;
+}
 
 /**
  * `base * rate_bps / 10_000`, rounded to the nearest minor unit, half-even.
  *
  * Integer-only: `BigInt` keeps the product exact, and the tie test compares the
  * remainder with the denominator rather than trusting binary floating point.
+ * Returns a `bigint` so callers can add parts exactly before converting once.
  */
-function applyRateBps(baseMinor: number, rateBps: number): number {
+function applyRateBps(baseMinor: number, rateBps: number): bigint {
   const numerator = BigInt(baseMinor) * BigInt(rateBps);
   const quotient = numerator / BPS_PER_UNIT;
   const remainder = numerator % BPS_PER_UNIT;
   const doubled = remainder * 2n;
   if (doubled > BPS_PER_UNIT || (doubled === BPS_PER_UNIT && quotient % 2n !== 0n)) {
-    return Number(quotient + 1n);
+    return quotient + 1n;
   }
-  return Number(quotient);
+  return quotient;
+}
+
+/**
+ * Adds already-computed minor-unit amounts exactly, refusing a total that is
+ * not exactly representable as a `number`.
+ *
+ * This is how a caller combines a fee, a tax and a commission into one charge:
+ * `a + b + c` on `number` loses precision silently past 2^53 - 1, which is the
+ * defect this function exists to make impossible. Each part must itself be a
+ * safe integer (any sign: a discount may be passed negated).
+ */
+export function sumMinor(parts: readonly number[], label = "sum"): number {
+  let total = 0n;
+  for (const part of parts) {
+    if (typeof part !== "number" || !Number.isSafeInteger(part)) {
+      throw new PolicyError(
+        "invalid_amount",
+        `${label} was given a part that is not a safe integer number of minor units (${String(part)})`,
+      );
+    }
+    total += BigInt(part);
+  }
+  return toSafeMinor(total, label, "a total");
 }
 
 const BOOK_SET: ReadonlySet<string> = new Set<string>(FINANCE_BOOKS);
@@ -89,13 +136,13 @@ function requireValue(value: number | null, policyId: string, field: string): nu
       `policy ${policyId} has no ${field}; CORE does not invent rates or prices`,
     );
   }
-  if (!Number.isSafeInteger(value) || value < 0) {
+  if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0) {
     throw new PolicyError(
       "invalid_amount",
       `policy ${policyId} has an invalid ${field} (${String(value)}); expected a non-negative integer`,
     );
   }
-  return value;
+  return value === 0 ? 0 : value;
 }
 
 function requireRate(value: number | null, policyId: string, field: string): number {
@@ -105,17 +152,17 @@ function requireRate(value: number | null, policyId: string, field: string): num
       `policy ${policyId} has no ${field}; CORE does not invent rates`,
     );
   }
-  if (!Number.isSafeInteger(value) || value < 0) {
+  if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0) {
     throw new PolicyError(
       "invalid_rate",
       `policy ${policyId} has an invalid ${field} (${String(value)}); expected non-negative basis points`,
     );
   }
-  return value;
+  return value === 0 ? 0 : value;
 }
 
 function assertBase(baseMinor: number, policyId: string): void {
-  if (!Number.isSafeInteger(baseMinor) || baseMinor < 0) {
+  if (typeof baseMinor !== "number" || !Number.isSafeInteger(baseMinor) || baseMinor < 0) {
     throw new PolicyError(
       "invalid_amount",
       `policy ${policyId} was asked to compute on an invalid base amount (${String(baseMinor)})`,
@@ -194,7 +241,7 @@ function resolveTierRate(tiers: readonly CommissionTier[] | null, baseMinor: num
         );
       }
     } else {
-      if (!Number.isSafeInteger(tier.up_to_minor) || tier.up_to_minor < 0) {
+      if (typeof tier.up_to_minor !== "number" || !Number.isSafeInteger(tier.up_to_minor) || tier.up_to_minor < 0) {
         throw new PolicyError(
           "invalid_tiering",
           `policy ${policyId} has an invalid tier bound (${String(tier.up_to_minor)})`,
@@ -232,18 +279,18 @@ export class FinancePolicyEngine {
     const id = (policy as { policy_id?: string }).policy_id ?? "unknown";
     assertUsable(policy, this.mode);
     assertBase(baseMinor, id);
-    let amount: number;
+    let amount: bigint;
     switch (policy.kind) {
       case "commission_percentage":
         amount = applyRateBps(baseMinor, requireRate(policy.rate_bps, id, "commission rate_bps"));
         break;
       case "commission_fixed":
-        amount = requireValue(policy.fixed_minor, id, "commission fixed_minor");
+        amount = BigInt(requireValue(policy.fixed_minor, id, "commission fixed_minor"));
         break;
       case "commission_combined":
         amount =
           applyRateBps(baseMinor, requireRate(policy.rate_bps, id, "commission rate_bps")) +
-          requireValue(policy.fixed_minor, id, "commission fixed_minor");
+          BigInt(requireValue(policy.fixed_minor, id, "commission fixed_minor"));
         break;
       case "commission_tiered":
         amount = applyRateBps(baseMinor, resolveTierRate(policy.tiers, baseMinor, id));
@@ -254,7 +301,7 @@ export class FinancePolicyEngine {
           `policy ${id} has an unknown commission kind (${String((policy as { kind?: string }).kind)})`,
         );
     }
-    return this.result(policy, amount);
+    return this.result(policy, toSafeMinor(amount, id, "a commission"));
   }
 
   /** A fixed plus variable fee. */
@@ -266,9 +313,9 @@ export class FinancePolicyEngine {
       throw new PolicyError("unknown_policy_kind", `policy ${id} is not a fee policy`);
     }
     const amount =
-      requireValue(policy.fixed_minor, id, "fee fixed_minor") +
+      BigInt(requireValue(policy.fixed_minor, id, "fee fixed_minor")) +
       applyRateBps(baseMinor, requireRate(policy.variable_bps, id, "fee variable_bps"));
-    return this.result(policy, amount);
+    return this.result(policy, toSafeMinor(amount, id, "a fee"));
   }
 
   /** A discount: a percentage of the base or a fixed amount off it. */
@@ -276,13 +323,13 @@ export class FinancePolicyEngine {
     const id = (policy as { policy_id?: string }).policy_id ?? "unknown";
     assertUsable(policy, this.mode);
     assertBase(baseMinor, id);
-    let amount: number;
+    let amount: bigint;
     switch (policy.kind) {
       case "discount_percentage":
         amount = applyRateBps(baseMinor, requireRate(policy.rate_bps, id, "discount rate_bps"));
         break;
       case "discount_fixed":
-        amount = requireValue(policy.fixed_minor, id, "discount fixed_minor");
+        amount = BigInt(requireValue(policy.fixed_minor, id, "discount fixed_minor"));
         break;
       default:
         throw new PolicyError(
@@ -290,7 +337,7 @@ export class FinancePolicyEngine {
           `policy ${id} has an unknown discount kind (${String((policy as { kind?: string }).kind)})`,
         );
     }
-    return this.result(policy, amount);
+    return this.result(policy, toSafeMinor(amount, id, "a discount"));
   }
 
   /** Tax for a country, as a percentage of the base. */
@@ -305,7 +352,7 @@ export class FinancePolicyEngine {
       throw new PolicyError("invalid_provenance", `policy ${id} does not name a country`);
     }
     const amount = applyRateBps(baseMinor, requireRate(policy.rate_bps, id, "tax rate_bps"));
-    return this.result(policy, amount);
+    return this.result(policy, toSafeMinor(amount, id, "a tax"));
   }
 
   /** A plan's price. No base amount: the price is the whole number. */

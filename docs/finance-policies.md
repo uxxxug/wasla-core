@@ -67,6 +67,25 @@ The banded reading of a tiered commission is stated here because ADR 0029 names
 empty, so no owner rate depends on this reading yet; the owner can change it
 before a real value is entered.
 
+## Exact range
+
+Every computation runs in `BigInt` — the basis-point product, the half-even
+rounding, and the `fixed + variable` sum of a fee or combined commission — and
+crosses back to a `number` in exactly one place, `toSafeMinor`. A result whose
+magnitude exceeds `Number.MAX_SAFE_INTEGER` (2^53 − 1) is refused as
+`amount_out_of_range`; it is never converted, because `Number(bigint)` above that
+bound silently rounds to a *different* amount of money. A zero result is always
+`0`, never `-0`.
+
+Callers that combine several results (base + fee + tax − discount) must use the
+exported `sumMinor(parts)`, which adds exactly in `BigInt`, refuses any part that
+is not a safe-integer `number`, and refuses a total outside the safe range. Plain
+`+` on two safe amounts can already leave the safe range.
+
+Inputs are checked by type as well as value: a string, `bigint`, boolean or
+object where a number is expected is refused rather than coerced. Boundary
+cases are pinned in `tests/finance-policy-boundaries.test.ts`.
+
 ## Refusals
 
 Every refusal is a `PolicyError` with a stable `reason`, so a caller can branch
@@ -78,8 +97,9 @@ on it and a test can assert it.
 | `incomplete_approval` | provenance claims `approved` without a complete record |
 | `invalid_provenance` | no provenance, unknown status, empty source, invalid country |
 | `missing_rate` | a required rate, fixed amount, price or the tiering is `null` |
-| `invalid_amount` | an amount is negative, not an integer, or beyond the safe range |
-| `invalid_rate` | a rate is negative or not an integer |
+| `invalid_amount` | an input amount is not a `number`, negative, not an integer, NaN/Infinity, or beyond the safe range |
+| `amount_out_of_range` | the computed result (or a `sumMinor` total) is outside ±`Number.MAX_SAFE_INTEGER` |
+| `invalid_rate` | a rate is not a `number`, negative, not an integer, NaN/Infinity, or beyond the safe range |
 | `unknown_book` | the policy names a book outside `market`, `move_pro`, `trust` |
 | `unknown_policy_kind` | the runtime kind is not one this engine computes |
 | `invalid_tiering` | empty tiers, non-increasing bounds, an open band that is not last, or no band covers the base |

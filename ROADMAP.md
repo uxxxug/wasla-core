@@ -5,6 +5,33 @@
 > `docs/governance/DOCUMENTATION_RULE.md`. This file is the Core ledger the gate requires for every
 > implementation change.
 
+## 2026-12-13 — Finance policy engine: exact range, no silent BigInt→Number rounding (ADR 0029 §4, §6)
+
+**Why:** `applyRateBps` computed exactly in `BigInt` and then returned `Number(quotient)` without checking
+the range, and fee / combined commission added `fixed + variable` as two `number`s. Measured on `main` at
+`743920c`: `commission(rate 10_001 bp, base 2^53−1)`, `fee(fixed 2^53−9_999, 100% of 10_000)` and
+`commission(rate 2^53−1, base 20_000)` all returned an inexact double instead of refusing — a money value
+silently different from the exact one.
+
+**What:** `src/modules/money/policy-engine.ts` keeps every intermediate in `BigInt` and converts once through
+`toSafeMinor`, which refuses `|x| > Number.MAX_SAFE_INTEGER` with the new stable reason
+`amount_out_of_range` (`PolicyRefusal` in `policy.ts`) and normalises `-0` to `0`. New exported
+`sumMinor(parts)` adds several results (fees + taxes + commission − discount) exactly and refuses a total
+outside the safe range or a part that is not a safe-integer `number`. Inputs are type-checked
+(`typeof === "number"`) so strings, `bigint`, booleans are refused, not coerced. Production refusal of
+unapproved policies is unchanged and still precedes any arithmetic. `docs/finance-policies.md` gains an
+"Exact range" section and the new refusal. No HTTP, event, contract or database change.
+
+**Verification:** `tests/finance-policy-boundaries.test.ts` (37 cases): max base × 100% exact; max base ×
+1 bp exact; max base × 10_001 bp, max rate × 20_000, max × max (commission, tax, fee) and an overflowing
+tier band refused; fixed + variable landing exactly on MAX accepted and one past refused; `sumMinor` of
+fee + tax past MAX refused, negatives and `-MAX−1` handled; 14 half-even cases including ties at MAX;
+NaN, ±Infinity, fractions, 2^53, 1e21, negatives, strings, `bigint`, booleans refused for base, rates,
+fixed amounts and prices; `null` stays `missing_rate`; `-0` normalised; production refuses an unapproved
+overflowing policy as `unapproved_in_production` and range-checks an approved one. Negative proof: the same
+file run against the `main` engine fails 11 of 37. Existing `tests/finance-policies.test.ts` (19) unchanged
+and green.
+
 ## 2026-12-12 — Finance policies as configuration with provenance (ADR 0029 §6)
 
 **Why:** ADR 0029 separates the product books and makes commission, fees, discounts, tax and plan
