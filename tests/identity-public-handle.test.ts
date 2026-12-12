@@ -3,7 +3,7 @@
  *
  * Three things are held here, in this order:
  *
- *   1. The encoding is the one ceezr ships. The vectors are ceezr's file, copied
+ *   1. The encoding is the one WASLA Move Pro (formerly Ceezr) ships. The vectors are Move Pro's file, copied
  *      (ADR 0001: no shared runtime package), and every case in them is run
  *      against `public-handle.ts`. A drift in alphabet, bit order or check
  *      character fails here before any code reaches a card.

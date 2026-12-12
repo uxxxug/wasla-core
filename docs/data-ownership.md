@@ -3,30 +3,52 @@
 One entity, one source of truth. Other systems may hold an id, an opaque
 reference or a projection — never a second source of truth.
 
+> **Current authority: [ADR 0028 — Domain Ownership Matrix](adr/0028-domain-ownership-matrix.md)
+> (2026-12-12).** Where this page and ADR 0028 differ, ADR 0028 wins. The owner's
+> final decisions moved three things out of CORE's ownership: product accounts
+> and sessions (each product's own identity source, ADR 0027), the trust network
+> and identity proofing (WASLA Trust), and the money itself (one book per
+> product in CORE's engine, ADR 0029). The lists below are corrected accordingly.
+
 ## CORE owns
 
-Identity, Identity Link, Session, Principal, Role, Permission grant,
-Organization, Membership, Geography reference, shared Pricing rules,
-Negotiation model, Payment, Wallet, Ledger, Settlement, Plan, Subscription,
-Period, Entitlement, Usage, Reputation, Trust signal, Notification, Message,
-Support case, Document, KYC record, Referral, Audit entry, Outbox, Inbox,
-Channel, Channel adapter, Integration, Fulfillment, Network relationship,
-Endorsement, Circle, Circle membership, Circle consent log.
+The cross-product identity (link subject), Identity Link, Account link and its
+review queue, CORE's own Session/Principal/Role/Permission grant (for CORE's API,
+not the products'), Organization, Membership, Geography registry, the ledger
+**engine** and payment layer (the money in each book is the product's),
+Reputation signal and the central rating policy, Notification routing, Audit
+entry, Outbox, Inbox, Channel, Channel adapter, Integration, Fulfillment,
+contracts and the contract registry.
 
-## MOVE owns (`uxxxug/ceezr`)
+Former CORE claims now owned elsewhere: KYC record, Document, Network
+relationship, Endorsement, Circle, Circle membership, Circle consent log, Trust
+signal semantics → **WASLA Trust**. Plan/Subscription *decisions* for Move Pro
+providers → **WASLA Move Pro** (CORE records billing in the `move_pro` book).
+Message, Support case → open owner decision D-4.
+
+## WASLA Move Pro owns (`uxxxug/wasla-move-pro`, formerly Ceezr)
 
 Driver, driver profile/capability/eligibility/availability, Vehicle, Fleet,
 Operational Job, Ride, Delivery execution, Dispatch, Matching, Offer,
 Assignment, Tracking, route/execution state, Proof of Delivery, Safety, SOS,
-driver and rider operational surfaces.
+driver and rider operational surfaces, its own accounts and sessions, transport
+and delivery providers, Explore listings (vehicles, equipment, mobility
+services, data-driven categories), Explore bookings and availability.
 
-## MARKET owns (`uxxxug/wasla-market`)
+## WASLA Market owns (`uxxxug/wasla-market`, formerly SkyOSV10)
 
 Merchant, Store, store staff, Product, Category, Catalog, Inventory,
 Reservation, Commercial Order, Order Item, Search, commercial review content,
-marketplace and B2B/partner commerce surfaces, store pricing.
+marketplace and B2B/partner commerce surfaces, store pricing, its own accounts
+and sessions, review moderation and the independent rating-review admin role.
 
-## Stewarded by MOVE until the switch point (ADR 0022)
+## WASLA Trust owns (`uxxxug/wasla-trust`)
+
+Its own accounts and sessions, identity proofing, verification states, trust
+levels, the trust network (relationships, endorsements, circles, consent log),
+decision log, compliance and access-risk review.
+
+## Stewarded by MOVE until the switch point (ADR 0022; network part superseded by ADR 0028)
 
 The following are CORE's by ownership and live today in MOVE alone, which writes
 them as a temporary steward: the Wasla ID (`wasla_identities`, its code
@@ -35,7 +57,8 @@ tombstones and QR version), and the network (`network_relationships`,
 CORE writes no second copy of any of them before an ADR names the switch point
 for that entity; after it, the right to write moves once, and MOVE keeps an id
 or a projection only. Mobility routines and managed dependents are MOVE's, and
-carry a circle id only.
+carry a circle id only. **Superseded in part (ADR 0028):** the network entities
+move to WASLA Trust, not to CORE; the Wasla ID switch point is unchanged.
 
 ## Forbidden
 

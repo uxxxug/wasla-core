@@ -14,9 +14,9 @@ across every surface (rider bot, driver bot, mini app) and, later, across
 products. `identity_id` is a UUID: it is the right join key and the wrong thing
 to print. Printing it would also make the internal key public.
 
-In Phase 0 the product (ceezr / MOVE) issues the code itself, in its own
+In Phase 0 the product (WASLA Move Pro, formerly Ceezr) issues the code itself, in its own
 `wasla_identities` table, because no product identity is linked to a CORE
-identity yet (ceezr ADR 0322). CORE must nevertheless own the shape the code
+identity yet (Move Pro ADR 0322). CORE must nevertheless own the shape the code
 will have once that link exists, so the link moves a value into a column whose
 rules are already proved rather than designing the column under the pressure of
 a migration with live traffic behind it.
@@ -39,7 +39,7 @@ a migration with live traffic behind it.
    (`identity_public_handle_wasla_code_check`) constrains the stored shape; the
    reference backend restates the same rule in `row-rules.ts`. The check
    character is verified by the domain (`public-handle.ts`). The vectors in
-   `tests/fixtures/wasla-code.vectors.json` are ceezr's
+   `tests/fixtures/wasla-code.vectors.json` are Move Pro's
    `packages/domain/identity/wasla-code.vectors.json` with only `$comment`
    changed, so both repositories are
    held to the same alphabet, encoding and check character.
@@ -64,7 +64,7 @@ a migration with live traffic behind it.
 
 ## Consequences
 
-- Linking ceezr's `users.id` to a CORE `identity_id` (a later phase) copies
+- Linking Move Pro's `users.id` to a CORE `identity_id` (a later phase) copies
   `wasla_identities.wasla_code` into this table unchanged; the code a person
   already holds stays valid.
 - The rollback (`0022_identity_public_handle.down.sql`) refuses to run while any

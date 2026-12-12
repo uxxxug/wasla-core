@@ -4,7 +4,7 @@
 - **Date:** 2026-12-06
 - **Touches:** ADR 0003 (CORE is the source of truth for identity), ADR 0009
   (canonical envelope, outbox), ADR 0021 (Wasla ID), ADR 0022 (integration
-  through CORE), ceezr ADR 0339 stage I1, Move Pro ADR-W09 (call site).
+  through CORE), Move Pro (formerly Ceezr) ADR 0339 stage I1, Move Pro ADR-W09 (call site).
   Register rows: D-2 (decided), O-8, O-19.
 
 ## Context
