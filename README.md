@@ -4,38 +4,47 @@ Shared operating layer for the WASLA system. Independent repository,
 independent build, independent database, independent release.
 
 ```
-MARKET creates the work.  MOVE executes the work.  CORE coordinates it.
+MARKET creates the work.  MOVE PRO executes the work.  CORE links and coordinates.
 ```
 
 CORE is **not** a gateway, not an API proxy, not a shared library, not a shared
-database. It owns the capabilities that both products need and must not
-duplicate: identity and access, organizations, money, subscriptions,
-reputation, channels, notifications, the event backbone and fulfillment
-coordination.
+database, and **not an identity source or money owner for the products**. It
+provides the shared contracts and the central services the products would
+otherwise duplicate: the account-link layer between independent product
+identities (ADR 0027), the ledger engine with one separated book per product and
+the unified payment layer (ADR 0029), notifications, the geography registry,
+reputation signals, the event backbone and fulfillment coordination. Who owns
+what is fixed in the Domain Ownership Matrix, [ADR 0028](docs/adr/0028-domain-ownership-matrix.md).
 
 ## Related repositories
 
-| System | Repository | Owns |
+| Product | Repository | Owns |
 |---|---|---|
-| WASLA MOVE | `uxxxug/wasla-move-pro` (the approved development environment) · `uxxxug/waslah-move` (the live original, read-only) | drivers, vehicles, operational jobs, rides, delivery execution, dispatch, tracking, POD |
-| WASLA MARKET | `uxxxug/wasla-market` | merchants, stores, products, inventory, commercial orders, search |
+| WASLA Move Pro (formerly Ceezr) | `uxxxug/wasla-move-pro` | its own accounts; drivers, vehicles, transport/delivery providers, jobs, rides, bookings, dispatch, tracking, POD, Explore (services & vehicles marketplace) |
+| WASLA Market (formerly SkyOSV10) | `uxxxug/wasla-market` | its own accounts; merchants, stores, catalog, inventory, commercial orders, review content |
+| WASLA Trust | `uxxxug/wasla-trust` | its own accounts; identity proofing, verification, trust levels, trust network, compliance |
+| WASLA Tools | `uxxxug/wasla-tools` | tool registry service, execution, isolation, evidence |
+| — (archive) | `uxxxug/waslah-move` | the old Move project: history only, read-only, not the product |
 
-The three repositories are permanently separate. No monorepo, no shared runtime
+The repositories are permanently separate. No monorepo, no shared runtime
 package, no cross-database access. Integration happens through CORE, its
-contracts and its events (ADR 0022).
+contracts and its events (ADR 0022, ADR 0028). Legacy technical identifiers that
+still carry former names are listed in
+[`docs/governance/LEGACY_IDENTIFIERS.md`](docs/governance/LEGACY_IDENTIFIERS.md).
+Current execution state: [`docs/EXECUTION_STATE_2026-12.md`](docs/EXECUTION_STATE_2026-12.md).
 
 ## What runs today
 
 | Area | State |
 |---|---|
 | Event envelope, outbox, relay with backoff and DLQ, consumer inbox, idempotent handlers | implemented, 12 tests |
-| Identity, identity links, principals, sessions, memberships, roles, permissions | implemented, 8 tests |
+| Cross-product identity (link subject), account links, CORE's own principals, sessions, memberships, roles, permissions | implemented; products keep their own identity source (ADR 0027) |
 | Organizations / tenancy | implemented |
 | Postgres adapters for every repository port, with a real transaction boundary | implemented, 48 conformance assertions |
 | HTTP surface with correlation ids, canonical errors, structured logs, health/readiness | implemented, 8 tests |
 | Append-only audit trail with metadata scrubbing | implemented |
 | Executable architecture governance | implemented, 4 tests |
-| Wallet, balanced append-only ledger, payment authorization/capture/expiry | implemented, running on Postgres |
+| Wallet, balanced append-only ledger, payment authorization/capture/expiry | implemented, running on Postgres; per-product books and Tap/Moyasar layer per ADR 0029 are being built (see execution state) |
 | Fulfillment coordination via MARKET/MOVE events | implemented on local bus; production transport unproven |
 | Execution/money consistency: `settlement_state`, hold verification at intake, reconciliation read | implemented, covered by the fulfillment settlement tests |
 | Subscriptions: periods, collection, past-due, renewal sweep, cancellation, expiry | implemented |

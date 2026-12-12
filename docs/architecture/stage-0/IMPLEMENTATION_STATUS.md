@@ -181,3 +181,9 @@ ls repos/core/contracts/events | wc -l                             # 27
 | M-5 | 14 هدفاً يستجيبُ لفحص الصحة في بيئةِ اختبار | تشغيلٌ `47497019203` ناجح (`GET /health on 14 services`)؛ والأهدافُ من `infra/observability/targets/render-singapore.targets`؛ والبيئةُ `test` والنشرُ `frozen` في `infra/render/deploy-target.json` | `80bb3ba` | HIGH |
 | M-6 | PR #60 مدموج | `gh pr view 60` → merged 2026-12-04T12:03Z | `73f1467` | HIGH |
 | M-7 | 23 هجرةً صاعدة | `ls db/migrations` = 46 ملفّاً | `73f1467` | HIGH |
+
+## ٧. تحديثُ 2026-12-12 — قراراتُ المالكِ النهائيّة
+
+- الملكيّة: ADR 0028 (مصفوفةُ ملكيّةِ المجالات) هو المرجعُ الحاليّ. **الحالة:** قرارٌ مُوثَّق؛ لا تغييرَ سلوك.
+- المال: ADR 0029 — دفترٌ مستقلٌّ لكلِّ منتجٍ في محرّكِ Core وطبقةُ دفعٍ Tap + Moyasar. **الحالة: NOT COMPLETE** — قيدُ التنفيذ (الموجتان 4 و5 في `docs/EXECUTION_STATE_2026-12.md`).
+- الهويّة: ADR 0027 مُنفَّذٌ في Core؛ طابورُ المراجعةِ البشريّةِ للتعارض **NOT COMPLETE** (الموجة 2).

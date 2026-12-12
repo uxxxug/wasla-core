@@ -6,9 +6,9 @@
  * randomness comes from (`node:crypto.randomBytes` in the service) and a test
  * can pin the bytes.
  *
- * The algorithm is a contract shared with ceezr, which issues the code in
- * Phase 0 (ceezr ADR 0322 / this repository's ADR 0021). It is pinned by the
- * vectors in `tests/fixtures/wasla-code.vectors.json`, which are ceezr's
+ * The algorithm is a contract shared with WASLA Move Pro (formerly Ceezr), which issues the code in
+ * Phase 0 (Move Pro ADR 0322 / this repository's ADR 0021). It is pinned by the
+ * vectors in `tests/fixtures/wasla-code.vectors.json`, which are Move Pro's
  * vectors copied as a file:
  *
  *  - alphabet: Crockford Base32 `0123456789ABCDEFGHJKMNPQRSTVWXYZ` (no I L O U);
@@ -31,7 +31,7 @@ export const PUBLIC_HANDLE_PATTERN = /^WSL-[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV
  * How many fresh codes an assignment may try before it gives up. Bounded on
  * purpose: at 2^40 codes a collision is rare, a run of eight is a broken
  * random source or a full table, and both are failures to surface rather than
- * loop on. The same bound ceezr's `assign_wasla_identity` uses.
+ * loop on. The same bound Move Pro's `assign_wasla_identity` uses.
  */
 export const PUBLIC_HANDLE_MAX_ATTEMPTS = 8;
 

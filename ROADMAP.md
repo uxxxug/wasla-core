@@ -556,8 +556,8 @@ WASLA CORE is the shared operating layer of the WASLA system: an independent
 service (modular monolith) with its own repository, build, tests, release and
 database.
 
-- MARKET creates the work (`skyosv10-art/wasla`).
-- MOVE executes the work (`noor-seez/ceezr`).
+- MARKET creates the work (`skyosv10-art/wasla` — former name; now WASLA Market, `uxxxug/wasla-market`).
+- MOVE executes the work (`noor-seez/ceezr` — former name; now WASLA Move Pro, `uxxxug/wasla-move-pro`).
 - CORE coordinates it.
 
 ## Ownership boundary
@@ -784,7 +784,7 @@ Nothing.
 | # | Blocker | Impact | What unblocks it |
 |---|---|---|---|
 | B-1 | *Resolved.* A PostgreSQL instance was provided and migrations 0001–0006 were applied and verified on it (PostgreSQL 17.6 managed, and PostgreSQL 18.4 locally). The full rollback chain was exercised. Persistence itself still runs on the in-memory reference adapters | Postgres repository adapters, now unblocked and next in line | — |
-| B-2 | Production data inventory unknown for Ceezr and Wasla | Identity, money and order migrations cannot be planned against real volumes or duplicates | Read access to production, or an exported inventory (row counts, duplicate profile) |
+| B-2 | Production data inventory unknown for Ceezr (former name of WASLA Move Pro) and Wasla | Identity, money and order migrations cannot be planned against real volumes or duplicates | Read access to production, or an exported inventory (row counts, duplicate profile) |
 | B-3 | Duplicate-identity merge policy undecided | Detection tooling can be built; no merge may execute | An owner decision on canonical selection and conflict rules |
 | B-4 | Regulatory pricing policy undecided (ADR 0012) | Pricing engine can be built rule-driven, but no rates may be fixed | A legal/regulatory decision |
 | B-5 | Deployment target and topology not chosen | Manifests stay vendor-neutral; no environment is provisioned | An infrastructure decision |
@@ -2823,7 +2823,7 @@ CORE's to decide and were not started.
 
 ## Cycle 2026-09-12 (fifth) — Milestone 8, metrics export and ingress rate limiting (CORE-only agent)
 
-**Scope:** CORE only. MOVE (`noor-seez/ceezr`) and MARKET (`skyosv10-art/wasla`)
+**Scope:** CORE only. MOVE (`noor-seez/ceezr`, former name of WASLA Move Pro) and MARKET (`skyosv10-art/wasla`, former name of WASLA Market)
 untouched. No contract change to any existing endpoint or event payload; the
 OpenAPI additions are a new read-only path, a new reusable 429 response, and a
 new error code in the `Error` enum — all additive within v1.
@@ -8356,3 +8356,25 @@ verifier asked for state about its own files. The fix feeds `VERIFIER_PATHS` int
 tree itself. An approved hash must describe a file that actually passes, so the hash is corrected here,
 in a change that touches no verifier file, and the next change moves the files to exactly these bytes.
 - 2026-12-08 · مرساةُ الثقةِ على مصدرِ الفاحص (الخطوة 2/2) · الفاحصُ 1.2.0 (`52492aee…`) يحملُ `VERIFIER_PATHS` ويقرأُ بصماتِ مصدرِه الخمسةِ من فرعِ الأساس، فيرفضُ تعديلَ نفسه أو حذفَ ملفٍّ منه أو أساساً غيرَ متّسقٍ؛ البصماتُ اعتُمدت سلفاً في الخطوةِ 1ب (#88) وهذه الخطوةُ تضعُ البايتاتَ وتُزيلُ القديمةَ، فلا يُصادِقُ طلبٌ على نفسِه. 28/28 اختباراً ومنها اختبارُ التلاعبِ الثلاثيّ. — لا تغييرَ سلوكِ منتج.- 2026-12-09 · عقود · **طلبات إشعار من المنتجات عبر CORE (D-NOTIFICATION-CONTRACT، ADR 0026)**: أُضيف عقد `market.notification.requested` v1 (هوية مستلم Core، قناة، قالب يملكه Core، بيانات محددة، مفتاح idempotency) ومستهلكه `NotificationRequestService`: تحقق القالب ثم القناة الموثقة ثم تفضيل نشط (مستأجر ثم منصة)، وطابور بمفتاح `<producer>:<request_id>`، وسجل `notification.requested`/`notification.refused`. كل إشعار يُسجَّل بحدث Core (`core.notification.issued`) في المعاملة نفسها لأن مفتاح `notification.event_id` يشير إلى `outbox`. 7 اختبارات طلبات + تحديث بوابتي الأنواع والحمولات. **ما لم يُنفَّذ:** تفضيلات لكل قالب، وقنوات إنتاج. — لا تغيير إنتاجي.
+
+## 2026-12-12 · Owner master directive — wave 1: ownership, money books, versioning, naming
+
+- **ADR 0028 — Domain Ownership Matrix** for the five repositories: owner,
+  source of truth, writer, consumers, interface, permissions, lifecycle and
+  transfer rule per domain, and the Market vs Move Pro boundary (catalog, vehicle
+  listings, providers, offers, orders, bookings, money, cancellation/refund). The
+  trust network moves to WASLA Trust (supersedes ADR 0022 §2); Move Pro ADR
+  0094/0095's deferral of CORE integration is recorded as superseded by Move Pro
+  ADR 0341.
+- **ADR 0029 — one ledger engine, one book per product, one payment layer**
+  (Tap + Moyasar). Market and Trust money independent from Move Pro money;
+  supersedes the "CORE owns all money" reading of ADR 0005; closes D-1 and D-8.
+- **ADR 0030 — contract versioning policy.**
+- README, `ECOSYSTEM_OWNERSHIP.md` and `docs/data-ownership.md` no longer say
+  CORE owns product identity, money or the trust network. Current names (WASLA
+  Move Pro formerly Ceezr, WASLA Market formerly SkyOSV10) in ADRs and docs;
+  `docs/governance/LEGACY_IDENTIFIERS.md` lists what keeps a former name and why.
+- `docs/governance/BRANCH_LOG-2026-12.md`: 43 remote branches triaged, none with
+  content missing from main. `docs/EXECUTION_STATE_2026-12.md` is the resume file.
+- Code: comments only (`public-handle.ts`, its test). No route, contract,
+  migration or behaviour change. Local run on this head: see the PR.

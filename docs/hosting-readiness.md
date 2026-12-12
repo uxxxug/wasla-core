@@ -98,7 +98,7 @@ of ordering. Expected total with backups and an IPv4 address: about €21 a mont
 | D-5 | Expose the API only | From outside: API answers, `/ready` and `/metrics` do not |
 | D-6 | Load test on authenticated routes | Recorded RSS, CPU and p99 against agreed ceilings |
 | D-7 | Backup and isolated restore drill | Restored row counts match; timings recorded |
-| D-8 | Issue MOVE's service credential; MOVE calls stay behind a flag | Contract tests in ceezr pass against the deployed CORE |
+| D-8 | Issue MOVE's service credential; MOVE calls stay behind a flag | Contract tests in WASLA Move Pro (formerly Ceezr) pass against the deployed CORE |
 
 Rollback at every step: stop the CORE services; MOVE does not depend on CORE
 until D-8, and D-8 is flag-gated.
