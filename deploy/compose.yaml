@@ -2,7 +2,7 @@
 #
 # One VM runs: PostgreSQL (CORE's own database, no other system's), a one-shot
 # migration job, the API, the relay (all four queue workers), a TLS reverse
-# proxy that exposes the API only, and a nightly backup job.
+# proxy that exposes the API only, and an encrypted backup job (deploy/backup/).
 #
 #   cp deploy/core.env.example deploy/core.env   # fill in on the host, never commit
 #   docker compose -f deploy/compose.yaml --env-file deploy/core.env up -d --build
@@ -96,20 +96,70 @@ services:
         condition: service_healthy
 
   backup:
+    # Encrypted, snapshot-consistent logical backup (deploy/backup/backup.sh,
+    # docs/backup-dr.md). Refuses to run without an age recipient: there is no
+    # unencrypted mode. On a real host set CORE_BACKUP_DB_USER=wasla_backup
+    # after applying deploy/postgres/roles.sql, so the backup principal can
+    # read but never write; the default (the owner role) is for the CI bundle.
     image: postgres:17
     restart: "no"
     profiles: ["backup"]
     environment:
       PGHOST: postgres
-      PGUSER: ${CORE_DB_USER:-wasla_core}
-      PGPASSWORD: ${CORE_DB_PASSWORD:?set CORE_DB_PASSWORD}
+      PGUSER: ${CORE_BACKUP_DB_USER:-${CORE_DB_USER:-wasla_core}}
+      PGPASSWORD: ${CORE_BACKUP_DB_PASSWORD:-${CORE_DB_PASSWORD:?set CORE_DB_PASSWORD}}
       PGDATABASE: ${CORE_DB_NAME:-wasla_core}
-      AGE_RECIPIENT: ${CORE_BACKUP_AGE_RECIPIENT:-}
+      # Empty is allowed here so the stack starts without a key; backup.sh then
+      # refuses (exit 2) and writes nothing.
+      BACKUP_AGE_RECIPIENTS: ${CORE_BACKUP_AGE_RECIPIENT:-}
+      BACKUP_DIR: /backups
+      BACKUP_KEEP: ${CORE_BACKUP_KEEP:-14}
+      BACKUP_METRICS_DIR: /metrics
     volumes:
-      - ./backup.sh:/backup.sh:ro
+      - ./backup:/opt/wasla-backup:ro
       - ${CORE_BACKUP_DIR:-./backups}:/backups
-    entrypoint: ["bash", "/backup.sh"]
+      - core-backup-metrics:/metrics
+    entrypoint:
+      - bash
+      - -c
+      - command -v age >/dev/null || { apt-get update -qq && apt-get install -y -qq age >/dev/null; }; exec bash /opt/wasla-backup/backup.sh
+
+  # --- observability (profile): metrics, alert rules, backup freshness --------
+  # Nothing here publishes a port on a public address: Prometheus and
+  # Alertmanager have no authentication of their own, so they answer on the
+  # host loopback ONLY (hard-coded, not configurable; reach them over SSH port
+  # forwarding). node-exporter publishes nothing. scripts/check-compose-exposure.mjs
+  # fails CI if any of this changes.
+  prometheus:
+    image: prom/prometheus:v3.5.0@sha256:63805ebb8d2b3920190daf1cb14a60871b16fd38bed42b857a3182bc621f4996
+    restart: unless-stopped
+    profiles: ["observability"]
+    command: ["--config.file=/etc/prometheus/prometheus.yml", "--storage.tsdb.retention.time=30d"]
+    volumes:
+      - ./observability/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./observability/alerts.yml:/etc/prometheus/alerts.yml:ro
+      - core-prometheus-data:/prometheus
+    ports:
+      - "127.0.0.1:${CORE_PROMETHEUS_PORT:-9090}:9090"
+  alertmanager:
+    image: prom/alertmanager:v0.28.1@sha256:27c475db5fb156cab31d5c18a4251ac7ed567746a2483ff264516437a39b15ba
+    restart: unless-stopped
+    profiles: ["observability"]
+    command: ["--config.file=/etc/alertmanager/alertmanager.yml"]
+    volumes:
+      - ./observability/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
+    ports:
+      - "127.0.0.1:${CORE_ALERTMANAGER_PORT:-9093}:9093"
+  node-exporter:
+    image: prom/node-exporter:v1.9.1@sha256:d00a542e409ee618a4edc67da14dd48c5da66726bbd5537ab2af9c1dfc442c8a
+    restart: unless-stopped
+    profiles: ["observability"]
+    command: ["--collector.textfile.directory=/metrics"]
+    volumes:
+      - core-backup-metrics:/metrics:ro
 
 volumes:
   core-pgdata:
   core-caddy-data:
+  core-backup-metrics:
+  core-prometheus-data:

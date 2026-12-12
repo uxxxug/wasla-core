@@ -51,12 +51,29 @@ jobs:
       - name: Test partition
         run: npm run check:test-partition
 
+      - name: Alert rules name only exported metrics
+        run: node scripts/check-alert-rules.mjs --self-test
+
+      - name: Integration matrix is generated from the registry
+        run: node scripts/integration-matrix.mjs --check
+
+      # Push: the pushed range (every push carries its own ROADMAP.md change).
+      # A forced push (rebase) whose before is not an ancestor: the branch vs its merge-base.
+      # Pull request: the whole PR against its base. A branch's first push
+      # (before = 000…) is compared with its merge-base on origin/main.
       - name: Roadmap freshness
-        if: github.event_name == 'push'
         env:
-          BASE_SHA: ${{ github.event.before }}
-          HEAD_SHA: ${{ github.sha }}
+          BASE_SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+          PUSH_FORCED: ${{ github.event_name == 'push' && github.event.forced || false }}
+          HEAD_SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
         run: node scripts/check-roadmap.mjs
+
+      - name: Roadmap freshness gate refuses what it must
+        run: bash scripts/check-roadmap.selftest.sh
+
+      - name: Compose bundle exposes nothing unauthenticated
+        run: node scripts/check-compose-exposure.mjs --self-test
 
       - name: Secret scan
         run: |
@@ -245,7 +262,12 @@ jobs:
 
       - name: Environment for this run (throwaway, generated)
         run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq age jq >/dev/null
+          # Throwaway restore key for this run only; the backup job receives the
+          # public half, the drill below holds the private half.
+          age-keygen -o "$RUNNER_TEMP/restore.key" 2>/dev/null
           {
+            echo "CORE_BACKUP_AGE_RECIPIENT=$(age-keygen -y "$RUNNER_TEMP/restore.key")"
             echo "CORE_DOMAIN=localhost"
             echo "CORE_DB_PASSWORD=$(openssl rand -hex 24)"
             echo "CORE_PG_SHARED_BUFFERS=128MB"
@@ -256,6 +278,15 @@ jobs:
             echo "CORE_HTTP_BIND=127.0.0.2"
             echo "CORE_HTTPS_BIND=127.0.0.2"
           } > deploy/ci.env
+
+      - name: Alert rules compile and their unit tests pass (promtool)
+        run: |
+          docker run --rm -v "$PWD/deploy/observability:/w:ro" -w /w --entrypoint promtool \
+            prom/prometheus:v3.5.0@sha256:63805ebb8d2b3920190daf1cb14a60871b16fd38bed42b857a3182bc621f4996 \
+            check config prometheus.yml
+          docker run --rm -v "$PWD/deploy/observability:/w:ro" -w /w --entrypoint promtool \
+            prom/prometheus:v3.5.0@sha256:63805ebb8d2b3920190daf1cb14a60871b16fd38bed42b857a3182bc621f4996 \
+            test rules alerts.test.yml
 
       - name: Build and start
         run: |
@@ -290,12 +321,15 @@ jobs:
           echo "$again" | grep -q '"created":false'
           test "$(docker compose -f deploy/compose.yaml --env-file deploy/ci.env ps --status running -q | wc -l)" -ge 4
 
-      - name: Backup and isolated restore drill
+      - name: Encrypted backup and isolated restore drill
         run: |
           mkdir -p deploy/backups
           docker compose -f deploy/compose.yaml --env-file deploy/ci.env --profile backup run --rm backup
-          dump=$(ls -1t deploy/backups/*.dump | head -1)
-          bash deploy/restore-drill.sh "$dump" | tee /tmp/drill.json
+          sudo chown -R "$(id -u)" deploy/backups
+          artefact=$(ls -1t deploy/backups/*.dump.age | head -1)
+          # The artefact must be ciphertext: a custom-format dump starts with PGDMP.
+          ! head -c 5 "$artefact" | grep -q PGDMP
+          CORE_BACKUP_AGE_IDENTITY="$RUNNER_TEMP/restore.key" bash deploy/restore-drill.sh "$artefact" | tee /tmp/drill.json
           grep -q '"result":"match"' /tmp/drill.json
 
       - name: Bootstrap the first organization and a MARKET credential
@@ -307,10 +341,163 @@ jobs:
           $c node dist/platform/bootstrap/main.js --service-name wasla-market --organization "$id" --roles service \
             | grep -q '"service"'
 
+      - name: Prometheus scrapes CORE and sees the backup it just took
+        run: |
+          c="docker compose -f deploy/compose.yaml --env-file deploy/ci.env --profile observability"
+          $c up -d prometheus alertmanager node-exporter
+          q() { curl -fsS "http://127.0.0.1:9090/api/v1/query" --data-urlencode "query=$1"; }
+          for i in $(seq 1 45); do
+            q 'up{job="wasla-core-api"}' | grep -q '"value":\[[0-9.]*,"1"\]' && \
+            q 'wasla_backup_last_success_timestamp_seconds{service="wasla-core"}' | grep -q '"result":\[{' && break
+            sleep 2
+          done
+          q 'up{job="wasla-core-api"}' | tee /tmp/up.json; grep -q '"value":\[[0-9.]*,"1"\]' /tmp/up.json
+          q 'core_http_requests_total' | grep -q '"result":\[{'
+          q 'wasla_backup_last_success_timestamp_seconds{service="wasla-core"}' | tee /tmp/bk.json; grep -q '"result":\[{' /tmp/bk.json
+          curl -fsS http://127.0.0.1:9090/api/v1/rules | tee /tmp/rules.json | grep -q '"name":"CoreApiDown"'
+          test "$(grep -o '"type":"alerting"' /tmp/rules.json | wc -l)" = 13
+          curl -fsS http://127.0.0.1:9090/api/v1/alertmanagers | grep -q '"activeAlertmanagers":\[{'
+
+      - name: Backup refuses without an encryption recipient
+        run: |
+          set +e
+          docker compose -f deploy/compose.yaml --env-file deploy/ci.env --profile backup run --rm \
+            -e BACKUP_AGE_RECIPIENTS= backup > /tmp/refuse.log 2>&1
+          code=$?
+          set -e
+          cat /tmp/refuse.log
+          test "$code" = 2
+          grep -q '"reason":"no_age_recipient"' /tmp/refuse.log
+
       - name: Logs on failure
         if: failure()
         run: docker compose -f deploy/compose.yaml --env-file deploy/ci.env logs --no-color | tail -300
 
       - name: Tear down
         if: always()
-        run: docker compose -f deploy/compose.yaml --env-file deploy/ci.env down -v
+        run: docker compose -f deploy/compose.yaml --env-file deploy/ci.env --profile observability --profile backup down -v
+
+  # Multi-site backup/DR mechanism (docs/backup-dr.md §7): real PostgreSQL, real
+  # CORE data written through the compiled API, least-privilege backup role,
+  # age encryption, write-once replication to two other "sites", the run site
+  # destroyed, restore from the recovery site verified table-by-table against
+  # the snapshot manifest, CORE serving the recovered database, and every
+  # negative control (no key, bad key, wrong key, tamper, edited manifest,
+  # overwrite, restore over an existing database, backup role writing) refused.
+  # Throwaway keys and passwords generated in the run. Proves the mechanism on
+  # one runner; it does not prove that any off-site production copy exists.
+  backup-dr:
+    name: Multi-site backup and DR drill (encrypted, restore-verified)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: "postgres:17@sha256:97fb53376be3e4fb1a8a61421daa69dcc3bf2fa39bda3259f5245f9a455af1a9"
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "26"
+      - name: Client tools matching the server (pg_dump 17), age, jq
+        run: |
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y >/dev/null
+          sudo apt-get install -y -qq postgresql-client-17 age jq >/dev/null
+          echo "/usr/lib/postgresql/17/bin" >> "$GITHUB_PATH"
+      - name: Build CORE
+        run: npm ci --no-audit --no-fund && npm run build
+      - name: Drill
+        env:
+          PG_ADMIN_URL: postgresql://postgres:postgres@127.0.0.1:5432
+          DR_DRILL_WORK: ${{ runner.temp }}/dr-drill
+        run: bash deploy/backup/dr-drill.sh
+      - name: Evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dr-drill-evidence
+          path: |
+            ${{ runner.temp }}/dr-drill/evidence.json
+            ${{ runner.temp }}/dr-drill/logs/
+          if-no-files-found: error
+
+  integration-stack:
+    # docs/integration-matrix.md §3: real CORE + Trust + Tools, each on its own
+    # database and credentials, TLS between them, then the cross-repo contract
+    # checks. Trust and Tools are taken at their default branch on purpose, so
+    # drift on either side fails here; the heads are recorded in the evidence.
+    name: Cross-repo integration stack (CORE + Trust + Tools)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    services:
+      postgres:
+        image: "postgres:17@sha256:97fb53376be3e4fb1a8a61421daa69dcc3bf2fa39bda3259f5245f9a455af1a9"
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      PG_ADMIN_URL: postgres://postgres:postgres@127.0.0.1:5432
+      STACK_WORK: ${{ github.workspace }}/.stack
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "26"
+      - name: wasla-trust (default branch)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: uxxxug/wasla-trust
+          path: .stack-src/wasla-trust
+          fetch-depth: 1
+          persist-credentials: false
+      - name: wasla-tools (default branch)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: uxxxug/wasla-tools
+          path: .stack-src/wasla-tools
+          fetch-depth: 1
+          persist-credentials: false
+      - name: Build CORE, Trust and Tools
+        run: |
+          npm ci --no-audit --no-fund && npm run build
+          (cd .stack-src/wasla-trust && npm ci --no-audit --no-fund && npm run build)
+          (cd .stack-src/wasla-tools && npm ci --no-audit --no-fund && npm run build)
+      - name: Bring up the stack
+        run: TRUST_DIR="$PWD/.stack-src/wasla-trust" TOOLS_DIR="$PWD/.stack-src/wasla-tools" bash deploy/stack/up.sh
+      - name: Cross-repo contract checks
+        run: node deploy/stack/contract-checks.mjs "$STACK_WORK/env"
+      - name: Stack logs
+        if: always()
+        run: |
+          for f in "$STACK_WORK"/logs/*.log; do
+            [ -f "$f" ] || continue
+            echo "::group::$f"; tail -n 120 "$f"; echo "::endgroup::"
+          done
+      - name: Evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: integration-stack-evidence
+          path: .stack/evidence.json
+          if-no-files-found: error
+      - name: Down
+        if: always()
+        run: bash deploy/stack/down.sh

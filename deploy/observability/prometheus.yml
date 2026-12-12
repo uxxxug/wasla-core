@@ -1,0 +1,21 @@
+# Prometheus for one WASLA host (compose profile `observability`).
+# Scrapes CORE's /metrics on the internal network only: /metrics is never
+# exposed through the edge (B-5, deploy/Caddyfile). Backup freshness comes from
+# the textfile metrics written by deploy/backup/*.sh via node_exporter.
+global:
+  scrape_interval: 15s
+  evaluation_interval: 30s
+rule_files:
+  - alerts.yml
+alerting:
+  alertmanagers:
+    - static_configs:
+        - targets: ["alertmanager:9093"]
+scrape_configs:
+  - job_name: wasla-core-api
+    metrics_path: /metrics
+    static_configs:
+      - targets: ["api:8080"]
+  - job_name: wasla-host
+    static_configs:
+      - targets: ["node-exporter:9100"]

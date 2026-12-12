@@ -1,0 +1,129 @@
+# promtool test rules deploy/observability/alerts.test.yml
+# Each alert is proven to fire on the condition it names AND to stay silent on
+# the healthy series next to it.
+rule_files:
+  - alerts.yml
+evaluation_interval: 1m
+tests:
+  - interval: 1m
+    input_series:
+      - series: 'up{job="wasla-core-api", instance="api:8080"}'
+        values: "1 1 0 0 0 0"
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: CoreApiDown
+        exp_alerts: []
+      - eval_time: 5m
+        alertname: CoreApiDown
+        exp_alerts:
+          - exp_labels: { severity: critical, service: wasla-core, job: wasla-core-api, instance: "api:8080" }
+            exp_annotations:
+              summary: "CORE API scrape target is down"
+              runbook: "docs/backup-dr.md#runbook-core-api-down"
+
+  - interval: 1m
+    input_series:
+      - series: 'core_http_requests_total{route="/v1/identities", method="POST", status="200"}'
+        values: "0+60x20"
+      - series: 'core_http_requests_total{route="/v1/identities", method="POST", status="500"}'
+        values: "0+10x20"
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: CoreHttp5xxRatioHigh
+        exp_alerts:
+          - exp_labels: { severity: critical, service: wasla-core }
+            exp_annotations: { summary: "More than 5% of CORE requests answer 5xx" }
+
+  - interval: 1m
+    input_series:
+      - series: 'core_http_requests_total{route="/v1/identities", method="POST", status="200"}'
+        values: "0+100x20"
+      - series: 'core_http_requests_total{route="/v1/identities", method="POST", status="500"}'
+        values: "0+1x20"
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: CoreHttp5xxRatioHigh
+        exp_alerts: []
+
+  - interval: 1m
+    input_series:
+      # Sampler wrote its timestamp at t=0 and then stopped.
+      - series: "core_sample_timestamp_seconds"
+        values: "0x15"
+    alert_rule_test:
+      - eval_time: 2m
+        alertname: CoreDepthSamplerStale
+        exp_alerts: []
+      - eval_time: 10m
+        alertname: CoreDepthSamplerStale
+        exp_alerts:
+          - exp_labels: { severity: warning, service: wasla-core }
+            exp_annotations: { summary: "Queue-depth gauges are stale: the sampler stopped (stale is not empty)" }
+
+  - interval: 1m
+    input_series:
+      - series: 'core_queue_depth{queue="event_delivery", state="dead"}'
+        values: "0 0 3 3 3 3 3 3 3 3"
+      - series: 'core_queue_depth{queue="event_delivery", state="pending"}'
+        values: "50x9"
+    alert_rule_test:
+      - eval_time: 9m
+        alertname: CoreDeadLetters
+        exp_alerts:
+          - exp_labels: { severity: warning, service: wasla-core, queue: event_delivery }
+            exp_annotations:
+              summary: "Queue event_delivery holds dead or failed items (operator replay/revive)"
+              runbook: "docs/replay.md"
+
+  - interval: 1m
+    input_series:
+      - series: 'core_reconciliation_depth{queue="inconsistent"}'
+        values: "1x20"
+      - series: 'core_reconciliation_depth{queue="stale_holds"}'
+        values: "5x20"
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: CoreFinanciallyInconsistent
+        exp_alerts:
+          - exp_labels: { severity: critical, service: wasla-core, queue: inconsistent }
+            exp_annotations: { summary: "Fulfillments are financially inconsistent (reconciliation queue not empty)" }
+
+  - interval: 1m
+    input_series:
+      # Last backup at t=0; evaluated 27 h later (1-minute scrapes, so the
+      # series never goes stale under the 5-minute lookback).
+      - series: 'wasla_backup_last_success_timestamp_seconds{service="wasla-core"}'
+        values: "0x1700"
+      - series: 'wasla_backup_replica_last_success_timestamp_seconds{service="wasla-core", site="recovery"}'
+        values: "0x1700"
+    alert_rule_test:
+      - eval_time: 25h
+        alertname: BackupStale
+        exp_alerts: []
+      - eval_time: 27h
+        alertname: BackupStale
+        exp_alerts:
+          - exp_labels: { severity: critical, component: backup, service: wasla-core }
+            exp_annotations:
+              summary: "Last successful backup of wasla-core is older than 26 h (RPO at risk)"
+              runbook: "docs/backup-dr.md#runbook-backup-failed"
+      - eval_time: 27h
+        alertname: BackupReplicaStale
+        exp_alerts:
+          - exp_labels: { severity: critical, component: backup, service: wasla-core, site: recovery }
+            exp_annotations:
+              summary: "Site recovery has no verified copy of wasla-core younger than 26 h"
+              runbook: "docs/backup-dr.md#runbook-backup-failed"
+
+  - interval: 1m
+    input_series:
+      - series: 'up{job="something-else"}'
+        values: "1x130"
+    alert_rule_test:
+      - eval_time: 2h
+        alertname: BackupMissing
+        exp_alerts:
+          - exp_labels: { severity: critical, component: backup }
+            exp_annotations:
+              summary: "No successful backup has ever been recorded on this host"
+              runbook: "docs/backup-dr.md#runbook-backup-failed"

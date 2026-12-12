@@ -1,29 +1,42 @@
 #!/usr/bin/env bash
-# Isolated restore drill: restores a backup into a scratch database on the same
-# server, compares the row count of every table against the live database, and
-# drops the scratch database. Exits non-zero on any mismatch.
+# Isolated restore drill for the single-host bundle: decrypts an encrypted
+# backup set produced by the compose `backup` service, restores it into a
+# scratch database on the same PostgreSQL container, and compares every
+# table's row count AND content hash against the backup's own manifest (taken
+# in the dump's snapshot, deploy/backup/stats.sql) and the applied migrations
+# against the manifest's. Drops the scratch database.
+# Exits non-zero on any mismatch. The plaintext dump never touches disk.
 #
-#   deploy/restore-drill.sh deploy/backups/wasla-core-<stamp>.dump
+#   CORE_BACKUP_AGE_IDENTITY=/secure/restore.key \
+#   deploy/restore-drill.sh deploy/backups/wasla-core-<stamp>.dump.age
 #
-# Runs through `docker compose exec postgres`, so it needs no client on the host.
+# Runs through `docker compose exec postgres`, so it needs only age and jq on
+# the host. For a restore on ANOTHER site (no compose), use
+# deploy/backup/restore-verify.sh.
 set -euo pipefail
-dump="${1:?usage: restore-drill.sh <dump file>}"
-compose=(docker compose -f "$(dirname "$0")/compose.yaml" --env-file "${CORE_ENV_FILE:-$(dirname "$0")/core.env}")
-user="${CORE_DB_USER:-wasla_core}"; db="${CORE_DB_NAME:-wasla_core}"; scratch="restore_drill_$(date +%s)"
+artefact="${1:?usage: restore-drill.sh <file.dump.age>}"
+identity="${CORE_BACKUP_AGE_IDENTITY:?CORE_BACKUP_AGE_IDENTITY (age identity file of the restore key holder) is required}"
+here="$(cd "$(dirname "$0")" && pwd)"
+manifest="${artefact%.dump.age}.manifest.json"
+compose=(docker compose -f "$here/compose.yaml" --env-file "${CORE_ENV_FILE:-$here/core.env}")
+user="${CORE_DB_USER:-wasla_core}"; scratch="restore_drill_$(date +%s)"
+out() { echo "{\"component\":\"restore-drill\",$1}"; }
 start=$(date +%s)
+
+[[ "$(sha256sum "$artefact" | cut -d' ' -f1)" == "$(cut -d' ' -f1 "$artefact.sha256")" ]] || { out '"result":"checksum_mismatch"'; exit 1; }
+[[ "$(sha256sum "$artefact" | cut -d' ' -f1)" == "$(jq -r .sha256 "$manifest")" ]] || { out '"result":"manifest_checksum_mismatch"'; exit 1; }
 "${compose[@]}" exec -T postgres createdb -U "$user" "$scratch"
-"${compose[@]}" exec -T postgres pg_restore -U "$user" -d "$scratch" --no-owner < "$dump"
-counts() {
-  "${compose[@]}" exec -T postgres psql -U "$user" -d "$1" -tAc \
-    "SELECT string_agg(t || '=' || n, ',' ORDER BY t) FROM (
-       SELECT c.relname AS t, (xpath('/row/n/text()', query_to_xml(format('select count(*) as n from %I.%I', n.nspname, c.relname), false, true, '')))[1]::text::bigint AS n
-       FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
-       WHERE c.relkind = 'r' AND n.nspname = 'public') s"
-}
-live="$(counts "$db")"; restored="$(counts "$scratch")"
-"${compose[@]}" exec -T postgres dropdb -U "$user" "$scratch"
-tables=$(echo "$live" | tr ',' '\n' | wc -l)
-if [[ "$live" != "$restored" ]]; then
-  echo "{\"component\":\"restore-drill\",\"result\":\"mismatch\",\"live\":\"$live\",\"restored\":\"$restored\"}"; exit 1
+trap '"${compose[@]}" exec -T postgres dropdb -U "$user" --if-exists "$scratch" >/dev/null 2>&1 || true' EXIT
+age -d -i "$identity" "$artefact" \
+  | "${compose[@]}" exec -T postgres pg_restore -U "$user" -d "$scratch" --no-owner --exit-on-error --single-transaction
+restored="$("${compose[@]}" exec -T postgres psql -X -qAt -U "$user" -d "$scratch" -v ON_ERROR_STOP=1 -f - < "$here/backup/stats.sql" | jq -cS .)"
+expected="$(jq -cS .tables "$manifest")"
+restored_migrations="$("${compose[@]}" exec -T postgres psql -X -qAt -U "$user" -d "$scratch" -v ON_ERROR_STOP=1 \
+  -c "select coalesce(json_agg(version order by version), '[]'::json) from schema_migrations" | jq -cS .)"
+[[ "$restored_migrations" == "$(jq -cS .source.migrations "$manifest")" ]] || { out '"result":"migrations_mismatch"'; exit 1; }
+[[ "$(jq -r .artefact "$manifest")" == "$(basename "$artefact")" ]] || { out '"result":"manifest_names_another_artefact"'; exit 1; }
+tables="$(jq 'length' <<<"$expected")"
+if [[ "$restored" != "$expected" ]]; then
+  out "\"result\":\"mismatch\",\"tables\":$tables"; exit 1
 fi
-echo "{\"component\":\"restore-drill\",\"result\":\"match\",\"tables\":$tables,\"seconds\":$(( $(date +%s) - start ))}"
+out "\"result\":\"match\",\"tables\":$tables,\"rows\":$(jq '[.[].rows]|add' <<<"$restored"),\"seconds\":$(( $(date +%s) - start ))"
