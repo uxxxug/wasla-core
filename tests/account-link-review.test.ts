@@ -29,7 +29,16 @@ interface Backend {
   close(): Promise<void>;
 }
 
-let pool: { end(): Promise<void> } | undefined;
+/**
+ * Postgres is one database shared by every test in this file, so each test
+ * truncates before it seeds — the same arrangement `account-links.test.ts`
+ * uses. Without it a link written by one test is an existing link in the next,
+ * and the "first link" assertion silently measures idempotency instead.
+ */
+const TABLES = `account_link_review_case, account_link, membership, session, principal, identity_link,
+  identity, organization, outbox, inbox, inbound_event, audit_entry, idempotency_key`;
+
+let pool: import("pg").Pool | undefined;
 
 const backends: Backend[] = [
   {
@@ -46,8 +55,11 @@ const backends: Backend[] = [
     name: "postgres",
     enabled: Boolean(url),
     async make() {
-      const { default: pg } = await import("pg");
-      pool = new pg.Pool({ connectionString: url });
+      if (!pool) {
+        const { Pool } = await import("pg");
+        pool = new Pool({ connectionString: url, max: 8 });
+      }
+      await pool.query(`truncate ${TABLES} restart identity cascade`);
       const clock = new FixedClock(START);
       const store = postgresPersistence(pool as never, clock);
       return { core: createCoreApp({ clock, persistence: store, rateLimit: false }), store, clock };

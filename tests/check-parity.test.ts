@@ -83,13 +83,14 @@ import {
   transaction,
   wallet,
   accountLink,
+  reviewCase,
   type Verdict,
 } from "./support/rows.js";
 
 const url = process.env.DATABASE_URL;
 
 const TABLES = `reputation_signal, notification, notification_recipient, membership,
-  session, principal, account_link, identity_link, identity_public_handle, identity, fulfillment, ledger_entry,
+  session, principal, account_link_review_case, account_link, identity_link, identity_public_handle, identity, fulfillment, ledger_entry,
   ledger_transaction, payment_authorization, wallet, usage_record,
   subscription_period, subscription, plan_grant, plan, event_delivery,
   event_subscription, inbound_event, organization, outbox, inbox,
@@ -461,6 +462,128 @@ const CASES: readonly CheckCase[] = [
       const { identityId } = await seedPrincipal(store);
       return refuse(() =>
         store.identity.insertAccountLink(broken(accountLink(identityId), { system: "wasla-tools" }), NO_SCOPE),
+      );
+    },
+  },
+  {
+    constraint: "account_link_review_system_check",
+    what: "a review case for a product CORE links for nobody, which no reviewer could ever act on",
+    async probe(store) {
+      const { identityId } = await seedPrincipal(store);
+      return refuse(() =>
+        store.identity.insertReviewCase(broken(reviewCase(identityId), { system: "wasla-tools" }), NO_SCOPE),
+      );
+    },
+  },
+  {
+    constraint: "account_link_review_account_check",
+    what: "a review case about a blank product account, which names nobody",
+    async probe(store) {
+      const { identityId } = await seedPrincipal(store);
+      return refuse(() =>
+        store.identity.insertReviewCase(broken(reviewCase(identityId), { account_id: "  " }), NO_SCOPE),
+      );
+    },
+  },
+  {
+    constraint: "account_link_review_conflict_check",
+    what: "a review case for a conflict kind CORE cannot describe, which no reviewer knows how to decide",
+    async probe(store) {
+      const { identityId } = await seedPrincipal(store);
+      return refuse(() =>
+        store.identity.insertReviewCase(broken(reviewCase(identityId), { conflict_kind: "unknown" }), NO_SCOPE),
+      );
+    },
+  },
+  {
+    constraint: "account_link_review_channel_check",
+    what: "a review case resting on a channel no product can verify",
+    async probe(store) {
+      const { identityId } = await seedPrincipal(store);
+      return refuse(() =>
+        store.identity.insertReviewCase(broken(reviewCase(identityId), { channel_type: "web" }), NO_SCOPE),
+      );
+    },
+  },
+  {
+    constraint: "account_link_review_external_check",
+    what: "a review case whose channel identifier is blank, so its evidence names nothing",
+    async probe(store) {
+      const { identityId } = await seedPrincipal(store);
+      return refuse(() =>
+        store.identity.insertReviewCase(
+          broken(reviewCase(identityId), { channel_external_id: " " }),
+          NO_SCOPE,
+        ),
+      );
+    },
+  },
+  {
+    constraint: "account_link_review_status_check",
+    what: "a review case in a state the lifecycle does not name, which no queue could show",
+    async probe(store) {
+      const { identityId } = await seedPrincipal(store);
+      return refuse(() =>
+        store.identity.insertReviewCase(broken(reviewCase(identityId), { status: "closed" }), NO_SCOPE),
+      );
+    },
+  },
+  {
+    constraint: "account_link_review_decision_check",
+    what: "a review case recording a decision that is neither upheld nor dismissed",
+    async probe(store) {
+      const { identityId } = await seedPrincipal(store);
+      return refuse(() =>
+        store.identity.insertReviewCase(broken(reviewCase(identityId), { decision: "maybe" }), NO_SCOPE),
+      );
+    },
+  },
+  {
+    constraint: "account_link_review_decision_matches_status",
+    what: "a dismissed case that records the opposite finding, so the status and the decision disagree",
+    async probe(store) {
+      const { identityId, principalId } = await seedPrincipal(store);
+      return refuse(() =>
+        store.identity.insertReviewCase(
+          broken(reviewCase(identityId), {
+            status: "resolved_dismissed",
+            decision: "upheld",
+            resolved_at: NOW,
+            resolved_by_principal_id: principalId,
+          }),
+          NO_SCOPE,
+        ),
+      );
+    },
+  },
+  {
+    constraint: "account_link_review_resolved_presence",
+    what: "a resolved case with no resolution time, so nobody can tell when the finding was made",
+    async probe(store) {
+      const { identityId, principalId } = await seedPrincipal(store);
+      return refuse(() =>
+        store.identity.insertReviewCase(
+          broken(reviewCase(identityId), {
+            status: "resolved_upheld",
+            decision: "upheld",
+            resolved_at: null,
+            resolved_by_principal_id: principalId,
+          }),
+          NO_SCOPE,
+        ),
+      );
+    },
+  },
+  {
+    constraint: "account_link_review_assignment_check",
+    what: "a case under review with no reviewer answerable for it",
+    async probe(store) {
+      const { identityId } = await seedPrincipal(store);
+      return refuse(() =>
+        store.identity.insertReviewCase(
+          broken(reviewCase(identityId), { status: "in_review", assigned_reviewer_principal_id: null }),
+          NO_SCOPE,
+        ),
       );
     },
   },

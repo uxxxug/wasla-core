@@ -296,8 +296,9 @@ describe.skipIf(!url)("column parity against the live schema", () => {
     // and 7 on `trust_endorsement`. 314 since 0024 added
     // `ledger_transaction.provider_payment_id`. 315 since 0025 gave each
     // Idempotency-Key record its `caller`. 325 since 0026 added the ten
-    // columns of `account_link` (ADR 0027).
-    expect(columns.length, "no columns read: the gate would pass vacuously").toBe(325);
+    // columns of `account_link` (ADR 0027). 343 since 0027 added the 18 columns
+    // of `account_link_review_case` (ADR 0031).
+    expect(columns.length, "no columns read: the gate would pass vacuously").toBe(343);
     const problems: string[] = [];
     for (const column of columns) {
       const shapes = COLUMN_SHAPES[column.table] ?? [];
@@ -382,8 +383,11 @@ describe.skipIf(!url)("column parity against the live schema", () => {
     // time, and the three endorsement timestamps that record a second consent
     // and two withdrawals. 243 since 0025: `idempotency_key.caller` is NOT NULL.
     // 252 since 0026: nine of `account_link`'s ten columns are NOT NULL; only
-    // `unlinked_at` is, because a link starts active.
-    expect(live).toBe(252);
+    // `unlinked_at` is, because a link starts active. 263 since 0027: eleven of
+    // the review case's 18 columns are NOT NULL; the seven nullable ones are
+    // the link and claimant it may not have, the reviewer and resolver it may
+    // not yet have, and the times and finding that arrive with a decision.
+    expect(live).toBe(263);
   });
 
   it("raises the same message the database raises for the same bad value", async () => {

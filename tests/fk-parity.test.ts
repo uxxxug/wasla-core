@@ -90,13 +90,14 @@ import {
   subscription,
   transaction,
   accountLink,
+  reviewCase,
   type Verdict,
 } from "./support/rows.js";
 
 const url = process.env.DATABASE_URL;
 
 const TABLES = `reputation_signal, notification, notification_recipient, membership,
-  session, principal, account_link, identity_link, identity_public_handle, identity, fulfillment, ledger_entry,
+  session, principal, account_link_review_case, account_link, identity_link, identity_public_handle, identity, fulfillment, ledger_entry,
   ledger_transaction, payment_authorization, wallet, usage_record,
   subscription_period, subscription, plan_grant, plan, event_delivery,
   event_subscription, inbound_event, organization, outbox, inbox,
@@ -217,6 +218,67 @@ const CASES: readonly KeyCase[] = [
             verified_at: null,
             created_at: NOW,
           },
+          NO_SCOPE,
+        ),
+      );
+    },
+  },
+  {
+    constraint: "account_link_review_case_existing_account_link_id_fkey",
+    what: "a review case about a link that does not exist, so its evidence cannot be re-read",
+    async probe(store) {
+      const { identityId } = await seedPrincipal(store);
+      return refuse(() =>
+        store.identity.insertReviewCase(
+          reviewCase(identityId, { existing_account_link_id: absent() }),
+          NO_SCOPE,
+        ),
+      );
+    },
+  },
+  {
+    constraint: "account_link_review_case_existing_identity_id_fkey",
+    what: "a review case whose account belongs to no identity, so nobody holds it",
+    async probe(store) {
+      return refuse(() => store.identity.insertReviewCase(reviewCase(absent()), NO_SCOPE));
+    },
+  },
+  {
+    constraint: "account_link_review_case_claimed_identity_id_fkey",
+    what: "a review case naming a claimant that does not exist, so the conflict has one side",
+    async probe(store) {
+      const { identityId } = await seedPrincipal(store);
+      return refuse(() =>
+        store.identity.insertReviewCase(reviewCase(identityId, { claimed_identity_id: absent() }), NO_SCOPE),
+      );
+    },
+  },
+  {
+    constraint: "account_link_review_case_assigned_reviewer_principal_id_fkey",
+    what: "a review case assigned to an actor that does not exist, so no one can decide it",
+    async probe(store) {
+      const { identityId } = await seedPrincipal(store);
+      return refuse(() =>
+        store.identity.insertReviewCase(
+          reviewCase(identityId, { assigned_reviewer_principal_id: absent() }),
+          NO_SCOPE,
+        ),
+      );
+    },
+  },
+  {
+    constraint: "account_link_review_case_resolved_by_principal_id_fkey",
+    what: "a resolved review case attributed to an actor that does not exist, so the finding has no author",
+    async probe(store) {
+      const { identityId } = await seedPrincipal(store);
+      return refuse(() =>
+        store.identity.insertReviewCase(
+          reviewCase(identityId, {
+            status: "resolved_upheld",
+            decision: "upheld",
+            resolved_at: NOW,
+            resolved_by_principal_id: absent(),
+          }),
           NO_SCOPE,
         ),
       );

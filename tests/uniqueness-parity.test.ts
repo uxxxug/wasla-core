@@ -64,13 +64,14 @@ import {
   seedWallet,
   signal,
   accountLink,
+  reviewCase,
   type Verdict,
 } from "./support/rows.js";
 
 const url = process.env.DATABASE_URL;
 
 const TABLES = `reputation_signal, notification, notification_recipient, membership,
-  session, principal, account_link, identity_link, identity_public_handle, identity, fulfillment, ledger_entry,
+  session, principal, account_link_review_case, account_link, identity_link, identity_public_handle, identity, fulfillment, ledger_entry,
   ledger_transaction, payment_authorization, wallet, usage_record,
   subscription_period, subscription, plan_grant, plan, event_delivery,
   event_subscription, inbound_event, organization, outbox, inbox,
@@ -170,6 +171,26 @@ const CASES: readonly ParityCase[] = [
       const { identityId } = await seedPrincipal(store);
       await store.identity.insertAccountLink(accountLink(identityId), NO_SCOPE);
       return refuse(() => store.identity.insertAccountLink(accountLink(identityId), NO_SCOPE));
+    },
+  },
+  {
+    rule: "account_link_review_active_key",
+    what: "two live review cases for one product account, so the queue decides the same conflict twice",
+    refusal: "error",
+    async probe(store) {
+      const { identityId } = await seedPrincipal(store);
+      const taken = reviewCase(identityId);
+      await store.identity.insertReviewCase(taken, NO_SCOPE);
+      return refuse(() =>
+        store.identity.insertReviewCase(
+          reviewCase(identityId, {
+            system: taken.system,
+            account_id: taken.account_id,
+            channel_external_id: `tg-review-${taken.review_case_id}`,
+          }),
+          NO_SCOPE,
+        ),
+      );
     },
   },
   {
