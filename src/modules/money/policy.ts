@@ -67,6 +67,7 @@ export type PolicyRefusal =
   | "incomplete_approval"
   | "missing_rate"
   | "invalid_amount"
+  | "amount_out_of_range"
   | "invalid_rate"
   | "invalid_tiering";
 
