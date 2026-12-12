@@ -365,8 +365,15 @@ for (const backend of backends) {
 
     it("appends one audit entry per action, and never rewrites an earlier one", async () => {
       const id = await openConflict();
+      // One second apart, because audit entries written in the same millisecond
+      // tie on `occurred_at` and the two backends break the tie differently: the
+      // memory log keeps insertion order, Postgres orders by the random id. The
+      // property here is chronological append, so give it a chronology.
+      clock.advance(1_000);
       await agent.assign(id, agentId);
+      clock.advance(1_000);
       await agent.decide(id, "dismissed", "the same person after all");
+      clock.advance(1_000);
       await market.appeal(id, "we disagree");
 
       const entries = await core.audit.forEntity("account_link_review_case", id);
