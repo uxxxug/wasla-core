@@ -5,6 +5,17 @@
 > `docs/governance/DOCUMENTATION_RULE.md`. This file is the Core ledger the gate requires for every
 > implementation change.
 
+## 2026-12-12 — Move Pro's account-links client declared test-only
+
+**Why:** Move Pro #54 (ADR 0341, owner instruction O-9) resumed CORE integration with independent product identity and
+added `core-account-link-client.ts` behind the `core-account-links` egress peer. The cross-repository scan then found
+undeclared references to the three account-link contracts while the registry still called Move Pro `planned`.
+**What:** the `wasla-move-pro` consumer of `POST /v1/account-links`, `GET /v1/account-links/{account_id}` and
+`POST /v1/account-links/unlink` is `test-only`, with the exact evidence and test paths. The note states that the client is
+not composed into any Move Pro process and no live call against CORE exists. The §2 table is regenerated.
+**Verification:** `node scripts/check-contract-registry.mjs --repos ..` against `main` of the five repositories (Move Pro
+`cc1470d`): cross-repository checks passed; `tests/contract-registry.test.ts` 12/12.
+
 ## 2026-12-12 — ADR 0027 pin waivers retired; Market review signals declared
 
 **Why:** the three time-boxed waivers ADR 0027 added (Market `7dcd07fe`, Trust `d329b7d7`, Move Pro `15d470ab`) existed only
