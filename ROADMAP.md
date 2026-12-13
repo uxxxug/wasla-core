@@ -5,6 +5,29 @@
 > `docs/governance/DOCUMENTATION_RULE.md`. This file is the Core ledger the gate requires for every
 > implementation change.
 
+## 2026-12-13 — Reconciliation cannot report a false `balanced` (directive §6.3)
+
+**Why:** `FinanceDocumentsService.reconcile` pushed a provider reference listed twice in one report
+into `matched` twice and answered `balanced: true` — a report claiming the same money twice
+reconciled clean. Measured on this branch at f13e888 (`expected [ 'chg_a', 'chg_a' ] to deeply
+equal []`). It also ignored the provider's operation status and accepted report lines without
+validating them.
+
+**What:** lines are grouped by (kind, provider_reference) before matching; a key listed more than
+once goes to `duplicate_in_report` and none of its lines matches. New result fields
+`duplicate_in_report`, `status_mismatch` (optional line `status`: `succeeded | pending | failed |
+voided`, absent = succeeded), `unsettled_at_provider` (informational) and `report_sha256`
+(order-independent fingerprint); `amount_mismatch` carries `kind` and both currencies. Every line
+is validated (positive int8 bigint, known currency, non-blank reference, known kind/status) and a
+malformed line refuses the report with `invalid_report`. `balanced` requires every difference list
+to be empty. No migration; no contract change (the service is not on HTTP).
+
+**Verification:** `tests/finance-documents.test.ts` +9 cases × memory + PostgreSQL: duplicate in
+one report, duplicate/concatenated report, unknown references (other provider, other kind, other
+book), amount and currency mismatch, status mismatch, partial amounts, one-minor-unit rounding
+differences, the `since` window and malformed lines. The duplicate case fails on f13e888 and passes
+here.
+
 ## 2026-12-13 — Finance documents and the sandbox payment layer (migration 0032)
 
 **Why:** ADR 0029 §5–§8 needs invoices, refunds, disputes, settlements and reconciliation as stored,

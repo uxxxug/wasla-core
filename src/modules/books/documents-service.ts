@@ -110,27 +110,65 @@ export interface DocumentOutcome {
   readonly replayed: boolean;
 }
 
+/**
+ * What the provider says happened to the object a report line names. Optional
+ * for compatibility with reports that list settled objects only; an absent
+ * status means the provider reports the object as `succeeded` (captured for a
+ * payment, completed for a refund). The books only ever record succeeded
+ * objects, so any other status on a line the books hold is a difference.
+ */
+export const PROVIDER_LINE_STATUSES = ["succeeded", "pending", "failed", "voided"] as const;
+export type ProviderLineStatus = (typeof PROVIDER_LINE_STATUSES)[number];
+
 /** One line of a provider's settlement or transaction report. */
 export interface ProviderReportLine {
   readonly provider_reference: string;
   readonly kind: "payment" | "refund";
   readonly amount_minor: bigint;
   readonly currency: string;
+  readonly status?: ProviderLineStatus;
+}
+
+export interface ReconciliationMismatch {
+  readonly provider_reference: string;
+  readonly kind: "payment" | "refund";
+  readonly books_minor: bigint;
+  readonly provider_minor: bigint;
+  readonly books_currency: string;
+  readonly provider_currency: string;
 }
 
 export interface ReconciliationReport {
   readonly book: FinanceBook;
   readonly provider: PaymentProviderName;
+  /** sha256 of the canonical report lines: the same report submitted twice has the same fingerprint. */
+  readonly report_sha256: string;
+  /** Each provider reference at most once, and only when it appeared once in the report. */
   readonly matched: readonly string[];
-  /** The provider reports it; the book has no record. */
+  /** The provider reports it (as succeeded); the book has no record. */
   readonly missing_in_books: readonly ProviderReportLine[];
   /** The book records it from this provider; the report does not list it. */
   readonly missing_at_provider: readonly string[];
-  readonly amount_mismatch: readonly {
+  readonly amount_mismatch: readonly ReconciliationMismatch[];
+  /**
+   * A (kind, provider_reference) the report lists more than once. None of its
+   * lines is matched: counting a duplicate once would hide that the provider
+   * claims the money twice, and counting it twice would double the money.
+   */
+  readonly duplicate_in_report: readonly {
     readonly provider_reference: string;
-    readonly books_minor: bigint;
-    readonly provider_minor: bigint;
+    readonly kind: "payment" | "refund";
+    readonly occurrences: number;
   }[];
+  /** The book holds the object as succeeded; the provider reports another status. */
+  readonly status_mismatch: readonly {
+    readonly provider_reference: string;
+    readonly kind: "payment" | "refund";
+    readonly provider_status: ProviderLineStatus;
+  }[];
+  /** Not succeeded at the provider and not in the book: consistent, listed for the operator. */
+  readonly unsettled_at_provider: readonly ProviderReportLine[];
+  /** True only when every list above except `matched` and `unsettled_at_provider` is empty. */
   readonly balanced: boolean;
 }
 
@@ -182,6 +220,22 @@ function assertProvider(provider: ProviderObject | null): void {
 function assertPayee(reference: string): void {
   if (typeof reference !== "string" || !PAYEE_REFERENCE.test(reference)) {
     refuse("invalid_reference", `payee reference "${String(reference)}" is not lower-case [a-z0-9._:-], 1–101 characters`);
+  }
+}
+
+function assertReportLine(line: ProviderReportLine, index: number): void {
+  const at = `report line ${index}`;
+  if (typeof line !== "object" || line === null) refuse("invalid_report", `${at} is not an object`);
+  if (line.kind !== "payment" && line.kind !== "refund") refuse("invalid_report", `${at}: kind must be payment or refund`);
+  if (typeof line.provider_reference !== "string" || line.provider_reference.trim() === "" || line.provider_reference !== line.provider_reference.trim()) {
+    refuse("invalid_report", `${at}: provider_reference must be a non-blank reference without surrounding spaces`);
+  }
+  if (typeof line.amount_minor !== "bigint" || line.amount_minor <= 0n || line.amount_minor > INT8_MAX) {
+    refuse("invalid_report", `${at}: amount_minor must be a positive bigint of minor units within int8`);
+  }
+  if (typeof line.currency !== "string" || !isKnownCurrency(line.currency)) refuse("invalid_report", `${at}: unknown currency`);
+  if (line.status !== undefined && !(PROVIDER_LINE_STATUSES as readonly string[]).includes(line.status)) {
+    refuse("invalid_report", `${at}: status must be one of ${PROVIDER_LINE_STATUSES.join(", ")}`);
   }
 }
 
@@ -421,9 +475,15 @@ export class FinanceDocumentsService {
 
   /**
    * Compares a provider's report with what this book recorded from that
-   * provider: every payment and refund, matched by provider reference and
-   * amount. Reads only; the report is the result. `since` bounds the book side
-   * to the report's window, so older documents are not reported missing.
+   * provider: every payment and refund, matched by (kind, provider reference),
+   * exact amount, currency and status. Reads only; the report is the result.
+   * `since` bounds the book side to the report's window, so older documents
+   * are not reported missing.
+   *
+   * `balanced` is true only when nothing differs. A reference the report lists
+   * twice is a difference (`duplicate_in_report`), never two matches: the
+   * earlier version pushed it into `matched` twice and could answer
+   * `balanced: true` for a report that claimed the same money twice.
    */
   async reconcile(
     book: FinanceBook,
@@ -432,38 +492,102 @@ export class FinanceDocumentsService {
     since?: string,
   ): Promise<ReconciliationReport> {
     assertBook(book);
+    if (!(PAYMENT_PROVIDERS as readonly string[]).includes(provider)) {
+      refuse("invalid_provider", `unknown payment provider "${String(provider)}"`);
+    }
+    if (!Array.isArray(report)) refuse("invalid_report", "a provider report is a list of lines");
+    if (since !== undefined && (typeof since !== "string" || Number.isNaN(Date.parse(since)))) {
+      refuse("invalid_report", `since "${String(since)}" is not a timestamp`);
+    }
+    // Validate every line before reading anything: a malformed line is refused,
+    // never silently skipped — a skipped line is a difference nobody sees.
+    report.forEach((line, index) => assertReportLine(line, index));
+
     const recorded = new Map<string, FinanceDocument>();
     for (const kind of ["payment", "refund"] as const) {
       for (const document of await this.repo.listDocuments(book, { kind })) {
         if (document.provider !== provider || document.provider_reference === null) continue;
         if (since !== undefined && document.recorded_at < since) continue;
-        recorded.set(`${kind}:${document.provider_reference}`, document);
+        const key = `${kind}:${document.provider_reference}`;
+        // Unique by (book, provider, kind, provider_reference) in the schema; a
+        // second row would make every answer below unreliable, so stop.
+        if (recorded.has(key)) throw new Error(`books invariant broken: ${key} recorded twice in book ${book}`);
+        recorded.set(key, document);
       }
     }
-    const matched: string[] = [];
-    const missingInBooks: ProviderReportLine[] = [];
-    const mismatch: { provider_reference: string; books_minor: bigint; provider_minor: bigint }[] = [];
-    const seen = new Set<string>();
+
+    // Group the report by key first, so a reference listed twice is seen as a
+    // duplicate before any of its lines can count as matched.
+    const groups = new Map<string, ProviderReportLine[]>();
     for (const line of report) {
       const key = `${line.kind}:${line.provider_reference}`;
-      seen.add(key);
+      const group = groups.get(key);
+      if (group) group.push(line);
+      else groups.set(key, [line]);
+    }
+
+    const matched: string[] = [];
+    const missingInBooks: ProviderReportLine[] = [];
+    const mismatch: ReconciliationMismatch[] = [];
+    const duplicates: { provider_reference: string; kind: "payment" | "refund"; occurrences: number }[] = [];
+    const statusMismatch: { provider_reference: string; kind: "payment" | "refund"; provider_status: ProviderLineStatus }[] = [];
+    const unsettled: ProviderReportLine[] = [];
+    for (const [key, lines] of groups) {
+      const line = lines[0]!;
+      if (lines.length > 1) {
+        duplicates.push({ provider_reference: line.provider_reference, kind: line.kind, occurrences: lines.length });
+        continue;
+      }
       const document = recorded.get(key);
-      if (!document) missingInBooks.push(line);
-      else if (document.amount_minor !== line.amount_minor || document.currency !== line.currency) {
-        mismatch.push({ provider_reference: line.provider_reference, books_minor: document.amount_minor, provider_minor: line.amount_minor });
-      } else matched.push(line.provider_reference);
+      const status = line.status ?? "succeeded";
+      if (!document) {
+        if (status === "succeeded") missingInBooks.push(line);
+        else unsettled.push(line);
+        continue;
+      }
+      if (status !== "succeeded") {
+        statusMismatch.push({ provider_reference: line.provider_reference, kind: line.kind, provider_status: status });
+        continue;
+      }
+      if (document.amount_minor !== line.amount_minor || document.currency !== line.currency) {
+        mismatch.push({
+          provider_reference: line.provider_reference,
+          kind: line.kind,
+          books_minor: document.amount_minor,
+          provider_minor: line.amount_minor,
+          books_currency: document.currency,
+          provider_currency: line.currency,
+        });
+        continue;
+      }
+      matched.push(line.provider_reference);
     }
     const missingAtProvider = [...recorded.entries()]
-      .filter(([key]) => !seen.has(key))
+      .filter(([key]) => !groups.has(key))
       .map(([, document]) => document.provider_reference!);
     return {
       book,
       provider,
+      report_sha256: sha256Hex(
+        json(
+          report
+            .map((l) => [l.kind, l.provider_reference, l.amount_minor, l.currency, l.status ?? "succeeded"])
+            .sort((a, b) => (JSON.stringify(a.map(String)) < JSON.stringify(b.map(String)) ? -1 : 1)),
+        ),
+      ),
       matched,
       missing_in_books: missingInBooks,
       missing_at_provider: missingAtProvider,
       amount_mismatch: mismatch,
-      balanced: missingInBooks.length === 0 && missingAtProvider.length === 0 && mismatch.length === 0,
+      duplicate_in_report: duplicates,
+      status_mismatch: statusMismatch,
+      unsettled_at_provider: unsettled,
+      balanced:
+        missingInBooks.length === 0 &&
+        missingAtProvider.length === 0 &&
+        mismatch.length === 0 &&
+        duplicates.length === 0 &&
+        statusMismatch.length === 0,
     };
   }
 

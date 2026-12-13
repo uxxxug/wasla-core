@@ -61,8 +61,25 @@ last refund takes exactly what is left, so a full series returns every account t
 as gone from clearing for later refunds.
 
 `reconcile(book, provider, report, since?)` compares a provider's report lines with the book's
-payments and refunds from that provider: `matched`, `missing_in_books`, `missing_at_provider`,
-`amount_mismatch`, and `balanced`. It writes nothing.
+payments and refunds from that provider. It writes nothing. Every line is validated first (kind,
+non-blank reference, positive int8 bigint amount, known currency, optional `status` in
+`succeeded | pending | failed | voided`); a malformed line refuses the whole report with
+`invalid_report` rather than being skipped. The result lists:
+
+| Field | Meaning | Breaks `balanced` |
+|---|---|---|
+| `matched` | one entry per reference that appears **once**, succeeded, same amount and currency | — |
+| `duplicate_in_report` | a (kind, reference) listed more than once; **none** of its lines is matched | yes |
+| `missing_in_books` | succeeded at the provider, no document | yes |
+| `missing_at_provider` | a document of this provider (inside `since`) the report does not list | yes |
+| `amount_mismatch` | amount **or** currency differs — exact minor units, no rounding tolerance, partial amounts included; carries both currencies | yes |
+| `status_mismatch` | the book holds it as succeeded, the provider reports `pending`, `failed` or `voided` | yes |
+| `unsettled_at_provider` | not succeeded at the provider and not in the book — consistent, listed for the operator | no |
+
+`report_sha256` fingerprints the canonical lines (order-independent), so a re-submitted report is
+recognisable; re-submitting it yields the same answer and writes nothing. Before 2026-12-13 a
+reference listed twice was pushed into `matched` twice and the report could answer `balanced:
+true`; `tests/finance-documents.test.ts` now covers every case of directive §6.3.
 
 **Who bears a refund** follows the sale: commission, fees and tax unwind in proportion. Whether
 commission is returned on a refund is an owner decision; proportional is the default and is not a

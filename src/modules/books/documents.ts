@@ -85,7 +85,8 @@ export type DocumentRefusalCode =
   | "dispute_open"
   | "missing_account"
   | "provider_object_recorded"
-  | "invalid_provider";
+  | "invalid_provider"
+  | "invalid_report";
 
 export class DocumentRefusal extends Error {
   constructor(

@@ -339,11 +339,215 @@ for (const backend of backends) {
         { provider_reference: "chg_z", kind: "payment", amount_minor: 1n, currency: "SAR" },
       ]);
       expect(report.matched).toEqual(["chg_a"]);
-      expect(report.amount_mismatch).toEqual([{ provider_reference: "chg_b", books_minor: b.amount_minor, provider_minor: b.amount_minor + 1n }]);
+      expect(report.amount_mismatch).toEqual([
+        {
+          provider_reference: "chg_b",
+          kind: "payment",
+          books_minor: b.amount_minor,
+          provider_minor: b.amount_minor + 1n,
+          books_currency: "SAR",
+          provider_currency: "SAR",
+        },
+      ]);
       expect(report.missing_in_books.map((l) => l.provider_reference)).toEqual(["chg_z"]);
       expect(report.missing_at_provider).toEqual(["chg_c"]);
       expect(report.balanced).toBe(false);
       expect((await docs.reconcile("move_pro", "tap", [])).balanced).toBe(true);
+    });
+
+    // ---- Directive §6.3: reconciliation never produces a false `balanced` ----
+
+    const line = (ref: string, amount: bigint, extra: Partial<{ kind: "payment" | "refund"; currency: string; status: "succeeded" | "pending" | "failed" | "voided" }> = {}) => ({
+      provider_reference: ref,
+      kind: extra.kind ?? ("payment" as const),
+      amount_minor: amount,
+      currency: extra.currency ?? "SAR",
+      ...(extra.status ? { status: extra.status } : {}),
+    });
+
+    const providerRefund = async (payment: FinanceDocument, key: string, amount: bigint) =>
+      (
+        await docs.refund({
+          book: "market",
+          idempotency_key: key,
+          payment_id: payment.document_id,
+          amount_minor: amount,
+          reason: "customer request",
+          provider: { provider: "tap", provider_reference: `re_${key}` },
+        })
+      ).document;
+
+    it("§6.3 a reference listed twice in one report is a duplicate, never two matches and never balanced", async () => {
+      const a = await paid("a");
+      const report = await docs.reconcile("market", "tap", [line("chg_a", a.amount_minor), line("chg_a", a.amount_minor)]);
+      expect(report.matched).toEqual([]);
+      expect(report.duplicate_in_report).toEqual([{ provider_reference: "chg_a", kind: "payment", occurrences: 2 }]);
+      // Not "missing at the provider" either: the provider did list it.
+      expect(report.missing_at_provider).toEqual([]);
+      expect(report.balanced).toBe(false);
+
+      // Duplicated with a different amount: still a duplicate, still not balanced.
+      const skew = await docs.reconcile("market", "tap", [line("chg_a", a.amount_minor), line("chg_a", 1n)]);
+      expect(skew.matched).toEqual([]);
+      expect(skew.duplicate_in_report[0]?.occurrences).toBe(2);
+      expect(skew.balanced).toBe(false);
+
+      // The same reference as a payment and as a refund are two different objects, not a duplicate.
+      const refund = await providerRefund(a, "a1", 100n);
+      const mixed = await docs.reconcile("market", "tap", [
+        line("chg_a", a.amount_minor),
+        line(refund.provider_reference!, 100n, { kind: "refund" }),
+      ]);
+      expect(mixed.duplicate_in_report).toEqual([]);
+      expect(mixed.matched).toEqual(["chg_a", "re_a1"]);
+      expect(mixed.balanced).toBe(true);
+    });
+
+    it("§6.3 a report submitted twice, or concatenated with itself, gives the same answer or a duplicate — never double matches", async () => {
+      const a = await paid("a");
+      const b = await paid("b");
+      const lines = [line("chg_a", a.amount_minor), line("chg_b", b.amount_minor)];
+      const before = await books.trialBalance("market");
+      const first = await docs.reconcile("market", "tap", lines);
+      const again = await docs.reconcile("market", "tap", [...lines].reverse());
+      expect(first.balanced).toBe(true);
+      expect(again).toEqual({ ...first, matched: [...first.matched].reverse() });
+      expect(again.report_sha256).toBe(first.report_sha256);
+      // Reconciliation reads only: nothing posted, nothing recorded.
+      expect(await books.trialBalance("market")).toEqual(before);
+      expect((await docs.listDocuments("market")).length).toBe(4);
+
+      const doubled = await docs.reconcile("market", "tap", [...lines, ...lines]);
+      expect(doubled.matched).toEqual([]);
+      expect(doubled.duplicate_in_report.map((d) => d.provider_reference).sort()).toEqual(["chg_a", "chg_b"]);
+      expect(doubled.report_sha256).not.toBe(first.report_sha256);
+      expect(doubled.balanced).toBe(false);
+    });
+
+    it("§6.3 unknown references: reported missing on the side that lacks them", async () => {
+      const a = await paid("a");
+      const report = await docs.reconcile("market", "tap", [line("chg_a", a.amount_minor), line("chg_ghost", 500n), line("re_ghost", 10n, { kind: "refund" })]);
+      expect(report.missing_in_books.map((l) => `${l.kind}:${l.provider_reference}`)).toEqual(["payment:chg_ghost", "refund:re_ghost"]);
+      expect(report.balanced).toBe(false);
+      // A reference recorded under the other provider is not this provider's.
+      const moyasar = await docs.reconcile("market", "moyasar", [line("chg_a", a.amount_minor)]);
+      expect(moyasar.missing_in_books.map((l) => l.provider_reference)).toEqual(["chg_a"]);
+      expect(moyasar.missing_at_provider).toEqual([]);
+      expect(moyasar.balanced).toBe(false);
+      // A payment reported as a refund is not the payment.
+      const wrongKind = await docs.reconcile("market", "tap", [line("chg_a", a.amount_minor, { kind: "refund" })]);
+      expect(wrongKind.missing_in_books).toHaveLength(1);
+      expect(wrongKind.missing_at_provider).toEqual(["chg_a"]);
+      expect(wrongKind.balanced).toBe(false);
+      // Another book's report sees nothing of this book.
+      const other = await docs.reconcile("trust", "tap", [line("chg_a", a.amount_minor)]);
+      expect(other.missing_in_books).toHaveLength(1);
+      expect(other.balanced).toBe(false);
+    });
+
+    it("§6.3 a different amount or currency is a mismatch carrying both sides", async () => {
+      const a = await paid("a");
+      const b = await paid("b");
+      const report = await docs.reconcile("market", "tap", [
+        line("chg_a", a.amount_minor, { currency: "KWD" }),
+        line("chg_b", b.amount_minor * 10n),
+      ]);
+      expect(report.matched).toEqual([]);
+      expect(report.amount_mismatch).toEqual([
+        { provider_reference: "chg_a", kind: "payment", books_minor: a.amount_minor, provider_minor: a.amount_minor, books_currency: "SAR", provider_currency: "KWD" },
+        { provider_reference: "chg_b", kind: "payment", books_minor: b.amount_minor, provider_minor: b.amount_minor * 10n, books_currency: "SAR", provider_currency: "SAR" },
+      ]);
+      expect(report.balanced).toBe(false);
+    });
+
+    it("§6.3 a different operation status is a status mismatch; an unsettled object absent from the book is consistent", async () => {
+      const a = await paid("a");
+      const b = await paid("b");
+      const c = await paid("c");
+      const report = await docs.reconcile("market", "tap", [
+        line("chg_a", a.amount_minor, { status: "failed" }),
+        line("chg_b", b.amount_minor, { status: "voided" }),
+        line("chg_c", c.amount_minor, { status: "pending" }),
+      ]);
+      expect(report.matched).toEqual([]);
+      expect(report.status_mismatch.map((m) => `${m.provider_reference}:${m.provider_status}`)).toEqual([
+        "chg_a:failed",
+        "chg_b:voided",
+        "chg_c:pending",
+      ]);
+      expect(report.missing_at_provider).toEqual([]);
+      expect(report.balanced).toBe(false);
+
+      const consistent = await docs.reconcile("market", "tap", [
+        line("chg_a", a.amount_minor, { status: "succeeded" }),
+        line("chg_b", b.amount_minor),
+        line("chg_c", c.amount_minor),
+        line("chg_declined", 999n, { status: "failed" }),
+      ]);
+      expect(consistent.unsettled_at_provider.map((l) => l.provider_reference)).toEqual(["chg_declined"]);
+      expect(consistent.missing_in_books).toEqual([]);
+      expect(consistent.balanced).toBe(true);
+    });
+
+    it("§6.3 partial amounts: partial refunds match exactly, a partial capture at the provider does not", async () => {
+      const a = await paid("a");
+      const r1 = await providerRefund(a, "p1", 1_000n);
+      const r2 = await providerRefund(a, "p2", 2_500n);
+      const ok = await docs.reconcile("market", "tap", [
+        line("chg_a", a.amount_minor),
+        line(r1.provider_reference!, 1_000n, { kind: "refund" }),
+        line(r2.provider_reference!, 2_500n, { kind: "refund" }),
+      ]);
+      expect(ok.matched).toEqual(["chg_a", "re_p1", "re_p2"]);
+      expect(ok.balanced).toBe(true);
+      // The provider captured only part of the payment, and reports one refund as the sum of both.
+      const partial = await docs.reconcile("market", "tap", [
+        line("chg_a", a.amount_minor - 1_000n),
+        line(r1.provider_reference!, 3_500n, { kind: "refund" }),
+      ]);
+      expect(partial.amount_mismatch.map((m) => m.provider_reference)).toEqual(["chg_a", "re_p1"]);
+      expect(partial.missing_at_provider).toEqual(["re_p2"]);
+      expect(partial.balanced).toBe(false);
+    });
+
+    it("§6.3 rounding differences of one minor unit are never absorbed", async () => {
+      const a = await paid("a");
+      const b = await paid("b");
+      const report = await docs.reconcile("market", "tap", [line("chg_a", a.amount_minor + 1n), line("chg_b", b.amount_minor - 1n)]);
+      expect(report.matched).toEqual([]);
+      expect(report.amount_mismatch.map((m) => m.provider_minor - m.books_minor)).toEqual([1n, -1n]);
+      expect(report.balanced).toBe(false);
+    });
+
+    it("§6.3 the since window bounds the book side only; nothing outside it is reported missing", async () => {
+      await paid("a");
+      const later = await docs.reconcile("market", "tap", [], "2999-01-01T00:00:00.000Z");
+      expect(later.missing_at_provider).toEqual([]);
+      expect(later.balanced).toBe(true);
+      const all = await docs.reconcile("market", "tap", [], START.toISOString());
+      expect(all.missing_at_provider).toEqual(["chg_a"]);
+      expect(all.balanced).toBe(false);
+    });
+
+    it("§6.3 a malformed line refuses the whole report instead of being skipped", async () => {
+      const a = await paid("a");
+      const bad: unknown[] = [
+        { ...line("chg_a", a.amount_minor), amount_minor: Number(a.amount_minor) },
+        line("chg_a", 0n),
+        line("chg_a", -5n),
+        line("", 1n),
+        line(" chg_a", a.amount_minor),
+        line("chg_a", a.amount_minor, { currency: "XXX" }),
+        { ...line("chg_a", a.amount_minor), kind: "chargeback" },
+        { ...line("chg_a", a.amount_minor), status: "captured" },
+        null,
+      ];
+      for (const entry of bad) {
+        expect(await refusalOf(() => docs.reconcile("market", "tap", [line("chg_a", a.amount_minor), entry as never]))).toBe("invalid_report");
+      }
+      expect(await refusalOf(() => docs.reconcile("market", "tap", [], "not-a-date"))).toBe("invalid_report");
+      expect(await refusalOf(() => docs.reconcile("market", "paypal" as never, []))).toBe("invalid_provider");
+      expect(await refusalOf(() => docs.reconcile("bank" as never, "tap", []))).toBe("unknown_book");
     });
 
     it("keeps books apart: no book sees, pays, refunds or disputes another's documents", async () => {
