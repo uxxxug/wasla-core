@@ -420,6 +420,10 @@ export class InMemoryInboundEventStore implements InboundEventStore {
 export const INGRESS_PRODUCERS: Readonly<Record<string, { prefix: string }>> = {
   "wasla-market": { prefix: "market." },
   "wasla-move": { prefix: "move." },
+  // Trust (TR-10) relays its own facts from its outbox. It may assert
+  // `trust.*` only; a Trust credential is refused `core.*`, `market.*` and
+  // `move.*` like every other producer is refused the others' prefixes.
+  "wasla-trust": { prefix: "trust." },
 };
 
 /**

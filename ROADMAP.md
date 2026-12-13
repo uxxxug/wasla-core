@@ -5,6 +5,39 @@
 > `docs/governance/DOCUMENTATION_RULE.md`. This file is the Core ledger the gate requires for every
 > implementation change.
 
+## 2026-12-13 — Trust events into CORE: `trust.verification.changed` v1 at the ingress edge
+
+**Why:** Trust TR-10 (wasla-trust #76, `2938403`) writes `trust.verification.changed` v1 to its outbox, but
+CORE's ingress admitted only `wasla-market`/`market.*` and `wasla-move`/`move.*`, so Trust could not build a
+relay. The same Trust merge also left 13 undeclared Trust references to CORE contracts (X2). That would have
+turned the cross-repository registry check red on the next run.
+
+**What:**
+- `INGRESS_PRODUCERS` gains `wasla-trust` → `trust.*`.
+- `normalize.ts` gains a strict v1 rule: closed payload and `cause`, the level enum, UUIDs, and
+  `grants_permissions` must be the literal `false`.
+- Trust's schema is held byte-identical in `contracts/events/`. It is registered as Trust-owned and
+  declared in `vendored`, so any drift is caught (X3).
+- Registry: Trust's `POST /v1/account-links` party goes planned → implemented (verified on Trust main
+  `16dd26d`: `src/verification/core-links.ts`, composed in `src/http/boot.ts`, live-CORE CI job green).
+  Trust is added as an implemented consumer of `GET /v1/account-link-review-cases/{review_case_id}`.
+- The remaining Trust references are declared as test-only or planned parties, or ignored with a reason
+  (reviewer actions in Trust's live test).
+- One pin waiver (Trust at `e86dcbf`, `trust.verification.changed.v1` only, expires 2026-12-27). The new
+  contract did not exist at Trust's pin; Trust's pin bump retires the waiver.
+
+**Not done (deliberately):** `contracts/events/envelope.schema.json` is unchanged. Adding `wasla-trust`
+to its `producer` enum or `trust` to its `event_type` pattern is breaking under R-6/C1, and the file is
+vendored by Move Pro (X3). The runtime envelope check is structural, so events flow without the change.
+Widening the published envelope needs an owner decision (a v2 envelope, or reclassifying enum widening)
+plus a Move Pro refresh. No CORE subscriber acts on the event.
+
+**Verification:**
+- `tests/event-ingress.test.ts`: 3 new tests on memory and PostgreSQL covering admission and
+  redelivery, refusal of permission-granting or malformed payloads, and prefix and producer isolation.
+- Mutation check: removing the `grants_permissions` guard makes a test fail.
+- `check-contract-registry --repos` against all five default branches passes.
+
 ## 2026-12-13 — DR drill: tamper control always tampers
 
 **Why:** main CI run 49051182660 (`4ee1e01`) failed `restore_refuses_tampered_ciphertext`. The

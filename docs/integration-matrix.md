@@ -34,14 +34,14 @@ Repositories: `wasla-core` (central services), `wasla-market`, `wasla-move-pro`,
 
 | Domain | Contracts | Market | Move Pro | Trust | Tools |
 |---|---|---|---|---|---|
-| Account links & review (ADR 0027/0031) | 11 | 0 / 0 / 3 | 0 / 3 / 0 | 0 / 0 / 3 | — |
-| Identity, sessions, access (per-product IdPs; CORE link layer) | 12 | 1 / 2 / 4 | 2 / 0 / 0 | 2 / 3 / 0 | 1 / 0 / 0 |
+| Account links & review (ADR 0027/0031) | 11 | 0 / 0 / 3 | 0 / 3 / 0 | 2 / 0 / 3 | — |
+| Identity, sessions, access (per-product IdPs; CORE link layer) | 12 | 1 / 2 / 4 | 2 / 0 / 0 | 2 / 4 / 0 | 1 / 0 / 0 |
 | Outbox / inbox / event delivery | 6 | 1 / 2 / 0 | 1 / 2 / 0 | 0 / 3 / 0 | — |
 | Finance: wallets, payments, plans, subscriptions (ADR 0029) | 29 | 0 / 1 / 0 | 0 / 1 / 2 | — | — |
 | Fulfillment & reconciliation | 14 | 6 / 4 / 0 | 5 / 1 / 0 | — | — |
 | Geography (all of Saudi Arabia, extensible) | 8 | — | — | — | — |
 | Reputation & ratings | 6 | 2 / 0 / 1 | — | — | — |
-| Trust network | 4 | 0 / 0 / 1 | — | — | — |
+| Trust network; Trust verification events | 5 | 0 / 0 / 1 | — | 1 / 0 / 0 | — |
 | Tools runner contracts | 2 | — | — | — | 2 / 0 / 0 |
 | Notifications | 7 | 1 / 3 / 0 | — | — | — |
 | Operations probes | 3 | — | — | — | — |
@@ -56,16 +56,16 @@ P = producer, C = consumer, S = simulator; the status is the registry's, verifie
 
 | Contract | Kind | Owner | Market | Move Pro | Trust | Tools |
 |---|---|---|---|---|---|---|
-| `core.identity.account_link_review.opened.v1` | event | wasla-core | — | — | — | — |
+| `core.identity.account_link_review.opened.v1` | event | wasla-core | — | — | C:planned | — |
 | `GET /v1/account-link-review-cases` | http | wasla-core | — | — | — | — |
-| `GET /v1/account-link-review-cases/{review_case_id}` | http | wasla-core | — | — | — | — |
+| `GET /v1/account-link-review-cases/{review_case_id}` | http | wasla-core | — | — | C:implemented | — |
 | `GET /v1/account-links/{account_id}` | http | wasla-core | C:planned | C:test-only | C:planned | — |
 | `POST /v1/account-link-review-cases/{review_case_id}/appeal` | http | wasla-core | — | — | — | — |
 | `POST /v1/account-link-review-cases/{review_case_id}/assign` | http | wasla-core | — | — | — | — |
 | `POST /v1/account-link-review-cases/{review_case_id}/decision` | http | wasla-core | — | — | — | — |
 | `POST /v1/account-link-review-cases/{review_case_id}/information-request` | http | wasla-core | — | — | — | — |
 | `POST /v1/account-link-review-cases/{review_case_id}/information-response` | http | wasla-core | — | — | — | — |
-| `POST /v1/account-links` | http | wasla-core | C:planned | C:test-only | C:planned | — |
+| `POST /v1/account-links` | http | wasla-core | C:planned | C:test-only | C:implemented | — |
 | `POST /v1/account-links/unlink` | http | wasla-core | C:planned | C:test-only | C:planned | — |
 
 #### Identity, sessions, access (per-product IdPs; CORE link layer)
@@ -80,7 +80,7 @@ P = producer, C = consumer, S = simulator; the status is the registry's, verifie
 | `move.identity.linked.v1` | event | wasla-move-pro | — | P:implemented | — | — |
 | `POST /v1/access/check` | http | wasla-core | C:deferred | — | — | — |
 | `POST /v1/identities` | http | wasla-core | C:test-only | — | C:test-only | — |
-| `POST /v1/memberships` | http | wasla-core | C:test-only | — | — | — |
+| `POST /v1/memberships` | http | wasla-core | C:test-only | — | C:test-only | — |
 | `POST /v1/organizations` | http | wasla-core | — | — | — | — |
 | `POST /v1/sessions` | http | wasla-core | C:deferred | — | C:test-only | — |
 | `POST /v1/sessions/revoke` | http | wasla-core | C:deferred | — | C:test-only | — |
@@ -173,7 +173,7 @@ P = producer, C = consumer, S = simulator; the status is the registry's, verifie
 | `market.review.rated.v1` | event | wasla-market | P:implemented | — | — | — |
 | `market.review.retracted.v1` | event | wasla-market | P:implemented | — | — | — |
 
-#### Trust network
+#### Trust network; Trust verification events
 
 | Contract | Kind | Owner | Market | Move Pro | Trust | Tools |
 |---|---|---|---|---|---|---|
@@ -181,6 +181,7 @@ P = producer, C = consumer, S = simulator; the status is the registry's, verifie
 | `GET /v1/trust/overview` | http | wasla-core | C:deferred | — | — | — |
 | `GET /v1/trust/people/{wasla_code}` | http | wasla-core | — | — | — | — |
 | `POST /v1/trust/commands` | http | wasla-core | — | — | — | — |
+| `trust.verification.changed.v1` | event | wasla-trust | — | — | P:implemented | — |
 
 #### Tools runner contracts
 
