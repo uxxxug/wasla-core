@@ -66,6 +66,7 @@ import {
   accountLink,
   city,
   district,
+  governorate,
   seedGeography,
   reviewCase,
   type Verdict,
@@ -424,6 +425,17 @@ const CASES: readonly ParityCase[] = [
       const coded = () => ({ ...district(cityId, randomUUID()), code: "TEST-D-01" });
       await store.geography.insertDistrict(coded(), NO_SCOPE);
       return refuse(() => store.geography.insertDistrict(coded(), NO_SCOPE));
+    },
+  },
+  {
+    rule: "governorate_country_code_code_key",
+    what: "one source governorate code meaning two governorates inside one country",
+    refusal: "error",
+    async probe(store) {
+      const { regionId } = await seedGeography(store);
+      const coded = () => ({ ...governorate(regionId, randomUUID()), code: "TEST-G-01" });
+      await store.geography.insertGovernorate(coded(), NO_SCOPE);
+      return refuse(() => store.geography.insertGovernorate(coded(), NO_SCOPE));
     },
   },
   {

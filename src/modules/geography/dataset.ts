@@ -24,6 +24,7 @@ import {
   type City,
   type Country,
   type District,
+  type Governorate,
   type Region,
 } from "./domain.js";
 
@@ -60,8 +61,22 @@ export interface DatasetRegion {
   name_en: string | null;
 }
 
+/**
+ * A governorate (محافظة). Optional layer (migration 0031): a dataset that omits
+ * `governorates` says nothing about the tier, and its content hash is the same
+ * as before the layer existed.
+ */
+export interface DatasetGovernorate {
+  region_code: string;
+  code: string;
+  name_ar: string;
+  name_en: string | null;
+}
+
 export interface DatasetCity {
   region_code: string;
+  /** The governorate's code; only meaningful when the dataset carries governorates. */
+  governorate_code?: string | null;
   city_code: string;
   name_ar: string;
   name_en: string | null;
@@ -77,6 +92,10 @@ export interface DatasetDistrict {
   code: string;
   name_ar: string;
   name_en: string | null;
+  /** Optional reference point: all three or none. Absent means not supplied. */
+  latitude?: number | null;
+  longitude?: number | null;
+  coordinate_source?: string | null;
 }
 
 export interface GeographyDataset {
@@ -88,6 +107,8 @@ export interface GeographyDataset {
   provenance: DatasetProvenance;
   country: DatasetCountry;
   regions: readonly DatasetRegion[];
+  /** Optional (migration 0031); omitted rather than empty when not carried. */
+  governorates?: readonly DatasetGovernorate[];
   cities: readonly DatasetCity[];
   districts: readonly DatasetDistrict[];
 }
@@ -126,11 +147,15 @@ export function datasetProblems(dataset: GeographyDataset): string[] {
   if (optionalBlank(p.source_url)) problems.push("provenance.source_url must be null or non-empty");
   const cities = dataset.cities ?? [];
   const districts = dataset.districts ?? [];
-  if (p.test_only !== true && (cities.length > 0 || districts.length > 0)) {
-    // Region codes and names are a published standard; city and district
-    // records, codes and coordinates are a licensed source's work product.
-    if (blank(p.licence)) problems.push("city or district data needs provenance.licence (or test_only)");
-    if (blank(p.source_url)) problems.push("city or district data needs provenance.source_url (or test_only)");
+  const governorates = dataset.governorates ?? [];
+  if (dataset.governorates !== undefined && !Array.isArray(dataset.governorates)) {
+    problems.push("governorates must be an array when present");
+  }
+  if (p.test_only !== true && (cities.length > 0 || districts.length > 0 || governorates.length > 0)) {
+    // Region codes and names are a published standard; governorate, city and
+    // district records, codes and coordinates are a licensed source's work product.
+    if (blank(p.licence)) problems.push("governorate, city or district data needs provenance.licence (or test_only)");
+    if (blank(p.source_url)) problems.push("governorate, city or district data needs provenance.source_url (or test_only)");
   }
 
   const c = dataset.country;
@@ -158,6 +183,19 @@ export function datasetProblems(dataset: GeographyDataset): string[] {
     if (optionalBlank(region.name_en)) problems.push(`region ${region.code}: name_en must be null or non-empty`);
   }
 
+  const governorateRegion = new Map<string, string>();
+  for (const governorate of governorates) {
+    const label = `governorate ${governorate.code}`;
+    if (!SOURCE_CODE.test(governorate.code ?? "")) problems.push(`${label}: code is malformed`);
+    if (governorateRegion.has(governorate.code)) problems.push(`${label}: duplicate code`);
+    governorateRegion.set(governorate.code, governorate.region_code);
+    if (!regionCodes.has(governorate.region_code)) {
+      problems.push(`${label}: region ${governorate.region_code} is not in the dataset`);
+    }
+    if (blank(governorate.name_ar)) problems.push(`${label}: name_ar is required`);
+    if (optionalBlank(governorate.name_en)) problems.push(`${label}: name_en must be null or non-empty`);
+  }
+
   const cityCodes = new Set<string>();
   const legacyOwners = new Map<string, string>();
   for (const city of cities) {
@@ -166,6 +204,14 @@ export function datasetProblems(dataset: GeographyDataset): string[] {
     if (cityCodes.has(city.city_code)) problems.push(`${label}: duplicate city_code`);
     cityCodes.add(city.city_code);
     if (!regionCodes.has(city.region_code)) problems.push(`${label}: region ${city.region_code} is not in the dataset`);
+    if (city.governorate_code != null) {
+      const region = governorateRegion.get(city.governorate_code);
+      if (region === undefined) {
+        problems.push(`${label}: governorate ${city.governorate_code} is not in the dataset`);
+      } else if (region !== city.region_code) {
+        problems.push(`${label}: governorate ${city.governorate_code} is in region ${region}, not ${city.region_code}`);
+      }
+    }
     if (blank(city.name_ar)) problems.push(`${label}: name_ar is required`);
     if (optionalBlank(city.name_en)) problems.push(`${label}: name_en must be null or non-empty`);
     for (const problem of coordinateProblems(
@@ -201,8 +247,29 @@ export function datasetProblems(dataset: GeographyDataset): string[] {
     districtKeys.add(key);
     if (blank(district.name_ar)) problems.push(`${label}: name_ar is required`);
     if (optionalBlank(district.name_en)) problems.push(`${label}: name_en must be null or non-empty`);
+    const point = districtPoint(district);
+    if (point === "partial") {
+      problems.push(`${label}: latitude, longitude and coordinate_source come together or not at all`);
+    } else if (point !== null) {
+      for (const problem of coordinateProblems(point, point.coordinate_source)) problems.push(`${label}: ${problem}`);
+    }
   }
   return problems;
+}
+
+/** A district's point as supplied: none, all three, or the malformed `partial`. */
+export function districtPoint(
+  district: DatasetDistrict,
+): { latitude: number; longitude: number; coordinate_source: string } | null | "partial" {
+  const values = [district.latitude, district.longitude, district.coordinate_source];
+  const given = values.filter((value) => value !== undefined && value !== null).length;
+  if (given === 0) return null;
+  if (given !== 3) return "partial";
+  return {
+    latitude: district.latitude as number,
+    longitude: district.longitude as number,
+    coordinate_source: district.coordinate_source as string,
+  };
 }
 
 /** JSON with object keys sorted at every depth, so equal data hashes equally. */
@@ -224,7 +291,7 @@ export function datasetSha256(dataset: GeographyDataset): string {
 
 /** One stored value the dataset disagrees with. Any drift refuses the import. */
 export interface Drift {
-  entity: "country" | "region" | "city" | "district";
+  entity: "country" | "region" | "governorate" | "city" | "district";
   key: string;
   field: string;
   stored: unknown;
@@ -234,7 +301,7 @@ export interface Drift {
 
 /** A `null` column the dataset supplies. Filling is allowed; overwriting is not. */
 export interface Fill {
-  entity: "country" | "region" | "city";
+  entity: "country" | "region" | "governorate" | "city" | "district";
   key: string;
   field: string;
   value: unknown;
@@ -244,6 +311,7 @@ export interface Fill {
 export interface StoredGeography {
   country: Country | undefined;
   regions: readonly Region[];
+  governorates: readonly Governorate[];
   cities: readonly City[];
   /** Districts of the stored cities, keyed by `city_id`. */
   districts: ReadonlyMap<string, readonly District[]>;
@@ -252,15 +320,28 @@ export interface StoredGeography {
 export interface ImportPlan {
   country: { create: DatasetCountry | null; fill: { name_en?: string; default_locale?: string; default_timezone?: string } };
   regions: { create: DatasetRegion[]; fill: { region: Region; name_en: string }[] };
+  governorates: { create: DatasetGovernorate[]; fill: { governorate: Governorate; name_en: string }[] };
   cities: {
     create: DatasetCity[];
-    fill: { city: City; name_en?: string; coordinate_source?: string; legacy_codes?: string[] }[];
+    fill: CityPlanFill[];
   };
-  districts: { create: DatasetDistrict[] };
+  districts: {
+    create: DatasetDistrict[];
+    fill: { district: District; city_code: string; latitude: number; longitude: number; coordinate_source: string }[];
+  };
   drift: Drift[];
   fills: Fill[];
   /** Stored rows the dataset does not mention. Reported, never deleted. */
-  absent_from_source: { entity: "region" | "city" | "district"; key: string }[];
+  absent_from_source: { entity: "region" | "governorate" | "city" | "district"; key: string }[];
+}
+
+export interface CityPlanFill {
+  city: City;
+  name_en?: string;
+  coordinate_source?: string;
+  legacy_codes?: string[];
+  /** The governorate's code; the service resolves it to an id. */
+  governorate_code?: string;
 }
 
 /** Compares a valid dataset with what is stored. Pure: decides, writes nothing. */
@@ -268,8 +349,9 @@ export function planImport(dataset: GeographyDataset, stored: StoredGeography): 
   const plan: ImportPlan = {
     country: { create: null, fill: {} },
     regions: { create: [], fill: [] },
+    governorates: { create: [], fill: [] },
     cities: { create: [], fill: [] },
-    districts: { create: [] },
+    districts: { create: [], fill: [] },
     drift: [],
     fills: [],
     absent_from_source: [],
@@ -332,6 +414,41 @@ export function planImport(dataset: GeographyDataset, stored: StoredGeography): 
   }
 
   const regionById = new Map(stored.regions.map((region) => [region.region_id, region]));
+  const incomingGovernorates = dataset.governorates ?? [];
+  const governoratesByCode = new Map(stored.governorates.map((g) => [g.code, g]));
+  const governorateById = new Map(stored.governorates.map((g) => [g.governorate_id, g]));
+  for (const governorate of incomingGovernorates) {
+    const key = governorate.code;
+    const s = governoratesByCode.get(key);
+    if (!s) {
+      plan.governorates.create.push(governorate);
+      continue;
+    }
+    const regionCode = regionById.get(s.region_id)?.code;
+    if (regionCode !== governorate.region_code) {
+      drift({ entity: "governorate", key, field: "region_code", stored: regionCode, incoming: governorate.region_code, reason: "governorate moved region" });
+    }
+    if (s.name !== governorate.name_ar) {
+      drift({ entity: "governorate", key, field: "name", stored: s.name, incoming: governorate.name_ar, reason: "name differs" });
+    }
+    if (governorate.name_en !== null) {
+      if (s.name_en === null) {
+        plan.governorates.fill.push({ governorate: s, name_en: governorate.name_en });
+        plan.fills.push({ entity: "governorate", key, field: "name_en", value: governorate.name_en });
+      } else if (s.name_en !== governorate.name_en) {
+        drift({ entity: "governorate", key, field: "name_en", stored: s.name_en, incoming: governorate.name_en, reason: "name_en differs" });
+      }
+    }
+  }
+  // As for cities: a dataset without the layer says nothing about it.
+  const incomingGovernorateCodes = new Set(incomingGovernorates.map((g) => g.code));
+  for (const governorate of incomingGovernorates.length > 0 ? stored.governorates : []) {
+    if (!incomingGovernorateCodes.has(governorate.code)) {
+      plan.absent_from_source.push({ entity: "governorate", key: governorate.code });
+    }
+  }
+  const carriesGovernorates = incomingGovernorates.length > 0;
+
   const citiesByCode = new Map<string, City>();
   const legacyHolder = new Map<string, City>();
   for (const city of stored.cities) {
@@ -405,7 +522,25 @@ export function planImport(dataset: GeographyDataset, stored: StoredGeography): 
         reason: "coordinates differ",
       });
     }
-    const fill: { city: City; name_en?: string; coordinate_source?: string; legacy_codes?: string[] } = { city: s };
+    const fill: CityPlanFill = { city: s };
+    if (carriesGovernorates) {
+      const storedGovernorate = s.governorate_id === null ? null : (governorateById.get(s.governorate_id)?.code ?? s.governorate_id);
+      const incomingGovernorate = city.governorate_code ?? null;
+      if (storedGovernorate === null) {
+        if (incomingGovernorate !== null) fill.governorate_code = incomingGovernorate;
+      } else if (storedGovernorate !== incomingGovernorate) {
+        drift({
+          entity: "city",
+          key,
+          field: "governorate_code",
+          stored: storedGovernorate,
+          incoming: incomingGovernorate,
+          reason: incomingGovernorate === null
+            ? "the source no longer places this city in a governorate"
+            : "city moved governorate",
+        });
+      }
+    }
     if (city.name_en !== null) {
       if (s.name_en === null) {
         fill.name_en = city.name_en;
@@ -438,9 +573,14 @@ export function planImport(dataset: GeographyDataset, stored: StoredGeography): 
     }
     const added = city.legacy_codes.filter((legacy) => !s.legacy_codes.includes(legacy));
     if (added.length > 0) fill.legacy_codes = added;
-    if (fill.name_en !== undefined || fill.coordinate_source !== undefined || fill.legacy_codes !== undefined) {
+    if (
+      fill.name_en !== undefined ||
+      fill.coordinate_source !== undefined ||
+      fill.legacy_codes !== undefined ||
+      fill.governorate_code !== undefined
+    ) {
       plan.cities.fill.push(fill);
-      for (const field of ["name_en", "coordinate_source", "legacy_codes"] as const) {
+      for (const field of ["name_en", "coordinate_source", "legacy_codes", "governorate_code"] as const) {
         if (fill[field] !== undefined) plan.fills.push({ entity: "city", key, field, value: fill[field] });
       }
     }
@@ -469,6 +609,29 @@ export function planImport(dataset: GeographyDataset, stored: StoredGeography): 
       // `null` English name next to an incoming one is drift too.
       drift({ entity: "district", key, field: "name_en", stored: existing.name_en, incoming: district.name_en, reason: "name_en differs" });
     }
+    // A point is optional: absent means "not supplied" and changes nothing; a
+    // stored point may be filled once (districts imported before 0031 have
+    // none) and is never moved.
+    const point = districtPoint(district);
+    if (point !== null && point !== "partial") {
+      if (existing.latitude === null) {
+        plan.districts.fill.push({ district: existing, city_code: district.city_code, ...point });
+        plan.fills.push({ entity: "district", key, field: "coordinates", value: point });
+      } else if (
+        existing.latitude !== point.latitude ||
+        existing.longitude !== point.longitude ||
+        existing.coordinate_source !== point.coordinate_source
+      ) {
+        drift({
+          entity: "district",
+          key,
+          field: "coordinates",
+          stored: { latitude: existing.latitude, longitude: existing.longitude, coordinate_source: existing.coordinate_source },
+          incoming: point,
+          reason: "coordinates differ",
+        });
+      }
+    }
   }
   const incomingDistricts = new Set(dataset.districts.map((d) => `${d.city_code}/${d.code}`));
   for (const city of dataset.districts.length > 0 ? stored.cities : []) {
@@ -486,6 +649,7 @@ export function planIsEmpty(plan: ImportPlan): boolean {
     plan.country.create === null &&
     plan.fills.length === 0 &&
     plan.regions.create.length === 0 &&
+    plan.governorates.create.length === 0 &&
     plan.cities.create.length === 0 &&
     plan.districts.create.length === 0
   );

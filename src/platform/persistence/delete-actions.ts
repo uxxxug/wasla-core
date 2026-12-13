@@ -125,6 +125,11 @@ export const REFERENTIAL_ACTIONS: Readonly<Record<string, ReferentialActionRule>
   district_city_id_fkey: NO_ACTION,
   district_country_code_fkey: NO_ACTION,
   district_source_import_id_fkey: NO_ACTION,
+  // Migration 0031. Nothing deletes a governorate either.
+  city_governorate_id_fkey: NO_ACTION,
+  governorate_region_id_fkey: NO_ACTION,
+  governorate_country_code_fkey: NO_ACTION,
+  governorate_source_import_id_fkey: NO_ACTION,
 
   // ---- identity ----------------------------------------------------------
   identity_canonical_identity_id_fkey: NO_ACTION,
