@@ -1,6 +1,6 @@
 # سجل العقود المركزي لمنظومة WASLA (Contract Registry)
 
-> **الحالة:** نافذ · **آخر تحقق:** 2026-12-11 · **المالك:** wasla-core · **يكمّل:** `docs/architecture/stage-0/CONTRACT_OWNERSHIP.md` (ملكية عقود الأحداث داخل Core) و`docs/event-catalog.md` (الكتالوج المفصّل).
+> **الحالة:** نافذ · **آخر تحقق:** 2026-12-13 · **المالك:** wasla-core · **يكمّل:** `docs/architecture/stage-0/CONTRACT_OWNERSHIP.md` (ملكية عقود الأحداث داخل Core) و`docs/event-catalog.md` (الكتالوج المفصّل).
 >
 > هذه الوثيقة هي السجل **العابر للمستودعات**: كل عقد يعبر حدود مستودع، ومن يملكه، ومن يستهلكه، وكيف يُختبر التوافق قبل الدمج. لا تكرر الحقول، بل تحيل إلى المصدر المرجعي في الشجرة.
 
@@ -28,8 +28,18 @@
 | `GET /v1/sessions/current` | Market (`CoreSessionVerifier`) وTrust (`coreSessionAuthenticator`) | Bearer الجلسة نفسها | 401 يعني رفضًا، وغيره يعني تعذّرًا | Market: إعادتان، ومهلة 5000ms. Trust: لا إعادة، ومهلة 3000ms (`CORE_TIMEOUT_MS` بين 100 و30000) | 401 للرمز غير الصالح، و503 لانقطاع Core أو رد خارج العقد. لا ذاكرة مؤقتة | Market S2 وS3 وS3b. Trust: انظر §٤ |
 | `POST /v1/sessions`, `POST /v1/sessions/revoke` | Market | رمز خدمة (`session.issue`) | كما سبق | الإصدار متساوي الأثر حسب المفتاح | 503 | Market S2 وS3 |
 | `POST /v1/access/check` | Market | رمز خدمة. Core يقرر، وMarket لا يكرر السياسة | `allowed:false` قرار وليس خطأ | متساوي الأثر | الرفض عند التعذر | Market S4 إلى S7b |
-| `POST /v1/events` | Market (`submitEvent`) وMove Pro (ناقل الأحداث، معطّل افتراضيًا) | رمز خدمة (`events.submit`). Core يرفض الأنواع التي لا يملكها المُصدر (S21) | `docs/documented-refusals.md` | متساوي الأثر حسب `event_id` | يبقى في Outbox المُصدر ويُعاد | Market S10 وS16 وS21، والمسار عبر النظامين `core-cross-system` (6) |
+| `POST /v1/events` | Market (`submitEvent`) وMove Pro (ناقل الأحداث، معطّل افتراضيًا) وTrust (ناقل الصادر `trust.*`، معطّل افتراضيًا، §٢-١) | رمز خدمة (`events.submit`). Core يرفض الأنواع التي لا يملكها المُصدر (S21) | `docs/documented-refusals.md` | متساوي الأثر حسب `event_id` | يبقى في Outbox المُصدر ويُعاد | Market S10 وS16 وS21، والمسار عبر النظامين `core-cross-system` (6). Trust: `tests/core-live/events-ingress.test.ts` ضد Core حقيقي |
 | `GET /v1/reputation/...`, `GET /v1/trust/overview` | Market | رمز خدمة أو جلسة مستخدم | كما سبق | GET | 503 | Market S14 |
+
+### ٢-١. غلاف أحداث Trust (`wasla-trust`, `trust.*`)
+
+منذ #128 تقبل حافة Core (`INGRESS_PRODUCERS` في `src/platform/eventing/ingress.ts`) المنتج `wasla-trust` بالبادئة `trust.*` وحدها، بينما يسرد الغلاف العام `contracts/events/envelope.schema.json` المنتجين `wasla-core|wasla-move|wasla-market` فقط. هذا مقصود لا انحراف:
+
+- **توسيع الغلاف العام كسر بقاعدة R-3/C1** (إضافة قيمة إلى `enum` وتغيير `pattern`)، وMove Pro ينسخه (`vendored`)، وكل مستهلك أحداث يعتمد عليه. لذلك لم يُوسَّع.
+- **بديله:** كل نوع `trust.*` تقبله الحافة له مخطط غلاف كامل مستقل مالكه `wasla-trust` (اليوم `trust.verification.changed.v1`)، حقوله حقول الغلاف العام نفسها ومغلق، و`producer` و`event_type` فيه ثوابت، و`grants_permissions` ثابت `false`.
+- **الفرض الآلي:** `tests/trust-envelope-admission.test.ts` يفشل إن أُضيف منتج إلى الحافة خارج الغلاف العام، أو قُبل نوع `trust.*` بلا مدخل في السجل أو بمخطط لا يغلّفه كاملًا، أو لم يعد `grants_permissions` ثابتًا `false`.
+- **Core لا يمرّر `trust.*` إلى منتجات أخرى:** الاشتراكات تسلّم صادر Core نفسه فقط، فلا مستهلك للغلاف العام يستلم حدث Trust.
+- **إن احتاج منتج ثالث استلام أحداث Trust عبر Core** فذلك غلاف عام جديد (`envelope.v2`) بقرار مالك، يعيش بجانب الحالي (R-3).
 
 ### ٢-ب. السجل الآلي الكامل (مولَّد — لا يُحرَّر يدويًا)
 
@@ -112,7 +122,7 @@
 | `POST /v1/event-subscriptions` | http | core | v1 | core | لا مستهلك خارجي | market (test-only)، move-pro (test-only)، trust (test-only) | market:`services/delivery/src/__tests__/core-cross-system.integration.test.ts`<br>move-pro:`scripts/live/core-identity-roundtrip-live.ts`<br>move-pro:`scripts/live/core-interop-live.ts` |
 | `POST /v1/event-subscriptions/{subscription_id}/activate` | http | core | v1 | core | لا مستهلك خارجي | — | — |
 | `POST /v1/event-subscriptions/{subscription_id}/deactivate` | http | core | v1 | core | لا مستهلك خارجي | trust (test-only) | trust:`tests/core-live/identity-events.test.ts` |
-| `POST /v1/events` | http | core | v1 | core | market (implemented)، move-pro (implemented) | — | market:`services/delivery/src/__tests__/core-cross-system.integration.test.ts`<br>market:`services/marketplace/src/__tests__/customer-reviews.integration.test.ts`<br>move-pro:`deferred/core-integration/tests/wasla-core-transport.test.ts` |
+| `POST /v1/events` | http | core | v1 | core | market (implemented)، move-pro (implemented)، trust (implemented) | — | market:`services/delivery/src/__tests__/core-cross-system.integration.test.ts`<br>market:`services/marketplace/src/__tests__/customer-reviews.integration.test.ts`<br>move-pro:`deferred/core-integration/tests/wasla-core-transport.test.ts` |
 | `POST /v1/fulfillments/{fulfillment_id}/cancel` | http | core | v1 | core | لا مستهلك خارجي | — | — |
 | `POST /v1/geography/cities` | http | core | v1 | core | لا مستهلك خارجي | — | — |
 | `POST /v1/geography/countries` | http | core | v1 | core | لا مستهلك خارجي | — | — |
@@ -140,7 +150,7 @@
 | `POST /v1/wallets` | http | core | v1 | core | لا مستهلك خارجي | — | — |
 | `tool-manifest.v1` | tool-schema | core | v1 | — | tools (implemented) | — | tools:`tests/contract-parity.test.ts` |
 | `tool-record.v1` | tool-schema | core | v1 | — | tools (implemented) | — | tools:`tests/contract-parity.test.ts` |
-| `trust.verification.changed.v1` | event | trust | v1 | trust (implemented) | core (deferred) | — | trust:`tests/trust-verification-event.test.ts`<br>trust:`tests/pg/contact-integrity.test.ts` |
+| `trust.verification.changed.v1` | event | trust | v1 | trust (implemented) | core (deferred) | — | trust:`tests/trust-verification-event.test.ts`<br>trust:`tests/pg/contact-integrity.test.ts`<br>trust:`tests/core-live/contract-pin.test.ts` |
 <!-- registry:end -->
 
 ## ٣. فحص توافق المستهلكين قبل الدمج (R-4)
