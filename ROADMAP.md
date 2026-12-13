@@ -8654,3 +8654,11 @@ in a change that touches no verifier file, and the next change moves the files t
 - `scripts/check-npm-scripts.mjs` وخطوتا CI: فحصٌ ثابتٌ يحلُّ كلَّ أمرٍ في كلِّ سكربت، وتشغيلٌ حيٌّ لكلِّ أمرِ مشغِّلٍ
   بـ`--help` بلا قاعدة، وفحصٌ ذاتيٌّ يُثبتُ أنّ ملفاً تنفيذيّاً مفقوداً يُرفَض. التفاصيلُ في
   [`docs/governance/NPM_SCRIPTS_START.md`](docs/governance/NPM_SCRIPTS_START.md).
+
+## 2026-12-13 · المال: الخصمُ لا يتجاوزُ أساسَه (P2)
+
+- قِيسَ على `b3eb221`: `discount_fixed` بـ`5000` على أساسِ `1000` أعاد `5000`، و`discount_percentage` بـ25,000 نقطةِ أساس
+  أعاد 250% من الأساس؛ فكان `الأساس − الخصم` سالباً. صار يُرفَضُ بـ`discount_exceeds_base` (المساوي للأساسِ مقبول)، ولا
+  يُقَصُّ لأنّ القصَّ قاعدةٌ تجاريّة. ثلاثةُ اختباراتٍ في `tests/finance-policy-boundaries.test.ts` تفشلُ على الكودِ القديم.
+- سُجِّلَ دونَ تغيير (قرارُ سياسة): المبالغُ الثابتةُ بلا عملة (P3)، ونِسَبُ العمولةِ والرسومِ والضريبةِ فوقَ 100% مقبولة (P3).
+  التفاصيلُ في [`docs/finance-policies.md`](docs/finance-policies.md).

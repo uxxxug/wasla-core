@@ -337,6 +337,17 @@ export class FinancePolicyEngine {
           `policy ${id} has an unknown discount kind (${String((policy as { kind?: string }).kind)})`,
         );
     }
+    // A discount takes money off the base; it cannot take off more than the
+    // base holds. A fixed discount above the base, or a percentage above
+    // 100%, would make `base - discount` negative — a charge that pays the
+    // payer. Refused rather than capped: capping is a commercial rule
+    // (ADR 0029 §6) and CORE does not invent one.
+    if (amount > BigInt(baseMinor)) {
+      throw new PolicyError(
+        "discount_exceeds_base",
+        `policy ${id} would discount ${amount.toString()} minor units from a base of ${baseMinor}; a discount cannot exceed its base`,
+      );
+    }
     return this.result(policy, toSafeMinor(amount, id, "a discount"));
   }
 
