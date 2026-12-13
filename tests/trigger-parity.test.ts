@@ -83,11 +83,16 @@ import {
   financeJournal,
   postJournal,
   seedBooks,
+  financeDocument,
+  financeProviderEvent,
+  insertDocument,
+  insertProviderEvent,
+  seedPayment,
 } from "./support/rows.js";
 
 const url = process.env.DATABASE_URL;
 
-const TABLES = `finance_journal_line, finance_journal, finance_account, account_link, reputation_signal, notification, notification_recipient, membership,
+const TABLES = `finance_provider_event, finance_document, finance_journal_line, finance_journal, finance_account, account_link, reputation_signal, notification, notification_recipient, membership,
   session, principal, identity_link, identity, fulfillment, ledger_entry,
   ledger_transaction, payment_authorization, wallet, usage_record,
   subscription_period, subscription, plan_grant, plan, event_delivery,
@@ -404,6 +409,162 @@ const CASES: readonly TriggerCase[] = [
           );
         },
       },
+    ],
+  },
+  // ---- finance documents (migration 0032) --------------------------------
+  {
+    trigger: "finance_document_agrees",
+    refusals: [
+      {
+        what: "records a Trust refund of a Market payment",
+        says: "relates to a document in another book or currency",
+        async run(store) {
+          const { payment } = await seedPayment(store);
+          const trust = await seedPayment(store, "trust");
+          return refuse(async () =>
+            insertDocument(
+              store,
+              financeDocument({
+                book: "trust",
+                kind: "refund",
+                amount_minor: 100n,
+                related_document_id: payment.document_id,
+                follows_document_id: payment.document_id,
+                unwound_minor: 100n,
+                journal_id: await trust.journal(),
+              }),
+            ),
+          );
+        },
+      },
+      {
+        what: "records a document against a journal of another book",
+        says: "its journal is in book trust and currency SAR, not market and SAR",
+        async run(store) {
+          const trust = await seedPayment(store, "trust");
+          return refuse(async () => insertDocument(store, financeDocument({ kind: "payment", journal_id: await trust.journal() })));
+        },
+      },
+      {
+        what: "unwinds more than the payment",
+        says: "unwinds 1001 of a payment of 1000",
+        async run(store) {
+          const { payment, journal } = await seedPayment(store);
+          return refuse(async () =>
+            insertDocument(
+              store,
+              financeDocument({
+                kind: "refund",
+                amount_minor: 1_001n,
+                related_document_id: payment.document_id,
+                follows_document_id: payment.document_id,
+                unwound_minor: 1_001n,
+                journal_id: await journal(),
+              }),
+            ),
+          );
+        },
+      },
+      {
+        what: "states a cumulative unwind that is not the chain's",
+        says: "unwound_minor 500 is not 0 plus 100",
+        async run(store) {
+          const { payment, journal } = await seedPayment(store);
+          return refuse(async () =>
+            insertDocument(
+              store,
+              financeDocument({
+                kind: "refund",
+                amount_minor: 100n,
+                related_document_id: payment.document_id,
+                follows_document_id: payment.document_id,
+                unwound_minor: 500n,
+                journal_id: await journal(),
+              }),
+            ),
+          );
+        },
+      },
+      {
+        what: "refunds an invoice instead of a payment",
+        says: "a refund relates to a payment, not a invoice",
+        async run(store) {
+          const { invoice, journal } = await seedPayment(store);
+          return refuse(async () =>
+            insertDocument(
+              store,
+              financeDocument({
+                kind: "refund",
+                amount_minor: 100n,
+                related_document_id: invoice.document_id,
+                follows_document_id: invoice.document_id,
+                unwound_minor: 100n,
+                journal_id: await journal(),
+              }),
+            ),
+          );
+        },
+      },
+      {
+        what: "resolves a dispute for a different amount than was disputed",
+        says: "resolves a dispute of 300 with 200",
+        async run(store) {
+          const { payment, journal } = await seedPayment(store);
+          const dispute = financeDocument({ kind: "dispute_opened", amount_minor: 300n, related_document_id: payment.document_id, journal_id: await journal() });
+          await insertDocument(store, dispute);
+          return refuse(async () =>
+            insertDocument(
+              store,
+              financeDocument({
+                kind: "dispute_won",
+                amount_minor: 200n,
+                related_document_id: payment.document_id,
+                resolves_document_id: dispute.document_id,
+                journal_id: await journal(),
+              }),
+            ),
+          );
+        },
+      },
+    ],
+  },
+  {
+    trigger: "finance_provider_event_agrees",
+    refusals: [
+      {
+        what: "applies a Tap event to a Moyasar payment",
+        says: "names a document of another book or provider",
+        async run(store) {
+          const { payment } = await seedPayment(store, "market", "moyasar");
+          return refuse(() =>
+            insertProviderEvent(store, financeProviderEvent({ provider: "tap", outcome: "applied", document_id: payment.document_id })),
+          );
+        },
+      },
+      {
+        what: "applies a Move Pro event to a Market payment",
+        says: "names a document of another book or provider",
+        async run(store) {
+          const { payment } = await seedPayment(store, "market", "tap");
+          return refuse(() =>
+            insertProviderEvent(store, financeProviderEvent({ book: "move_pro", outcome: "applied", document_id: payment.document_id })),
+          );
+        },
+      },
+    ],
+  },
+  {
+    trigger: "finance_document_no_mutation",
+    absentOperations: [
+      { port: "books", method: "updateDocument" },
+      { port: "books", method: "deleteDocument" },
+    ],
+  },
+  {
+    trigger: "finance_provider_event_no_mutation",
+    absentOperations: [
+      { port: "books", method: "updateProviderEvent" },
+      { port: "books", method: "deleteProviderEvent" },
     ],
   },
   {
@@ -1204,7 +1365,8 @@ describe.skipIf(!url)("trigger parity against the live schema", () => {
     // 17 since 0027 added the account-link review case's transition and no-delete triggers (ADR 0031).
     // 26 since 0030 added the finance books' nine (ADR 0029): three no-mutation,
     // chain, reversal target, line agreement, two balance and the reversal mirror.
-    expect(live.length, "no triggers read from the catalog: the gate would pass vacuously").toBe(26);
+    // 30 since 0032: two agreement and two no-mutation triggers on the finance documents.
+    expect(live.length, "no triggers read from the catalog: the gate would pass vacuously").toBe(30);
     const inventoried = new Set(inventoriedTriggers());
     const unaccounted = live
       .map((trigger) => trigger.trigger)

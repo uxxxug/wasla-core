@@ -152,6 +152,19 @@ export class FinanceBooksService {
   }
 
   async post(request: PostRequest): Promise<PostOutcome> {
+    return this.boundary.run(async (scope) => {
+      await this.repo.lockBook(request.book, scope);
+      return this.postLocked(scope, request);
+    });
+  }
+
+  /**
+   * `post`, inside the caller's transaction, for a unit of work that records
+   * a journal together with something else (a document, an outbox event). The
+   * caller must already hold `lockBook(request.book)` in `scope`: the lock is
+   * not re-entrant in the reference store, so this does not take it again.
+   */
+  async postLocked(scope: TransactionScope, request: PostRequest): Promise<PostOutcome> {
     assertBook(request.book);
     assertCurrency(request.currency);
     assertKey(request.idempotency_key);
@@ -171,8 +184,7 @@ export class FinanceBooksService {
       ]),
     );
 
-    return this.boundary.run(async (scope) => {
-      await this.repo.lockBook(request.book, scope);
+    {
       const replay = await this.replay(request.book, request.idempotency_key, requestSha, scope);
       if (replay) return replay;
       for (const [index, line] of request.lines.entries()) {
@@ -197,7 +209,7 @@ export class FinanceBooksService {
         reason: null,
         lines: request.lines,
       });
-    });
+    }
   }
 
   /** Negates a posting line for line. A reversal is final: it cannot itself be reversed. */

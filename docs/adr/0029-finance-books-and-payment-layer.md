@@ -87,7 +87,12 @@ directive also forbids duplicating central services. Two shapes were possible:
   payee fees) with a proven conservation identity, and balanced posting templates (capture,
   proportional refund series, dispute, settlement, payout). No migration; every shipped template is
   null and non_production. See `docs/finance-charges.md`.
-- §7–§8 payment layer: not started.
+- 2026-12-13 — §5–§8 documents and payment layer: migration 0032 (`finance_document`,
+  `finance_provider_event`): invoices, payments, refunds (DB-capped refund chain), disputes,
+  settlements, payouts, reconciliation; a unified provider port with Tap and Moyasar adapters,
+  sandbox-only behind `WASLA_PAYMENTS_MODE` (fail-closed; live keys refuse start-up); webhooks
+  verified, deduplicated and re-read from the provider API. Not exposed over HTTP yet. See
+  `docs/finance-documents.md`.
 
 ## Not decided here
 

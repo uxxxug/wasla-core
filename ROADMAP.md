@@ -5,6 +5,36 @@
 > `docs/governance/DOCUMENTATION_RULE.md`. This file is the Core ledger the gate requires for every
 > implementation change.
 
+## 2026-12-13 — Finance documents and the sandbox payment layer (migration 0032)
+
+**Why:** ADR 0029 §5–§8 needs invoices, refunds, disputes, settlements and reconciliation as stored,
+immutable facts in each book, and one provider abstraction for Tap and Moyasar that cannot make a
+real payment. The charge engine could compute a sale; nothing could record one.
+
+**What:**
+- Migration 0032: `finance_document` (invoice, payment, refund, dispute opened/won/lost,
+  settlement, payout) and `finance_provider_event` (verified webhook inbox). Append-only; idempotent
+  per book; one provider object once; refunds and lost disputes form a chain the database caps at
+  the payment (cumulative `unwound_minor`, `UNIQUE (follows_document_id)`, `FOR UPDATE` on the
+  payment); a dispute resolves once; book and currency agreement by trigger. RLS on.
+- `FinanceDocumentsService`: every write under the book lock with its balanced journal in one
+  transaction; replay or `idempotency_conflict`; proportional refund unwinds; disputes won/lost;
+  settlement net of provider fee; payouts; read-only `reconcile`.
+- `src/modules/payments/`: `WASLA_PAYMENTS_MODE` fail-closed (`disabled` default, `sandbox` with
+  `sk_test_` keys only, anything else and any `sk_live_` key refuse start-up); per-(book, provider)
+  credentials; Tap and Moyasar adapters over an injected transport; gateway that verifies,
+  deduplicates, re-reads from the provider API and applies once.
+- `BooksService.postLocked` for posting inside a caller's locked transaction.
+
+**Not done (deliberately):** no HTTP route, no event, no app wiring (next slice). No price, rate, fee
+or tax approved; no live mode exists. Settlement reports are inputs, not fetched. Same-key concurrent
+provider refunds can reach the provider twice (books record one; reconciliation reports the other).
+
+**Verification:** `tests/finance-documents.test.ts` (18 cases × memory + PostgreSQL 18) and
+`tests/payments-providers.test.ts` (fakes of both APIs, no network; 21 tests incl. PostgreSQL); parity
+cases for 23 CHECKs, 5 FKs, 6 uniques and 4 triggers; hard counts 431 columns / 322 not-null / 62
+keys / 46 tables / 31 migrations / 30 triggers. See `docs/finance-documents.md`.
+
 ## 2026-12-13 — Finance books: currency exponents, explicit rounding, charge engine, posting templates
 
 **Why:** ADR 0029 §6 requires a flexible, configurable engine for discounts, fixed and variable fees,
