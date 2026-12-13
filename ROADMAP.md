@@ -5,6 +5,18 @@
 > `docs/governance/DOCUMENTATION_RULE.md`. This file is the Core ledger the gate requires for every
 > implementation change.
 
+## 2026-12-13 — Registry: Trust's relay operations and real-CORE end-to-end test declared
+
+**Why:** Trust #82 adds a continuous relay worker (`deploy/systemd/trust-outbox-relay.service` example unit)
+and `tests/core-live/outbox-relay-e2e.test.ts`, which carries a real verification transition from Trust's
+PostgreSQL through the relay to a processed `inbound_event` row in a real CORE. Both reference
+`POST /v1/events` / `trust.verification.changed` v1, so they are undeclared (X2) until registered.
+
+**What:** `POST /v1/events` Trust party gains the unit (evidence) and the e2e test; `trust.verification.changed.v1`
+producer tests gain the e2e test. No contract changes.
+
+**Verification:** `check-contract-registry --repos` against Trust main with #82: 103 entries, checks passed.
+
 ## 2026-12-13 — Registry: Trust's outbox relay declared, spent `e86dcbf` waiver retired
 
 **Why:** Trust #77–#80 shipped the outbox relay to `POST /v1/events` and bumped its CORE pin to `0453cb3`.
