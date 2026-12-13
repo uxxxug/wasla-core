@@ -32,7 +32,7 @@ import type {
   TransportResponse,
 } from "../src/platform/eventing/delivery.js";
 import { permissionsForRoles, type Role } from "../src/modules/identity-access/domain.js";
-import { parseReviveArgs } from "../src/platform/replay/revive-cli.js";
+import { main as reviveMain, parseReviveArgs } from "../src/platform/replay/revive-cli.js";
 import type { RevivalActor } from "../src/platform/replay/revive.js";
 import { NO_SCOPE } from "../src/platform/persistence/transaction.js";
 import {
@@ -609,6 +609,24 @@ describe("revival authority", () => {
 });
 
 describe("revive command line", () => {
+  it("answers --help with usage and touches no database or token", async () => {
+    const written: string[] = [];
+    const original = process.stdout.write.bind(process.stdout);
+    (process.stdout as { write: unknown }).write = (chunk: string): boolean => {
+      written.push(String(chunk));
+      return true;
+    };
+    try {
+      // The help path returns before DATABASE_URL or the token is read, so it
+      // is safe to call `main` here even when the suite has a database.
+      expect(await reviveMain(["--help"])).toBe(0);
+    } finally {
+      (process.stdout as { write: unknown }).write = original;
+    }
+    expect(written.join("")).toContain("Usage:");
+    expect(written.join("")).toContain("npm run revive");
+  });
+
   it("is a dry run unless execution is asked for", () => {
     const parsed = parseReviveArgs(["--queue", "outbox", "--producer", "wasla-core"]);
     // The safe thing is what happens when an argument is forgotten.

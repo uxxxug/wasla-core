@@ -36,7 +36,7 @@ import {
 } from "../src/platform/persistence/backends.js";
 import { ReplayService, type ReplayActor, type ReplayScope } from "../src/platform/replay/service.js";
 import { permissionsForRoles } from "../src/modules/identity-access/domain.js";
-import { CliUsageError, parseArgs } from "../src/platform/replay/cli.js";
+import { CliUsageError, main as replayMain, parseArgs } from "../src/platform/replay/cli.js";
 
 const url = process.env.DATABASE_URL;
 
@@ -1034,6 +1034,24 @@ describe("replay authorisation", () => {
 });
 
 describe("replay CLI argument parsing", () => {
+  it("answers --help with usage and touches no database or token", async () => {
+    const written: string[] = [];
+    const original = process.stdout.write.bind(process.stdout);
+    (process.stdout as { write: unknown }).write = (chunk: string): boolean => {
+      written.push(String(chunk));
+      return true;
+    };
+    try {
+      // The help path returns before DATABASE_URL or the token is read, so it
+      // is safe to call `main` here even when the suite has a database.
+      expect(await replayMain(["--help"])).toBe(0);
+    } finally {
+      (process.stdout as { write: unknown }).write = original;
+    }
+    expect(written.join("")).toContain("Usage:");
+    expect(written.join("")).toContain("npm run replay");
+  });
+
   it("defaults to a dry-run and to stopping at the first failure", () => {
     const parsed = parseArgs(["--event-types", "market.order.created", "--limit", "50"]);
     // The safe thing has to be what happens when an argument is forgotten.

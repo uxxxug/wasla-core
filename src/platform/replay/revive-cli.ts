@@ -34,6 +34,18 @@ import { postgresPersistence } from "../persistence/backends.js";
 import { CliUsageError } from "./cli.js";
 import type { RevivalScope } from "./revive.js";
 
+export const REVIVE_USAGE = `Usage:
+  REVIVE_TOKEN=... DATABASE_URL=... npm run revive -- --queue outbox \\
+    [--event-ids a,b] [--event-types t1,t2] [--producer <p>] [--entity-type <t>] [--entity-id <id>] \\
+    [--occurred-from <ts>] [--occurred-to <ts>] [--after-occurred-at <ts> --after-event-id <id>] \\
+    [--limit 100] [--execute]
+  REVIVE_TOKEN=... DATABASE_URL=... npm run revive -- --queue event-delivery \\
+    [--delivery-ids a,b] [--event-ids a,b] [--subscription <id>] \\
+    [--created-from <ts>] [--created-to <ts>] [--after-created-at <ts> --after-delivery-id <id>] \\
+    [--limit 100] [--execute]
+
+Without --execute it is a dry run. Exit codes: 0 done, 2 usage, 1 failure.`;
+
 export interface ParsedReviveArgs {
   scope: RevivalScope;
   execute: boolean;
@@ -156,6 +168,11 @@ function cursor(
 }
 
 export async function main(argv: readonly string[] = process.argv.slice(2)): Promise<number> {
+  // Before anything reads the environment, as in `cli.ts`.
+  if (argv.includes("--help") || argv.includes("-h")) {
+    process.stdout.write(`${REVIVE_USAGE}\n`);
+    return 0;
+  }
   const parsed = parseReviveArgs(argv);
   const databaseUrl = process.env["DATABASE_URL"];
   if (!databaseUrl) fail("DATABASE_URL is required: revival reads the durable queues");

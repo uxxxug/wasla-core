@@ -235,6 +235,18 @@ describe("v1 projections keep core-v1 response shapes closed", () => {
 });
 
 describe("geography seed CLI arguments", () => {
+  it("answers --help with usage before reading a dataset or opening a database", async () => {
+    const lines: string[] = [];
+    const code = await main(["--help"], {
+      write: (line) => lines.push(line),
+      open: () => {
+        throw new Error("--help must not open persistence");
+      },
+    });
+    expect(code).toBe(0);
+    expect(lines.join("\n")).toContain("npm run geography:seed");
+  });
+
   it("parses --dry-run and --dataset, and rejects anything else", () => {
     expect(parseArgs([])).toEqual({ dry_run: false, dataset_path: null });
     expect(parseArgs(["--dry-run", "--dataset", "x.json"])).toEqual({ dry_run: true, dataset_path: "x.json" });

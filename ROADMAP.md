@@ -8644,3 +8644,13 @@ in a change that touches no verifier file, and the next change moves the files t
   قائمةِ التفريغ، وقاعدةُ العاملِ مشترَكة؛ فإن سبقَه أحدُها أبلغَ PostgreSQL بـ`country_pkey` قبلَ المفتاحِ الأجنبيّ
   (يُفحَصُ في مُطلِقٍ لاحق). أُعيدَ إنتاجُه حتميّاً، والمجسُّ صار `QX` المحجوزَ له مع فحصِ تصادمٍ مسمّى. التفاصيلُ في
   [`docs/foreign-key-parity.md`](docs/foreign-key-parity.md).
+
+## 2026-12-13 · كلُّ سكربتِ npm يبدأ: `replay` و`revive` و`bootstrap:credential` مترجَمة، وبوابةٌ في CI
+
+- قِيسَ على `fbd7d41`: الأوامرُ الثلاثةُ تفشلُ على تثبيتٍ نظيفٍ بـ`vite-node: not found` (ليس اعتماديّة). صارت
+  `tsc -p tsconfig.build.json && node dist/<entry>.js` كـ`geography:seed` و`start`؛ لا حزمةَ جديدة.
+- `replay` و`revive` و`geography:seed` تُجيبُ `--help` قبلَ قراءةِ القاعدةِ أو الرمز (كـ`bootstrap:credential`)، مختبَرةً
+  في `tests/replay.test.ts` و`tests/queue-revival.test.ts` و`tests/geography-import.test.ts`.
+- `scripts/check-npm-scripts.mjs` وخطوتا CI: فحصٌ ثابتٌ يحلُّ كلَّ أمرٍ في كلِّ سكربت، وتشغيلٌ حيٌّ لكلِّ أمرِ مشغِّلٍ
+  بـ`--help` بلا قاعدة، وفحصٌ ذاتيٌّ يُثبتُ أنّ ملفاً تنفيذيّاً مفقوداً يُرفَض. التفاصيلُ في
+  [`docs/governance/NPM_SCRIPTS_START.md`](docs/governance/NPM_SCRIPTS_START.md).
