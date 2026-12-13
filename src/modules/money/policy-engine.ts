@@ -173,8 +173,11 @@ function assertBase(baseMinor: number, policyId: string): void {
 /**
  * Checks a policy's book and provenance, and — in production — that it is
  * approved. Returns nothing: the caller already holds the policy.
+ *
+ * Exported for the books' charge engine (`src/modules/books/charges.ts`), so a
+ * charge schedule is held to exactly the provenance rules a single policy is.
  */
-function assertUsable(
+export function assertUsable(
   policy: { policy_id: string; book: FinanceBook; provenance: PolicyProvenance },
   mode: DeploymentMode,
 ): void {
