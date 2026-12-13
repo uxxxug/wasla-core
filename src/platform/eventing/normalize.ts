@@ -119,6 +119,21 @@ export interface MarketReviewRetractedPayload {
   retracted_at: string;
 }
 
+/** Trust's verification vocabulary, as published in its v1 schema. */
+export const TRUST_VERIFICATION_LEVELS = ["none", "contact_verified", "identity_verified", "provider_verified"] as const;
+export type TrustVerificationLevel = (typeof TRUST_VERIFICATION_LEVELS)[number];
+
+export interface TrustVerificationChangedPayload {
+  /** The Trust account. Trust's own id, never a CORE identity id. */
+  account_id: string;
+  previous_level: TrustVerificationLevel;
+  level: TrustVerificationLevel;
+  cause: { case_id: string; kind: "account" | "identity" | "provider"; action: "approve" | "revoke" | "expire" };
+  changed_at: string;
+  /** Always false: a verification level grants nothing (owner decision). */
+  grants_permissions: false;
+}
+
 export interface MoveJobCompletedPayload {
   fulfillment_id: string;
   job_id: string;
@@ -608,6 +623,49 @@ const RULES: Readonly<Record<string, TypeRules>> = {
         return canonical;
       },
     },
+    tenant: () => null,
+  },
+  "trust.verification.changed": {
+    versions: {
+      1: (payload) => {
+        noExtraFields(payload, ["account_id", "previous_level", "level", "cause", "changed_at", "grants_permissions"]);
+        // The one field that matters most is the one most tempting to relax: a
+        // level is a statement of what was verified and grants nothing anywhere.
+        // Anything but the literal false is a different contract and is refused.
+        if (payload["grants_permissions"] !== false) fail("grants_permissions must be false");
+        const level = (field: string): TrustVerificationLevel => {
+          const value = payload[field];
+          if (typeof value !== "string" || !(TRUST_VERIFICATION_LEVELS as readonly string[]).includes(value)) {
+            fail(`${field} must be one of ${TRUST_VERIFICATION_LEVELS.join(", ")}`);
+          }
+          return value as TrustVerificationLevel;
+        };
+        const rawCause = payload["cause"];
+        if (typeof rawCause !== "object" || rawCause === null || Array.isArray(rawCause)) fail("cause must be an object");
+        const cause = rawCause as Record<string, unknown>;
+        const extra = Object.keys(cause).filter((key) => !["case_id", "kind", "action"].includes(key));
+        if (extra.length > 0) fail(`unexpected field(s) in cause: ${extra.sort().join(", ")}`);
+        const kind = cause["kind"];
+        if (kind !== "account" && kind !== "identity" && kind !== "provider") fail(`cause.kind must be account, identity or provider`);
+        const action = cause["action"];
+        if (action !== "approve" && action !== "revoke" && action !== "expire") fail(`cause.action must be approve, revoke or expire`);
+        if (!isId(cause["case_id"])) fail("cause.case_id must be a UUID");
+        const canonical: TrustVerificationChangedPayload = {
+          account_id: requiredId(payload, "account_id"),
+          previous_level: level("previous_level"),
+          level: level("level"),
+          cause: {
+            case_id: cause["case_id"] as string,
+            kind: kind as TrustVerificationChangedPayload["cause"]["kind"],
+            action: action as TrustVerificationChangedPayload["cause"]["action"],
+          },
+          changed_at: requiredInstant(payload, "changed_at"),
+          grants_permissions: false,
+        };
+        return canonical;
+      },
+    },
+    // A Trust account belongs to no CORE organization.
     tenant: () => null,
   },
 };

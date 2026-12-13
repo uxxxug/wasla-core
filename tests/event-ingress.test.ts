@@ -106,6 +106,29 @@ function orderEvent(organizationId: string, reference: string, authorizationId?:
   });
 }
 
+/** The example published in Trust's own contract, with fresh ids. */
+function verificationChanged(overrides: Record<string, unknown> = {}, producer = "wasla-trust") {
+  const accountId = randomUUID();
+  return makeEvent({
+    event_type: "trust.verification.changed",
+    version: 1,
+    producer,
+    occurred_at: new Date("2026-12-13T09:00:00.000Z"),
+    correlation_id: `trust-verification-${randomUUID()}`,
+    entity_type: "trust_account",
+    entity_id: accountId,
+    payload: {
+      account_id: accountId,
+      previous_level: "none",
+      level: "contact_verified",
+      cause: { case_id: randomUUID(), kind: "account", action: "approve" },
+      changed_at: "2026-12-13T09:00:00.000Z",
+      grants_permissions: false,
+      ...overrides,
+    },
+  });
+}
+
 describe.each(backends)("event ingress on $name", (backend) => {
   let store: Persistence;
   let close: () => Promise<void>;
@@ -374,5 +397,100 @@ describe.each(backends)("event ingress on $name", (backend) => {
     await core.bus.publish(event);
     expect(await store.fulfillment.all()).toHaveLength(1);
     expect(core.bus.deadLetters).toHaveLength(0);
+  });
+
+  it("admits Trust's verification event from the Trust credential, and holds it", async () => {
+    const token = await serviceToken(core, "wasla-trust", organizationId);
+    const event = verificationChanged();
+    const res = await core.router.handle({
+      method: "POST",
+      url: "/v1/events",
+      body: event,
+      headers: { authorization: `Bearer ${token}` },
+    });
+    expect(res.status).toBe(202);
+    expect(res.body).toMatchObject({ event_id: event.event_id, accepted: true, first_delivery: true });
+    // A redelivery from Trust's relay is free and says so.
+    const again = await core.router.handle({
+      method: "POST",
+      url: "/v1/events",
+      body: event,
+      headers: { authorization: `Bearer ${token}` },
+    });
+    expect(again.status).toBe(202);
+    expect(again.body).toMatchObject({ accepted: true, first_delivery: false });
+    expect(await store.inbound.all()).toHaveLength(1);
+    // No CORE subscriber acts on it: the row is processed and nothing else moved.
+    expect(await core.dispatcher.drainOnce()).toMatchObject({ processed: 1, dead: 0 });
+    expect(await store.inbound.byStatus("processed")).toHaveLength(1);
+    expect(core.bus.deadLetters).toHaveLength(0);
+  });
+
+  it("refuses a Trust event that claims to grant a permission", async () => {
+    const token = await serviceToken(core, "wasla-trust", organizationId);
+    for (const grants of [true, "false", null]) {
+      const res = await core.router.handle({
+        method: "POST",
+        url: "/v1/events",
+        body: verificationChanged({ grants_permissions: grants }),
+        headers: { authorization: `Bearer ${token}` },
+      });
+      expect(res.status).toBe(400);
+    }
+    for (const bad of [{ level: "admin" }, { cause: { case_id: randomUUID(), kind: "account", action: "approve", evidence: "x" } }, { contact: "x" }]) {
+      const res = await core.router.handle({
+        method: "POST",
+        url: "/v1/events",
+        body: verificationChanged(bad),
+        headers: { authorization: `Bearer ${token}` },
+      });
+      expect(res.status).toBe(400);
+    }
+    expect(await store.inbound.all()).toHaveLength(0);
+  });
+
+  it("keeps the trust.* prefix to Trust, and Trust to it", async () => {
+    const trust = await serviceToken(core, "wasla-trust", organizationId);
+    const market = await serviceToken(core, "wasla-market", organizationId);
+    // MARKET may not assert Trust's facts, even naming itself as producer.
+    for (const producer of ["wasla-market", "wasla-trust"]) {
+      const res = await core.router.handle({
+        method: "POST",
+        url: "/v1/events",
+        body: verificationChanged({}, producer),
+        headers: { authorization: `Bearer ${market}` },
+      });
+      expect(res.status).toBe(403);
+    }
+    // Trust may not assert a MARKET order or a CORE fact.
+    const asMarket = { ...orderEvent(organizationId, `mkt-${randomUUID()}`), producer: "wasla-trust" };
+    const asCore = makeEvent({
+      event_type: "core.identity.verified",
+      version: 1,
+      producer: "wasla-trust",
+      occurred_at: new Date("2026-01-01T00:00:00.000Z"),
+      correlation_id: randomUUID(),
+      entity_type: "identity",
+      entity_id: randomUUID(),
+      payload: {},
+    });
+    for (const body of [asMarket, asCore]) {
+      const res = await core.router.handle({
+        method: "POST",
+        url: "/v1/events",
+        body,
+        headers: { authorization: `Bearer ${trust}` },
+      });
+      expect(res.status).toBe(403);
+    }
+    // And the producer field must name the credential.
+    const spoofed = await core.router.handle({
+      method: "POST",
+      url: "/v1/events",
+      body: verificationChanged({}, "wasla-move"),
+      headers: { authorization: `Bearer ${trust}` },
+    });
+    expect(spoofed.status).toBe(403);
+    expect(await store.inbound.all()).toHaveLength(0);
   });
 });

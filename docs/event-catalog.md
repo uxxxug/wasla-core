@@ -43,6 +43,7 @@ Delivery is at-least-once. Consumers must be idempotent on `event_id` via their 
 | `market.notification.requested` | 1 | MARKET | implemented in local bus; MARKET emits it for order notifications (ADR 0026) | `core.notification.product-request` |
 | `move.payment.provider_captured` | 1 | MOVE PRO (`wasla-move`) | implemented (migration 0024); MOVE PRO producer planned (W-7, DEP-CORE-002) | `core.money.move-provider-capture` |
 | `move.payment.provider_refunded` | 1 | MOVE PRO (`wasla-move`) | implemented (migration 0024); MOVE PRO producer planned | `core.money.move-provider-refund` |
+| `trust.verification.changed` | 1 | TRUST (`wasla-trust`) | admitted at `POST /v1/events` for the `wasla-trust` credential (`trust.*` only); `normalize.ts` refuses any `grants_permissions` other than `false`; held durably, **no CORE subscriber** (a level grants nothing; what CORE does with it is not decided). Trust writes it to `trust_outbox`; its relay is not built yet. Schema owned by Trust, held byte-identical in `contracts/events/` (X3). The envelope schema still lists only CORE/MOVE/MARKET: widening its `producer` enum or `event_type` pattern is a breaking change under R-6/C1, so it waits for an owner decision | none |
 
 ### Events CORE emits because a product asked
 

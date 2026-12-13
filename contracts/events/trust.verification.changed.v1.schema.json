@@ -1,0 +1,63 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.wasla/events/trust.verification.changed.v1.schema.json",
+  "title": "trust.verification.changed v1",
+  "description": "A Trust account's verification level changed (TR-10). Emitted by WASLA Trust through its transactional outbox (`trust_outbox`), in the same transaction as the verification-case transition that changed the level, computed under a per-subject lock so concurrent transitions on one subject form a chain (each `previous_level` is the prior event's `level`). The level is a statement of what was verified; it grants no permission in Trust or in any other system (owner decision): `grants_permissions` is the constant false and a consumer must not derive authority from this event. The event carries no evidence, no document number, no contact destination and no CORE identity id. Owner: wasla-trust. Consumers: none registered yet. Delivery: outbox written; no relay delivers it yet. Idempotency key: event_id. Envelope: same shape as CORE's envelope.schema.json, but producer `wasla-trust` and the `trust.` prefix, which CORE's envelope (pinned at e86dcbf) does not yet admit.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["event_id", "event_type", "version", "producer", "occurred_at", "correlation_id", "causation_id", "entity_type", "entity_id", "payload"],
+  "properties": {
+    "event_id": { "type": "string", "format": "uuid" },
+    "event_type": { "const": "trust.verification.changed" },
+    "version": { "const": 1 },
+    "producer": { "const": "wasla-trust" },
+    "occurred_at": { "type": "string", "format": "date-time" },
+    "correlation_id": { "type": "string", "minLength": 1 },
+    "causation_id": { "type": ["string", "null"] },
+    "entity_type": { "const": "trust_account" },
+    "entity_id": { "type": "string", "format": "uuid" },
+    "payload": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["account_id", "previous_level", "level", "cause", "changed_at", "grants_permissions"],
+      "properties": {
+        "account_id": { "type": "string", "format": "uuid", "description": "The Trust account (equals entity_id)." },
+        "previous_level": { "enum": ["none", "contact_verified", "identity_verified", "provider_verified"] },
+        "level": { "enum": ["none", "contact_verified", "identity_verified", "provider_verified"] },
+        "cause": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["case_id", "kind", "action"],
+          "properties": {
+            "case_id": { "type": "string", "format": "uuid" },
+            "kind": { "enum": ["account", "identity", "provider"] },
+            "action": { "enum": ["approve", "revoke", "expire"] }
+          }
+        },
+        "changed_at": { "type": "string", "format": "date-time" },
+        "grants_permissions": { "const": false, "description": "Owner decision: verification never grants permissions." }
+      }
+    }
+  },
+  "examples": [
+    {
+      "event_id": "0b6f8a3e-2a4c-4c1e-9d3b-7f2e1a0c5d41",
+      "event_type": "trust.verification.changed",
+      "version": 1,
+      "producer": "wasla-trust",
+      "occurred_at": "2026-12-13T09:00:00.000Z",
+      "correlation_id": "trust-verification-6f1c2a54-4d3e-4f7a-9a1e-2b8c5d0e7f31",
+      "causation_id": null,
+      "entity_type": "trust_account",
+      "entity_id": "3d5e7a10-1b2c-4d3e-8f90-a1b2c3d4e5f6",
+      "payload": {
+        "account_id": "3d5e7a10-1b2c-4d3e-8f90-a1b2c3d4e5f6",
+        "previous_level": "none",
+        "level": "contact_verified",
+        "cause": { "case_id": "6f1c2a54-4d3e-4f7a-9a1e-2b8c5d0e7f31", "kind": "account", "action": "approve" },
+        "changed_at": "2026-12-13T09:00:00.000Z",
+        "grants_permissions": false
+      }
+    }
+  ]
+}
