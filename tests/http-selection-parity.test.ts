@@ -182,7 +182,16 @@ async function populate(core: CoreApp, store: Persistence): Promise<Population> 
   // Countries inserted descending. `SA` already exists from `seedTenant`.
   for (const code of ["QA", "KW", "BH"]) {
     await store.geography.upsertCountry(
-      { country_code: code, name: `Country ${code}`, default_currency: "SAR", status: "active" },
+      {
+        country_code: code,
+        name: `Country ${code}`,
+        name_en: null,
+        default_currency: "SAR",
+        default_locale: null,
+        default_timezone: null,
+        status: "active",
+        source_import_id: null,
+      },
       NO_SCOPE,
     );
   }
@@ -196,7 +205,15 @@ async function populate(core: CoreApp, store: Persistence): Promise<Population> 
   ];
   for (const [regionId, code] of regionCodes) {
     await store.geography.insertRegion(
-      { region_id: regionId, country_code: "SA", code, name: `Region ${code}`, status: "active" },
+      {
+        region_id: regionId,
+        country_code: "SA",
+        code,
+        name: `Region ${code}`,
+        name_en: null,
+        status: "active",
+        source_import_id: null,
+      },
       NO_SCOPE,
     );
   }
@@ -215,9 +232,14 @@ async function populate(core: CoreApp, store: Persistence): Promise<Population> 
         region_id: regionId,
         country_code: "SA",
         name,
+        name_en: null,
+        city_code: null,
+        legacy_codes: [],
         latitude: 21.5,
         longitude: 39.2,
+        coordinate_source: null,
         status: "active",
+        source_import_id: null,
       },
       NO_SCOPE,
     );
@@ -238,6 +260,7 @@ async function populate(core: CoreApp, store: Persistence): Promise<Population> 
         city_id: cityId,
         country_code: "SA",
         name,
+        name_en: null,
         centre_latitude: 21.5,
         centre_longitude: 39.2,
         radius_metres: radius,

@@ -59,6 +59,8 @@ import {
   relationship,
   city,
   country,
+  district,
+  geographyImport,
   delivery,
   eventSubscription,
   fulfillment,
@@ -304,6 +306,186 @@ const CASES: readonly CheckCase[] = [
     async probe(store) {
       return refuse(() =>
         store.geography.upsertCountry(broken(country(), { status: "provisional" }), NO_SCOPE),
+      );
+    },
+  },
+  {
+    constraint: "country_name_en_check",
+    what: "an English name that is only whitespace, which a bilingual consumer would show as blank",
+    async probe(store) {
+      return refuse(() =>
+        store.geography.insertCountry(broken(country(), { name_en: " " }), NO_SCOPE),
+      );
+    },
+  },
+  {
+    constraint: "country_default_locale_check",
+    what: "a locale tag no BCP 47 parser accepts",
+    async probe(store) {
+      return refuse(() =>
+        store.geography.insertCountry(broken(country(), { default_locale: "ar_SA" }), NO_SCOPE),
+      );
+    },
+  },
+  {
+    constraint: "country_default_timezone_check",
+    what: "a fixed offset where an IANA zone is required, which breaks across DST rules",
+    async probe(store) {
+      return refuse(() =>
+        store.geography.insertCountry(broken(country(), { default_timezone: "UTC+3" }), NO_SCOPE),
+      );
+    },
+  },
+  {
+    constraint: "region_name_en_check",
+    what: "a region English name that is only whitespace",
+    async probe(store) {
+      await store.geography.upsertCountry(country(), NO_SCOPE);
+      return refuse(() =>
+        store.geography.insertRegion(broken(region(), { name_en: "  " }), NO_SCOPE),
+      );
+    },
+  },
+  {
+    constraint: "city_name_en_check",
+    what: "a city English name that is only whitespace",
+    async probe(store) {
+      const { regionId } = await seedGeography(store);
+      return refuse(() =>
+        store.geography.insertCity(broken(city(regionId), { name_en: " " }), NO_SCOPE),
+      );
+    },
+  },
+  {
+    constraint: "city_code_check",
+    what: "a source city code with a space, which no lookup by code would match",
+    async probe(store) {
+      const { regionId } = await seedGeography(store);
+      return refuse(() =>
+        store.geography.insertCity(broken(city(regionId), { city_code: "bad code" }), NO_SCOPE),
+      );
+    },
+  },
+  {
+    constraint: "city_coordinate_source_check",
+    what: "coordinates attributed to a blank source, which is no provenance at all",
+    async probe(store) {
+      const { regionId } = await seedGeography(store);
+      return refuse(() =>
+        store.geography.insertCity(broken(city(regionId), { coordinate_source: " " }), NO_SCOPE),
+      );
+    },
+  },
+  {
+    constraint: "service_area_name_en_check",
+    what: "a service area English name that is only whitespace",
+    async probe(store) {
+      const { cityId } = await seedGeography(store);
+      return refuse(() =>
+        store.geography.insertServiceArea(broken(serviceArea(cityId), { name_en: " " }), NO_SCOPE),
+      );
+    },
+  },
+  {
+    constraint: "district_code_check",
+    what: "a district code no lookup by code would match",
+    async probe(store) {
+      const { cityId } = await seedGeography(store);
+      return refuse(() =>
+        store.geography.insertDistrict(broken(district(cityId), { code: "bad code" }), NO_SCOPE),
+      );
+    },
+  },
+  {
+    constraint: "district_name_check",
+    what: "a district with no name",
+    async probe(store) {
+      const { cityId } = await seedGeography(store);
+      return refuse(() =>
+        store.geography.insertDistrict(broken(district(cityId), { name: " " }), NO_SCOPE),
+      );
+    },
+  },
+  {
+    constraint: "district_name_en_check",
+    what: "a district English name that is only whitespace",
+    async probe(store) {
+      const { cityId } = await seedGeography(store);
+      return refuse(() =>
+        store.geography.insertDistrict(broken(district(cityId), { name_en: " " }), NO_SCOPE),
+      );
+    },
+  },
+  {
+    constraint: "district_status_check",
+    what: "a district in a state nothing knows how to read",
+    async probe(store) {
+      const { cityId } = await seedGeography(store);
+      return refuse(() =>
+        store.geography.insertDistrict(broken(district(cityId), { status: "planned" }), NO_SCOPE),
+      );
+    },
+  },
+  {
+    constraint: "geography_import_dataset_check",
+    what: "an import of no named dataset",
+    async probe(store) {
+      return refuse(() =>
+        store.geography.insertImport(broken(geographyImport(), { dataset: " " }), NO_SCOPE),
+      );
+    },
+  },
+  {
+    constraint: "geography_import_dataset_version_check",
+    what: "an import of no version, so two snapshots cannot be told apart",
+    async probe(store) {
+      return refuse(() =>
+        store.geography.insertImport(broken(geographyImport(), { dataset_version: " " }), NO_SCOPE),
+      );
+    },
+  },
+  {
+    constraint: "geography_import_source_check",
+    what: "an import with no source, which is no provenance",
+    async probe(store) {
+      return refuse(() =>
+        store.geography.insertImport(broken(geographyImport(), { source: " " }), NO_SCOPE),
+      );
+    },
+  },
+  {
+    constraint: "geography_import_source_edition_check",
+    what: "an import with no source edition",
+    async probe(store) {
+      return refuse(() =>
+        store.geography.insertImport(broken(geographyImport(), { source_edition: " " }), NO_SCOPE),
+      );
+    },
+  },
+  {
+    constraint: "geography_import_retrieved_on_check",
+    what: "a retrieval date that is not a calendar date",
+    async probe(store) {
+      return refuse(() =>
+        store.geography.insertImport(broken(geographyImport(), { retrieved_on: "13/12/2026" }), NO_SCOPE),
+      );
+    },
+  },
+  {
+    constraint: "geography_import_content_sha256_check",
+    what: "a content hash that is not a sha256, so the snapshot cannot be re-identified",
+    async probe(store) {
+      return refuse(() =>
+        store.geography.insertImport(broken(geographyImport(), { content_sha256: "abc" }), NO_SCOPE),
+      );
+    },
+  },
+  {
+    constraint: "geography_import_outcome_check",
+    what: "an import outcome nothing knows how to read",
+    async probe(store) {
+      return refuse(() =>
+        store.geography.insertImport(broken(geographyImport(), { outcome: "maybe" }), NO_SCOPE),
       );
     },
   },

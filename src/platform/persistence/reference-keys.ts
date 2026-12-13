@@ -86,10 +86,21 @@ function fk(constraint: string, column: string, parent: string, nullable = false
  * caller to falsify.
  */
 export const FOREIGN_KEYS = {
-  region: [fk("region_country_code_fkey", "country_code", "country")],
+  // Migration 0029: a row names the import that wrote it, or nothing.
+  country: [fk("country_source_import_id_fkey", "source_import_id", "geography_import", true)],
+  region: [
+    fk("region_country_code_fkey", "country_code", "country"),
+    fk("region_source_import_id_fkey", "source_import_id", "geography_import", true),
+  ],
   city: [
     fk("city_country_code_fkey", "country_code", "country"),
     fk("city_region_id_fkey", "region_id", "region"),
+    fk("city_source_import_id_fkey", "source_import_id", "geography_import", true),
+  ],
+  district: [
+    fk("district_city_id_fkey", "city_id", "city"),
+    fk("district_country_code_fkey", "country_code", "country"),
+    fk("district_source_import_id_fkey", "source_import_id", "geography_import", true),
   ],
   service_area: [
     fk("service_area_city_id_fkey", "city_id", "city"),

@@ -152,6 +152,7 @@ function rule(
 export const VOCABULARIES = {
   actor_type: ["principal", "system", "service"],
   geo_status: ["active", "inactive"],
+  import_outcome: ["applied", "unchanged", "refused"],
   identity_status: ["active", "suspended", "merged"],
   organization_status: ["active", "suspended"],
   channel_type: ["telegram", "phone", "email", "web", "partner_api"],
@@ -204,6 +205,13 @@ export const RATE_LIMIT_VOCABULARIES = {
 
 const CURRENCY = /^[A-Z]{3}$/;
 const COUNTRY = /^[A-Z]{2}$/;
+/** The code columns of migration 0029, character for character. */
+const SOURCE_CODE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
+const LOCALE = /^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$/;
+/** IANA `Area/Location`; a fixed offset such as `UTC+3` is not a zone. */
+const TIME_ZONE = /^[A-Za-z_]+(\/[A-Za-z0-9_+-]+)+$/;
+const SHA256 = /^[0-9a-f]{64}$/;
+const CALENDAR_DATE = /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/;
 /** `identity_public_handle_wasla_code_check`, character for character. */
 const PUBLIC_HANDLE_SHAPE = /^WSL-[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]$/;
 
@@ -221,9 +229,19 @@ export const ROW_RULES = {
     format("country_code", COUNTRY, "country_country_code_check"),
     format("default_currency", CURRENCY, "country_default_currency_check"),
     vocabulary("status", VOCABULARIES.geo_status, "country_status_check"),
+    // Migration 0029: bilingual names, locale and zone. A present value is real.
+    present("name_en", "country_name_en_check"),
+    format("default_locale", LOCALE, "country_default_locale_check"),
+    format("default_timezone", TIME_ZONE, "country_default_timezone_check"),
   ],
-  region: [vocabulary("status", VOCABULARIES.geo_status, "region_status_check")],
+  region: [
+    vocabulary("status", VOCABULARIES.geo_status, "region_status_check"),
+    present("name_en", "region_name_en_check"),
+  ],
   city: [
+    present("name_en", "city_name_en_check"),
+    format("city_code", SOURCE_CODE, "city_code_check"),
+    present("coordinate_source", "city_coordinate_source_check"),
     numeric("latitude", "city_latitude_check", (v) => v >= -90 && v <= 90),
     numeric("longitude", "city_longitude_check", (v) => v >= -180 && v <= 180),
     vocabulary("status", VOCABULARIES.geo_status, "city_status_check"),
@@ -234,6 +252,23 @@ export const ROW_RULES = {
     // 500km, so an area cannot silently mean a country.
     numeric("radius_metres", "service_area_radius_metres_check", (v) => v > 0 && v <= 500_000),
     vocabulary("status", VOCABULARIES.geo_status, "service_area_status_check"),
+    present("name_en", "service_area_name_en_check"),
+  ],
+  district: [
+    format("code", SOURCE_CODE, "district_code_check"),
+    present("name", "district_name_check"),
+    present("name_en", "district_name_en_check"),
+    vocabulary("status", VOCABULARIES.geo_status, "district_status_check"),
+  ],
+  // The provenance ledger (migration 0029): every import attempt, named.
+  geography_import: [
+    present("dataset", "geography_import_dataset_check"),
+    present("dataset_version", "geography_import_dataset_version_check"),
+    present("source", "geography_import_source_check"),
+    present("source_edition", "geography_import_source_edition_check"),
+    format("retrieved_on", CALENDAR_DATE, "geography_import_retrieved_on_check"),
+    format("content_sha256", SHA256, "geography_import_content_sha256_check"),
+    vocabulary("outcome", VOCABULARIES.import_outcome, "geography_import_outcome_check"),
   ],
   identity: [
     vocabulary("status", VOCABULARIES.identity_status, "identity_status_check"),

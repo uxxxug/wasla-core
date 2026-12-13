@@ -5,6 +5,7 @@ import type { Router } from "../../platform/http/router.js";
 import { requirePrincipal } from "../identity-access/http.js";
 import type { AuthenticatedPrincipal, IdentityService } from "../identity-access/service.js";
 import type { GeographyService } from "./service.js";
+import { cityV1, countryV1, regionV1, serviceAreaV1 } from "./v1.js";
 
 export function registerGeographyRoutes(
   router: Router<AuthenticatedPrincipal>,
@@ -14,17 +15,17 @@ export function registerGeographyRoutes(
   // Reference reads are open to any authenticated principal.
   router.get("/v1/geography/countries", [], AUTHENTICATED, async (ctx) => {
     await requirePrincipal(ctx, identity, "organization.read");
-    return { status: 200, body: { countries: await geography.countries() } };
+    return { status: 200, body: { countries: (await geography.countries()).map(countryV1) } };
   });
 
   router.get("/v1/geography/countries/:country_code/regions", [], AUTHENTICATED, async (ctx) => {
     await requirePrincipal(ctx, identity, "organization.read");
-    return { status: 200, body: { regions: await geography.regions(ctx.params["country_code"] ?? "") } };
+    return { status: 200, body: { regions: (await geography.regions(ctx.params["country_code"] ?? "")).map(regionV1) } };
   });
 
   router.get("/v1/geography/regions/:region_id/cities", [], AUTHENTICATED, async (ctx) => {
     await requirePrincipal(ctx, identity, "organization.read");
-    return { status: 200, body: { cities: await geography.cities(ctx.params["region_id"] ?? "") } };
+    return { status: 200, body: { cities: (await geography.cities(ctx.params["region_id"] ?? "")).map(cityV1) } };
   });
 
   router.get(
@@ -45,7 +46,16 @@ export function registerGeographyRoutes(
       },
       countryCode === undefined ? {} : { country_code: countryCode },
     );
-    return { status: 200, body: { serviceable: matches.length > 0, matches } };
+    return {
+      status: 200,
+      body: {
+        serviceable: matches.length > 0,
+        matches: matches.map((match) => ({
+          service_area: serviceAreaV1(match.service_area),
+          distance_metres: match.distance_metres,
+        })),
+      },
+    };
   });
 
   // Reference writes are administrative.
@@ -64,12 +74,12 @@ export function registerGeographyRoutes(
     await requirePrincipal(ctx, identity, "organization.write");
     return {
       status: 201,
-      body: await geography.registerCountry({
+      body: countryV1(await geography.registerCountry({
         country_code: ctx.input.requiredText("country_code"),
         name: ctx.input.requiredText("name"),
         default_currency: ctx.input.requiredText("default_currency"),
         correlation_id: ctx.correlation_id,
-      }),
+      })),
     };
   });
 
@@ -88,12 +98,12 @@ export function registerGeographyRoutes(
     await requirePrincipal(ctx, identity, "organization.write");
     return {
       status: 201,
-      body: await geography.addRegion({
+      body: regionV1(await geography.addRegion({
         country_code: ctx.input.requiredText("country_code"),
         code: ctx.input.requiredText("code"),
         name: ctx.input.requiredText("name"),
         correlation_id: ctx.correlation_id,
-      }),
+      })),
     };
   });
 
@@ -113,13 +123,13 @@ export function registerGeographyRoutes(
     await requirePrincipal(ctx, identity, "organization.write");
     return {
       status: 201,
-      body: await geography.addCity({
+      body: cityV1(await geography.addCity({
         region_id: ctx.input.requiredText("region_id"),
         name: ctx.input.requiredText("name"),
         latitude: ctx.input.requiredNumber("latitude"),
         longitude: ctx.input.requiredNumber("longitude"),
         correlation_id: ctx.correlation_id,
-      }),
+      })),
     };
   });
 
@@ -142,14 +152,14 @@ export function registerGeographyRoutes(
     const longitude = ctx.input.number("centre_longitude");
     return {
       status: 201,
-      body: await geography.defineServiceArea({
+      body: serviceAreaV1(await geography.defineServiceArea({
         city_id: ctx.input.requiredText("city_id"),
         name: ctx.input.requiredText("name"),
         radius_metres: ctx.input.requiredNumber("radius_metres"),
         ...(typeof latitude === "number" ? { centre_latitude: latitude } : {}),
         ...(typeof longitude === "number" ? { centre_longitude: longitude } : {}),
         correlation_id: ctx.correlation_id,
-      }),
+      })),
     };
   });
 }

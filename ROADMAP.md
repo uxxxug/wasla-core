@@ -8590,3 +8590,21 @@ in a change that touches no verifier file, and the next change moves the files t
   `cancel-in-progress: false`: التشغيلُ الثاني يُصفُّ ولا يُلغى، لأنّ إلغاءَ بوابةٍ يعني أنّها لم
   تُقَس. ولا يُدّعى أكثرُ من ذلك: تزاحمُ التزامَينِ مختلفَينِ لم يُقَس. التفاصيلُ في
   [`docs/governance/CI_CONCURRENCY.md`](docs/governance/CI_CONCURRENCY.md).
+
+## 2026-12-13 · الجغرافيا: أسماءٌ ثنائيّةُ اللغة، استيرادٌ يرفضُ الانحراف، ومصدرٌ محفوظ (ADR 0032)
+
+- **أربعةُ عيوبٍ مثبَتةٌ على PostgreSQL حقيقيّ في `743920c`:** الاسمُ الإنجليزيُّ لا يُحفَظ (D1)، وإعادةُ البذرِ
+  تكتبُ فوقَ قيمةٍ معدَّلةٍ بصمت (D2)، و`npm run geography:seed` يفشلُ بـ`vite-node: not found` (D3)، والمصدرُ
+  سطرُ سجلٍّ بلا بصمة (D4). صُحِّحَ ادّعاءُ مدخلِ W4 أعلاه بأنّ `vite-node` موجود (`DEPENDENCY_LOG.md`).
+- الهجرة `0029_geography_bilingual_provenance`: `name_en` على الدولةِ والمنطقةِ والمدينةِ ومنطقةِ الخدمة،
+  `default_locale`/`default_timezone` على الدولة، `city_code` فريدٌ لكلِّ دولة و`legacy_codes` إضافيٌّ فقط
+  و`coordinate_source` على المدينة، جدولُ `district`، وجدولُ `geography_import` (المصدر، الإصدار، الرابط، الترخيص،
+  تاريخُ الاسترجاع، `content_sha256`، النتيجة، التقرير). كلُّها إضافيّةٌ قابلةٌ للفراغ؛ التراجعُ يُسقطُها.
+- `importDataset` بصيغة `wasla.geography.dataset.v1`: ينشئُ ويملأُ الفراغَ فقط؛ أيُّ انحرافٍ يرفضُ الاستيرادَ كلَّه
+  ويُسجَّلُ بتقريرٍ مفصَّل. البذرُ صارَ استيرادَ السجلِّ المشحون، والأمرُ يُترجَمُ ثمّ يعملُ بـ`--dry-run`
+  و`--dataset` ورمزِ خروجٍ `3` للرفض.
+- العقدُ `core-v1` **لم يتغيّر**: الردودُ تُسقَطُ إلى خصائصِ v1 (`v1.ts`). إظهارُ الحقولِ قرارُ مالكٍ في
+  [`docs/geography-contract-decision.md`](docs/geography-contract-decision.md).
+- لا مدنَ ولا أحياءَ ولا إحداثيّاتٍ ولا حدودَ خدمةٍ حقيقيّة: لم يُحصَّلْ مصدرٌ مرخَّص. الاختباراتُ ببياناتٍ خياليّةٍ
+  معلَّمةٍ `test_only` يرفضُها الأمرُ التشغيليّ. البياناتُ الخارجيّةُ المطلوبةُ في
+  [`docs/geography-registry.md`](docs/geography-registry.md) §٨.

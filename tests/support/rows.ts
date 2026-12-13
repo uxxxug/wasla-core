@@ -141,7 +141,7 @@ export async function seedTenant(store: Persistence, organizationId: string): Pr
 
 export async function seedCountry(store: Persistence): Promise<void> {
   await store.geography.upsertCountry(
-    { country_code: "SA", name: "Saudi Arabia", default_currency: "SAR", status: "active" },
+    country(),
     NO_SCOPE,
   );
 }
@@ -504,7 +504,16 @@ export function authorization(walletId: string, id: string = randomUUID()) {
 }
 
 export function country(code = "SA") {
-  return { country_code: code, name: "Saudi Arabia", default_currency: "SAR", status: "active" as const };
+  return {
+    country_code: code,
+    name: "Saudi Arabia",
+    name_en: null as string | null,
+    default_currency: "SAR",
+    default_locale: null as string | null,
+    default_timezone: null as string | null,
+    status: "active" as const,
+    source_import_id: null as string | null,
+  };
 }
 
 export function region(id: string = randomUUID()) {
@@ -513,7 +522,9 @@ export function region(id: string = randomUUID()) {
     country_code: "SA",
     code: `R-${id.slice(0, 8)}`,
     name: "Makkah",
+    name_en: null as string | null,
     status: "active" as const,
+    source_import_id: null as string | null,
   };
 }
 
@@ -523,9 +534,48 @@ export function city(regionId: string, id: string = randomUUID()) {
     region_id: regionId,
     country_code: "SA",
     name: "Jeddah",
+    name_en: null as string | null,
+    city_code: null as string | null,
+    legacy_codes: [] as readonly string[],
     latitude: 21.4858,
     longitude: 39.1925,
+    coordinate_source: null as string | null,
     status: "active" as const,
+    source_import_id: null as string | null,
+  };
+}
+
+/** A district of a city. Fictional test values. */
+export function district(cityId: string, id: string = randomUUID()) {
+  return {
+    district_id: id,
+    city_id: cityId,
+    country_code: "SA",
+    code: `TEST-D-${id.slice(0, 8)}`,
+    name: "حي الاختبار",
+    name_en: null as string | null,
+    status: "active" as const,
+    source_import_id: null as string | null,
+  };
+}
+
+/** A recorded import attempt. Fictional test provenance. */
+export function geographyImport(id: string = randomUUID()) {
+  return {
+    import_id: id,
+    dataset: "test.dataset",
+    dataset_version: "test.1",
+    source: "WASLA test fixture (fictional)",
+    source_edition: "test-edition",
+    source_url: null as string | null,
+    licence: null as string | null,
+    retrieved_on: "2026-12-13",
+    content_sha256: "0".repeat(64),
+    test_only: true,
+    outcome: "applied" as const,
+    report: {} as Record<string, unknown>,
+    correlation_id: "corr-parity",
+    imported_at: "2026-12-13T00:00:00.000Z",
   };
 }
 
@@ -535,6 +585,7 @@ export function serviceArea(cityId: string, id: string = randomUUID()) {
     city_id: cityId,
     country_code: "SA",
     name: "North Jeddah",
+    name_en: null as string | null,
     centre_latitude: 21.6,
     centre_longitude: 39.2,
     radius_metres: 15_000,

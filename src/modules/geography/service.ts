@@ -1,6 +1,6 @@
 import type { AuditLog } from "../../platform/audit/audit.js";
 import type { TransactionBoundary } from "../../platform/persistence/transaction.js";
-import { withTransaction } from "../../platform/eventing/unit-of-work.js";
+import { withTransaction, type UnitOfWork } from "../../platform/eventing/unit-of-work.js";
 import { conflict, invalid, notFound } from "../../platform/errors.js";
 import { newId, assertId } from "../../platform/ids.js";
 import {
@@ -10,11 +10,39 @@ import {
   distanceMetres,
   type City,
   type Country,
+  type District,
+  type GeographyImport,
+  type ImportOutcome,
   type Point,
   type Region,
   type ServiceArea,
 } from "./domain.js";
 import type { GeographyRepository } from "./repository.js";
+import { systemClock, type Clock } from "../../platform/clock.js";
+import {
+  datasetProblems,
+  datasetSha256,
+  planImport,
+  planIsEmpty,
+  type GeographyDataset,
+  type ImportPlan,
+  type StoredGeography,
+} from "./dataset.js";
+
+/** What an import did, or would do; also what `geography_import.report` stores. */
+export interface ImportReport {
+  import_id: string | null;
+  dataset: string;
+  version: string;
+  content_sha256: string;
+  test_only: boolean;
+  outcome: ImportOutcome;
+  dry_run: boolean;
+  created: { country: number; regions: number; cities: number; districts: number };
+  fills: ImportPlan["fills"];
+  drift: ImportPlan["drift"];
+  absent_from_source: ImportPlan["absent_from_source"];
+}
 
 /**
  * Reference geography service. Reads are the hot path for both products;
@@ -27,6 +55,7 @@ export class GeographyService {
     private readonly repo: GeographyRepository,
     private readonly audit: AuditLog,
     private readonly boundary: TransactionBoundary,
+    private readonly clock: Clock = systemClock,
   ) {}
 
   /**
@@ -51,8 +80,12 @@ export class GeographyService {
     const country: Country = {
       country_code: countryCode,
       name: input.name.trim(),
+      name_en: null,
       default_currency: currency,
+      default_locale: null,
+      default_timezone: null,
       status: "active",
+      source_import_id: null,
     };
     await withTransaction(this.tx, (uow) => {
       uow.stage((scope) => this.repo.upsertCountry(country, scope));
@@ -66,7 +99,10 @@ export class GeographyService {
         metadata: { default_currency: currency },
       });
     });
-    return country;
+    // The v1 upsert replaces only name, currency and status; columns an import
+    // filled (name_en, locale, time zone, provenance) survive it, so answer with
+    // the stored row rather than the input.
+    return (await this.repo.getCountry(countryCode)) ?? country;
   }
 
   async addRegion(input: { country_code: string; code: string; name: string; correlation_id: string }): Promise<Region> {
@@ -81,7 +117,9 @@ export class GeographyService {
       country_code: countryCode,
       code,
       name: input.name.trim() || code,
+      name_en: null,
       status: "active",
+      source_import_id: null,
     };
     await withTransaction(this.tx, (uow) => {
       uow.stage((scope) => this.repo.insertRegion(region, scope));
@@ -115,9 +153,14 @@ export class GeographyService {
       region_id: region.region_id,
       country_code: region.country_code,
       name: input.name.trim(),
+      name_en: null,
+      city_code: null,
+      legacy_codes: [],
       latitude: input.latitude,
       longitude: input.longitude,
+      coordinate_source: null,
       status: "active",
+      source_import_id: null,
     };
     await withTransaction(this.tx, (uow) => {
       uow.stage((scope) => this.repo.insertCity(city, scope));
@@ -159,6 +202,7 @@ export class GeographyService {
       city_id: city.city_id,
       country_code: city.country_code,
       name: input.name.trim(),
+      name_en: null,
       centre_latitude: centre.latitude,
       centre_longitude: centre.longitude,
       radius_metres: Math.round(input.radius_metres),
@@ -177,6 +221,207 @@ export class GeographyService {
       });
     });
     return area;
+  }
+
+  /**
+   * Imports one dataset snapshot. Rows are created and `null` columns filled;
+   * a stored value is never changed. Any disagreement with storage refuses the
+   * whole import: nothing reference-wise is written, and the refusal itself is
+   * recorded in `geography_import` with the drift report, so an operator can
+   * see what the source says and decide. Every attempt that reaches storage is
+   * recorded with its source, edition, licence, retrieval date and content
+   * hash, and every row it creates or fills points back at that record.
+   *
+   * `dry_run` plans and reports without writing anything at all.
+   */
+  async importDataset(
+    dataset: GeographyDataset,
+    options: { correlation_id: string; dry_run?: boolean },
+  ): Promise<ImportReport> {
+    const problems = datasetProblems(dataset);
+    if (problems.length > 0) throw invalid("dataset is invalid", { problems });
+    const sha = datasetSha256(dataset);
+    const stored = await this.stored(dataset.country.country_code);
+    const plan = planImport(dataset, stored);
+    const outcome: ImportOutcome =
+      plan.drift.length > 0 ? "refused" : planIsEmpty(plan) ? "unchanged" : "applied";
+    const dryRun = options.dry_run === true;
+    const importId = dryRun ? null : newId();
+    const report: ImportReport = {
+      import_id: importId,
+      dataset: dataset.dataset,
+      version: dataset.version,
+      content_sha256: sha,
+      test_only: dataset.provenance.test_only,
+      outcome,
+      dry_run: dryRun,
+      created: {
+        country: plan.country.create ? 1 : 0,
+        regions: plan.regions.create.length,
+        cities: plan.cities.create.length,
+        districts: plan.districts.create.length,
+      },
+      fills: plan.fills,
+      drift: plan.drift,
+      absent_from_source: plan.absent_from_source,
+    };
+    if (importId === null) return report;
+    const p = dataset.provenance;
+    const record: GeographyImport = {
+      import_id: importId,
+      dataset: dataset.dataset,
+      dataset_version: dataset.version,
+      source: p.source,
+      source_edition: p.edition,
+      source_url: p.source_url,
+      licence: p.licence,
+      retrieved_on: p.retrieved_on,
+      content_sha256: sha,
+      test_only: p.test_only,
+      outcome,
+      report: { ...report } as unknown as Record<string, unknown>,
+      correlation_id: options.correlation_id,
+      imported_at: this.clock.now().toISOString(),
+    };
+    await withTransaction(this.tx, (uow) => {
+      uow.stage((scope) => this.repo.insertImport(record, scope));
+      if (outcome === "applied") this.stageApply(uow, dataset, plan, stored, importId);
+      uow.audit({
+        actor_type: "service",
+        actor_id: null,
+        action: `geography.import.${outcome}`,
+        entity_type: "geography_import",
+        entity_id: importId,
+        correlation_id: options.correlation_id,
+        metadata: {
+          dataset: dataset.dataset,
+          version: dataset.version,
+          content_sha256: sha,
+          test_only: p.test_only,
+          created: report.created,
+          fills: plan.fills.length,
+          drift: plan.drift.length,
+        },
+      });
+    });
+    return report;
+  }
+
+  async imports(dataset?: string): Promise<readonly GeographyImport[]> {
+    return await this.repo.listImports(dataset);
+  }
+
+  async districts(cityId: string): Promise<readonly District[]> {
+    assertId("city_id", cityId);
+    if (!await this.repo.getCity(cityId)) throw notFound("city not found");
+    return await this.repo.listDistricts(cityId);
+  }
+
+  private async stored(countryCode: string): Promise<StoredGeography> {
+    const country = await this.repo.getCountry(countryCode);
+    const regions = country ? await this.repo.listRegions(countryCode) : [];
+    const cities = country ? await this.repo.listCountryCities(countryCode) : [];
+    const districts = new Map<string, readonly District[]>();
+    for (const city of cities) districts.set(city.city_id, await this.repo.listDistricts(city.city_id));
+    return { country, regions, cities, districts };
+  }
+
+  /**
+   * Stages every write of an applied plan. A fill whose guard finds the column
+   * no longer `null` means another writer got there between plan and apply;
+   * that is a conflict, and the whole transaction — the import record
+   * included — rolls back rather than overwriting it.
+   */
+  private stageApply(
+    uow: UnitOfWork,
+    dataset: GeographyDataset,
+    plan: ImportPlan,
+    stored: StoredGeography,
+    importId: string,
+  ): void {
+    const c = dataset.country;
+    const countryCode = c.country_code;
+    const lost = (what: string) => {
+      throw conflict(`${what} changed while the import was being applied; re-run to re-plan`);
+    };
+    if (plan.country.create) {
+      const country: Country = {
+        country_code: countryCode,
+        name: c.name_ar,
+        name_en: c.name_en,
+        default_currency: c.default_currency,
+        default_locale: c.default_locale,
+        default_timezone: c.default_timezone,
+        status: "active",
+        source_import_id: importId,
+      };
+      uow.stage((scope) => this.repo.insertCountry(country, scope));
+    } else if (Object.keys(plan.country.fill).length > 0) {
+      uow.stage(async (scope) => {
+        if (!await this.repo.fillCountry(countryCode, plan.country.fill, importId, scope)) lost(`country ${countryCode}`);
+      });
+    }
+    const regionIds = new Map(stored.regions.map((region) => [region.code, region.region_id]));
+    for (const record of plan.regions.create) {
+      const region: Region = {
+        region_id: newId(),
+        country_code: countryCode,
+        code: record.code,
+        name: record.name_ar,
+        name_en: record.name_en,
+        status: "active",
+        source_import_id: importId,
+      };
+      regionIds.set(record.code, region.region_id);
+      uow.stage((scope) => this.repo.insertRegion(region, scope));
+    }
+    for (const { region, name_en } of plan.regions.fill) {
+      uow.stage(async (scope) => {
+        if (!await this.repo.fillRegion(region.region_id, name_en, importId, scope)) lost(`region ${region.code}`);
+      });
+    }
+    const cityIds = new Map<string, string>();
+    for (const city of stored.cities) if (city.city_code !== null) cityIds.set(city.city_code, city.city_id);
+    for (const record of plan.cities.create) {
+      const regionId = regionIds.get(record.region_code);
+      if (regionId === undefined) throw invalid(`region ${record.region_code} is unknown`);
+      const city: City = {
+        city_id: newId(),
+        region_id: regionId,
+        country_code: countryCode,
+        name: record.name_ar,
+        name_en: record.name_en,
+        city_code: record.city_code,
+        legacy_codes: [...record.legacy_codes],
+        latitude: record.latitude,
+        longitude: record.longitude,
+        coordinate_source: record.coordinate_source,
+        status: "active",
+        source_import_id: importId,
+      };
+      cityIds.set(record.city_code, city.city_id);
+      uow.stage((scope) => this.repo.insertCity(city, scope));
+    }
+    for (const { city, ...fill } of plan.cities.fill) {
+      uow.stage(async (scope) => {
+        if (!await this.repo.fillCity(city.city_id, fill, importId, scope)) lost(`city ${city.city_code ?? city.city_id}`);
+      });
+    }
+    for (const record of plan.districts.create) {
+      const cityId = cityIds.get(record.city_code);
+      if (cityId === undefined) throw invalid(`city ${record.city_code} is unknown`);
+      const district: District = {
+        district_id: newId(),
+        city_id: cityId,
+        country_code: countryCode,
+        code: record.code,
+        name: record.name_ar,
+        name_en: record.name_en,
+        status: "active",
+        source_import_id: importId,
+      };
+      uow.stage((scope) => this.repo.insertDistrict(district, scope));
+    }
   }
 
   async countries(): Promise<readonly Country[]> {

@@ -169,14 +169,17 @@ are not discovered on the VM:
 ## بذرُ الجغرافيا السعوديّة على المضيف
 
 أوّلُ ما يحتاجُه مضيفٌ بعد `db:up` هو المناطقُ الإدارية، لأنّ كلَّ مدينةٍ ومنطقةِ خدمةٍ تعلّقُ بها.
-الأمرُ واحدٌ وآمنُ التكرار:
+الأمرُ واحدٌ وآمنُ التكرار، ولا يكتبُ فوقَ قيمةٍ مخزَّنة (ADR 0032):
 
 ```bash
-DATABASE_URL=… npm run geography:seed
+DATABASE_URL=… npm run geography:seed                       # يبني ثمّ يشغّلُ dist/modules/geography/seed-main.js
+DATABASE_URL=… npm run geography:seed -- --dry-run          # التقريرُ فقط، لا يكتبُ صفّاً
+DATABASE_URL=… npm run geography:seed -- --dataset f.json   # بياناتٌ مرخَّصة بصيغة wasla.geography.dataset.v1
 ```
 
-يطبعُ سطرَ JSON واحداً فيه `registry` و`provenance` و`created` و`existing` وعددُ المناطق، ثمّ يخرج
-بالرمز ٠. ويرفضُ بخطأِ استخدامٍ (الرمز ٢) أمرَين: أن يُشغَّلَ بلا `DATABASE_URL` — لأنّ البذرَ في
-الذاكرةِ يزولُ بزوالِ العمليةِ فيُبلِّغُ نجاحاً كاذباً — وأن يُبذَرَ سجلٌّ متناقض، فلا يُكتبُ نصفُ
-المناطق. إعادةُ التشغيلِ على قاعدةٍ مبذورةٍ تُبلِّغُ بالرموزِ الثلاثةَ عشرَ في `existing` ولا تُنشئُ
-صفاً. التفاصيلُ وما لا تحملُه اللقطةُ في [`geography-registry.md`](geography-registry.md).
+يطبعُ سطرَ JSON واحداً فيه `provenance` و`outcome` (`applied`/`unchanged`/`refused`) والبصمةُ وقوائمُ
+`created` و`filled` و`drift` و`absent_from_source`. رموزُ الخروج: `0` طُبِّقَ أو بلا تغيير، `3` **مرفوضٌ لانحراف**
+— قيمةٌ مخزَّنةٌ تخالفُ المصدر، فلا يُكتَبُ شيءٌ ويُسجَّلُ الرفضُ في `geography_import` — و`2` خطأُ استخدام
+(بلا `DATABASE_URL`، أو بياناتٌ معلَّمةٌ `test_only`، أو وسيطٌ مجهول، أو ملفٌّ ليس JSON)، و`1` فشلٌ — ومنه بياناتٌ تُخالفُ الصيغة، تُرفَضُ قبلَ أيِّ كتابة.
+على المشغّلِ أن يعامل `3` كإنذارٍ يحتاجُ قرارَ مالك لا كإعادةِ محاولة. التفاصيلُ وما لا تحملُه اللقطةُ
+في [`geography-registry.md`](geography-registry.md).

@@ -59,55 +59,51 @@ describe("Saudi geography registry", () => {
   it("seeds the country and regions idempotently, and invents no cities", async () => {
     const app = core();
     const first = await seedSaudiGeography(app.geography, "seed-1");
-    expect(first.created).toHaveLength(13);
-    expect(first.existing).toEqual([]);
-    expect(first.country.country_code).toBe("SA");
-    expect(first.country.default_currency).toBe("SAR");
-    expect(first.regions).toHaveLength(13);
-    expect(first.regions.map((region) => region.code)).toEqual(
-      SAUDI_REGIONS.map((region) => region.code),
-    );
-    expect(first.regions[0]?.name).toBe("الرياض");
+    expect(first.outcome).toBe("applied");
+    expect(first.created).toEqual({ country: 1, regions: 13, cities: 0, districts: 0 });
+    const country = (await app.geography.countries())[0];
+    expect(country?.country_code).toBe("SA");
+    expect(country?.default_currency).toBe("SAR");
+    expect(country?.name_en).toBe("Saudi Arabia");
+    const regions = await app.geography.regions("SA");
+    expect(regions.map((region) => region.code)).toEqual(SAUDI_REGIONS.map((region) => region.code));
+    expect(regions[0]?.name).toBe("الرياض");
+    expect(regions[0]?.name_en).toBe("Riyadh");
 
     // A region the registry names is a region the reference data answers for.
     const second = await seedSaudiGeography(app.geography, "seed-2");
-    expect(second.created).toEqual([]);
-    expect(second.existing).toHaveLength(13);
-    expect(second.regions).toHaveLength(13);
+    expect(second.outcome).toBe("unchanged");
+    expect(second.created).toEqual({ country: 0, regions: 0, cities: 0, districts: 0 });
+    expect(await app.geography.regions("SA")).toEqual(regions);
 
     // The registry deliberately carries no cities: seeding must not fabricate
     // any, and an empty list is the proof rather than an omission.
-    const riyadh = first.regions.find((region) => region.code === "SA-01");
+    const riyadh = regions.find((region) => region.code === "SA-01");
     expect(await app.geography.cities(riyadh!.region_id)).toEqual([]);
   });
 });
 
 describe("geography seed command", () => {
-  it("reports what it created, then what already existed", async () => {
+  it("reports what it created, then that nothing changed", async () => {
     const persistence = memoryPersistence(new FixedClock());
     const first: string[] = [];
     await seedInto(persistence, (line) => first.push(line));
     const firstReport = JSON.parse(first.join("\n")) as {
-      created: string[];
-      existing: string[];
-      regions: number;
-      country_code: string;
-      provenance: { source: string };
+      outcome: string;
+      created: { regions: number };
+      provenance: { source: string; edition: string };
+      content_sha256: string;
     };
-    expect(firstReport.country_code).toBe("SA");
-    expect(firstReport.created).toHaveLength(13);
-    expect(firstReport.existing).toEqual([]);
-    expect(firstReport.regions).toBe(13);
+    expect(firstReport.outcome).toBe("applied");
+    expect(firstReport.created.regions).toBe(13);
     expect(firstReport.provenance.source).toBe("ISO 3166-2:SA");
+    expect(firstReport.content_sha256).toMatch(/^[0-9a-f]{64}$/);
 
     const second: string[] = [];
     await seedInto(persistence, (line) => second.push(line));
-    const secondReport = JSON.parse(second.join("\n")) as {
-      created: string[];
-      existing: string[];
-    };
-    expect(secondReport.created).toEqual([]);
-    expect(secondReport.existing).toHaveLength(13);
+    const secondReport = JSON.parse(second.join("\n")) as { outcome: string; content_sha256: string };
+    expect(secondReport.outcome).toBe("unchanged");
+    expect(secondReport.content_sha256).toBe(firstReport.content_sha256);
   });
 
   it("refuses the in-memory backend instead of reporting a seed that vanishes", async () => {

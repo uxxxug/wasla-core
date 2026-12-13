@@ -297,8 +297,13 @@ describe.skipIf(!url)("column parity against the live schema", () => {
     // `ledger_transaction.provider_payment_id`. 315 since 0025 gave each
     // Idempotency-Key record its `caller`. 325 since 0026 added the ten
     // columns of `account_link` (ADR 0027). 343 since 0027 added the 18 columns
-    // of `account_link_review_case` (ADR 0031).
-    expect(columns.length, "no columns read: the gate would pass vacuously").toBe(343);
+    // of `account_link_review_case` (ADR 0031). 377 since 0029 (bilingual
+    // geography and provenance, ADR 0032): 4 on `country` (`name_en`,
+    // `default_locale`, `default_timezone`, `source_import_id`), 2 on `region`,
+    // 5 on `city` (`name_en`, `city_code`, `legacy_codes`, `coordinate_source`,
+    // `source_import_id`), 1 on `service_area`, 8 on `district` and 14 on
+    // `geography_import`.
+    expect(columns.length, "no columns read: the gate would pass vacuously").toBe(377);
     const problems: string[] = [];
     for (const column of columns) {
       const shapes = COLUMN_SHAPES[column.table] ?? [];
@@ -387,7 +392,11 @@ describe.skipIf(!url)("column parity against the live schema", () => {
     // the review case's 18 columns are NOT NULL; the seven nullable ones are
     // the link and claimant it may not have, the reviewer and resolver it may
     // not yet have, and the times and finding that arrive with a decision.
-    expect(live).toBe(263);
+    // 282 since 0029: `city.legacy_codes` (an empty array, never null), six of
+    // `district`'s eight columns and twelve of `geography_import`'s fourteen.
+    // Every other 0029 column is nullable on purpose: `null` is "no source has
+    // supplied this yet", which is what an import is allowed to fill.
+    expect(live).toBe(282);
   });
 
   it("raises the same message the database raises for the same bad value", async () => {
