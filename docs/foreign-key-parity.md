@@ -168,6 +168,27 @@ on rows production would have refused. The fix was in the fixtures — a
 key was relaxed, no test was skipped, and no refusal was downgraded to make the
 suite green.
 
+## A probe must not depend on file order (2026-12-13)
+
+Measured on `main` at `fbd7d41`, reported from a CI run of #118
+(https://github.com/uxxxug/wasla-core/actions/runs/49043923988/job/150856600127):
+the `country_source_import_id_fkey` probe inserted country `QA`, which
+`http-selection-parity`, `module-selection-parity` and `retry-idempotency` also
+insert. `country` is not in this file's truncate list, and a worker database
+is shared across files, so whenever one of those ran first the insert hit
+`country_pkey` before the foreign key. Postgres checks a primary key at the
+index insert and a foreign key in an AFTER trigger, so the order is fixed, not
+random. Reproduced deterministically with
+`vitest run --no-file-parallelism tests/http-selection-parity.test.ts tests/fk-parity.test.ts`.
+
+The probe now uses `QX` (ISO 3166 user-assigned, no real country, inserted by
+no test), held in `FK_PROBE_COUNTRY`. Before inserting, it checks that the code
+is absent and fails with "fixture collision" if it is not, instead of
+misreporting the key. `country` is deliberately left out of the truncate list:
+truncating it would cascade through `geography_import` and every geographic
+table. The rule for new probes is that a row whose key is outside the truncate
+list uses a value reserved to that probe.
+
 ## What this does not cover
 
 - `ON DELETE` behaviour. Only `plan_grant_plan_id_fkey` has a non-default
