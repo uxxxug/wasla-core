@@ -17,6 +17,14 @@ import { makeEvent } from "../../src/platform/eventing/envelope.js";
 import type { Persistence } from "../../src/platform/persistence/backends.js";
 import { NO_SCOPE } from "../../src/platform/persistence/transaction.js";
 import type { AccountLinkReviewCase } from "../../src/modules/identity-access/account-link-review.js";
+import { journalHash } from "../../src/modules/books/chain.js";
+import type {
+  FinanceAccount,
+  FinanceBook,
+  FinanceJournal,
+  FinanceJournalLine,
+  PostedJournal,
+} from "../../src/modules/books/domain.js";
 
 /** What a probed write did. `accepted` is always a parity failure. */
 export type Verdict =
@@ -757,4 +765,81 @@ export function endorsement(endorserId: string, subjectId: string) {
     subject_revoked_at: null,
     updated_at: NOW,
   };
+}
+
+// ---- finance books (migration 0030) ---------------------------------------
+
+/** A valid account row in `book`; the code is fresh each call so fixtures never collide. */
+export function financeAccount(book: FinanceBook = "market", overrides: Partial<FinanceAccount> = {}): FinanceAccount {
+  return {
+    account_id: randomUUID(),
+    book,
+    kind: "clearing",
+    code: `parity:${randomUUID()}`,
+    currency: "SAR",
+    opened_at: NOW,
+    ...overrides,
+  };
+}
+
+/** Two accounts in `book`, stored, for a journal to post between. */
+export async function seedBooks(store: Persistence, book: FinanceBook = "market"): Promise<[FinanceAccount, FinanceAccount]> {
+  const debit = financeAccount(book);
+  const credit = financeAccount(book, { kind: "fees" });
+  await store.books.insertAccount(debit, NO_SCOPE);
+  await store.books.insertAccount(credit, NO_SCOPE);
+  return [debit, credit];
+}
+
+/**
+ * A journal the live schema accepts as the next one in `book`: balanced, in
+ * the book and currency of its accounts, chained to the current head, hashed.
+ * `overrides` break one field; `lines` replaces the default pair.
+ */
+export async function financeJournal(
+  store: Persistence,
+  accounts: readonly [FinanceAccount, FinanceAccount],
+  overrides: Partial<FinanceJournal> = {},
+  lines?: ReadonlyArray<readonly [string, bigint]>,
+  lineOverrides: Partial<FinanceJournalLine> = {},
+): Promise<PostedJournal> {
+  const book = overrides.book ?? accounts[0].book;
+  const head = await store.books.headOf(book);
+  const journalId = overrides.journal_id ?? randomUUID();
+  const pairs = lines ?? [
+    [accounts[0].account_id, 100n],
+    [accounts[1].account_id, -100n],
+  ];
+  const built: FinanceJournalLine[] = pairs.map(([account, amount], index) => ({
+    line_id: randomUUID(),
+    journal_id: journalId,
+    line_no: index + 1,
+    account_id: account,
+    amount_minor: amount,
+    ...(index === 0 ? lineOverrides : {}),
+  }));
+  const unhashed: Omit<FinanceJournal, "hash"> = {
+    journal_id: journalId,
+    book,
+    currency: accounts[0].currency,
+    kind: "posting",
+    idempotency_key: `parity:${randomUUID()}`,
+    request_sha256: "a".repeat(64),
+    source_reference: "parity",
+    settlement_reference: null,
+    reverses_journal_id: null,
+    reason: null,
+    line_count: built.length,
+    sequence: head ? head.sequence + 1n : 1n,
+    previous_journal_id: head?.journal_id ?? null,
+    previous_hash: head?.hash ?? "0".repeat(64),
+    posted_at: NOW,
+    ...overrides,
+  };
+  return { journal: { ...unhashed, hash: overrides.hash ?? journalHash(unhashed, built) }, lines: built };
+}
+
+/** Writes a journal the only way the port allows: inside a transaction. */
+export function postJournal(store: Persistence, posted: PostedJournal): Promise<void> {
+  return store.boundary.run((scope) => store.books.insertJournal(posted.journal, posted.lines, scope));
 }

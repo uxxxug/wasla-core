@@ -205,7 +205,8 @@ describe("runtime tables: the two exemptions, tried rather than trusted", () => 
     // 27 since 0027 added the account-link review queue (ADR 0031).
     // 28 since 0028 hardened the review case's immutability rules.
     // 29 since 0029 added bilingual geography and import provenance (ADR 0032).
-    expect(forward.length, "no migrations found: the gate would pass vacuously").toBe(29);
+    // 30 since 0030 added the finance books ledger (ADR 0029).
+    expect(forward.length, "no migrations found: the gate would pass vacuously").toBe(30);
     const silent = forward.filter((file) => {
       const sql = readFileSync(join(dir, file), "utf8");
       const version = file.replace(/\.sql$/, "");

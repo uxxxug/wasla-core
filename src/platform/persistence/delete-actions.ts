@@ -148,6 +148,12 @@ export const REFERENTIAL_ACTIONS: Readonly<Record<string, ReferentialActionRule>
   ledger_transaction_authorization_id_fkey: NO_ACTION,
   ledger_entry_transaction_id_fkey: NO_ACTION,
 
+  // ---- finance books (migration 0030) ------------------------------------
+  finance_journal_reverses_journal_id_fkey: NO_ACTION,
+  finance_journal_previous_journal_id_fkey: NO_ACTION,
+  finance_journal_line_journal_id_fkey: NO_ACTION,
+  finance_journal_line_account_id_fkey: NO_ACTION,
+
   // ---- subscriptions -----------------------------------------------------
   subscription_plan_id_fkey: NO_ACTION,
   subscription_wallet_id_fkey: NO_ACTION,

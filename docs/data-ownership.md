@@ -15,7 +15,9 @@ reference or a projection — never a second source of truth.
 The cross-product identity (link subject), Identity Link, Account link and its
 review queue, CORE's own Session/Principal/Role/Permission grant (for CORE's API,
 not the products'), Organization, Membership, Geography registry, the ledger
-**engine** and payment layer (the money in each book is the product's),
+**engine** and payment layer (the money in each book is the product's; tables
+`finance_account`, `finance_journal`, `finance_journal_line`, migration 0030 — see
+`docs/finance-books.md`),
 Reputation signal and the central rating policy, Notification routing, Audit
 entry, Outbox, Inbox, Channel, Channel adapter, Integration, Fulfillment,
 contracts and the contract registry. The account-link review case — its evidence, assignment, decision, decision reason and appeal — is CORE's record too; a reviewer's decision is a finding, never a link change, so a product reads the case through CORE's API and keeps no parallel review queue of its own.

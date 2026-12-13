@@ -199,6 +199,15 @@ export const FOREIGN_KEYS = {
     fk("trust_consent_log_actor_identity_id_fkey", "actor_identity_id", "identity", true),
     fk("trust_consent_log_subject_identity_id_fkey", "subject_identity_id", "identity", true),
   ],
+  // ---- finance books (migration 0030) -------------------------------------
+  finance_journal: [
+    fk("finance_journal_reverses_journal_id_fkey", "reverses_journal_id", "finance_journal", true),
+    fk("finance_journal_previous_journal_id_fkey", "previous_journal_id", "finance_journal", true),
+  ],
+  finance_journal_line: [
+    fk("finance_journal_line_journal_id_fkey", "journal_id", "finance_journal"),
+    fk("finance_journal_line_account_id_fkey", "account_id", "finance_account"),
+  ],
   trust_endorsement: [
     fk("trust_endorsement_endorser_identity_id_fkey", "endorser_identity_id", "identity"),
     fk("trust_endorsement_subject_identity_id_fkey", "subject_identity_id", "identity"),

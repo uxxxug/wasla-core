@@ -5,6 +5,23 @@
 > `docs/governance/DOCUMENTATION_RULE.md`. This file is the Core ledger the gate requires for every
 > implementation change.
 
+## 2026-12-13 — Finance books ledger, first slice (ADR 0029 §1–§5)
+
+**Why:** ADR 0029 decided one double-entry engine in CORE with separate `market`, `move_pro` and
+`trust` books; the audit of the money module found the engine missing (only the ADR 0005 wallet
+ledger existed). Recorded as a P1 gap: no book could hold a balanced, immutable, per-product journal.
+**What:** migration 0030 (`finance_account`, `finance_journal`, `finance_journal_line`; RLS on,
+search_path pinned), `src/modules/books/` (domain, hash chain, memory + Postgres stores,
+`FinanceBooksService`: openAccount, post, reverse, trialBalance, verifyChain, bookForSystem),
+persistence key `books`. Database-enforced: single book and currency per journal, balance and
+`line_count` at COMMIT, append-only, reversal mirrors its original exactly once, idempotency key
+unique per book, per-book sequence + hash chain. Memory backend restates every rule; parity suites
+extended (20 CHECK, 4 FK, 5 uniqueness, 9 triggers). `tests/finance-books.test.ts`: 33 tests on both
+backends, including 2^62 amounts, concurrent postings and tamper detection. Docs:
+`docs/finance-books.md`, ADR 0029 implementation status, `docs/data-ownership.md`.
+**Not done:** no HTTP route or contract change (core-v1 / X3 window is an owner decision); no
+events; no payment layer; no rates, prices or fees.
+
 ## 2026-12-13 — Integration matrix §5: the directive's 11 product → CORE rows
 
 **Why:** the owner directive asks for one row per product-to-CORE integration (Move Pro → account

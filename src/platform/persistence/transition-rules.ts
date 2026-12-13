@@ -363,6 +363,96 @@ const accountLinkReviewTransition: TransitionRule = {
   },
 };
 
+/**
+ * `finance_journal_chain` (migration 0030), `BEFORE INSERT ON finance_journal`.
+ *
+ * A book's journals are a chain: the first has no predecessor and chains to
+ * the zero hash; every other names a predecessor in the same book, follows its
+ * sequence by one and repeats its hash. A missing predecessor is the foreign
+ * key's refusal, not this trigger's, exactly as in the schema.
+ */
+const financeJournalChain: TransitionRule = {
+  trigger: "finance_journal_chain",
+  on: ["insert"],
+  reads: ["finance_journal"],
+  refusal(_op, next, _previous, parent) {
+    const id = text(next, "journal_id");
+    const previousId = next["previous_journal_id"];
+    if (previousId === null || previousId === undefined) {
+      return text(next, "previous_hash") === "0".repeat(64)
+        ? undefined
+        : `finance journal ${id}: the first journal of a book chains to the zero hash`;
+    }
+    const prev = parent("finance_journal", String(previousId));
+    if (!prev) return undefined;
+    if (text(prev, "book") !== text(next, "book")) {
+      return `finance journal ${id}: chains to a journal in book ${text(prev, "book")}, not ${text(next, "book")}`;
+    }
+    const sequence = next["sequence"] as bigint;
+    const prevSequence = prev["sequence"] as bigint;
+    if (sequence !== prevSequence + 1n) {
+      return `finance journal ${id}: sequence ${sequence} does not follow its predecessor's ${prevSequence}`;
+    }
+    if (text(next, "previous_hash") !== text(prev, "hash")) {
+      return `finance journal ${id}: previous_hash does not match its predecessor's hash`;
+    }
+    return undefined;
+  },
+};
+
+/**
+ * `finance_journal_reversal_target` (migration 0030), `BEFORE INSERT ON
+ * finance_journal`: a reversal stays in its original's book and currency, and
+ * only a posting can be reversed.
+ */
+const financeJournalReversalTarget: TransitionRule = {
+  trigger: "finance_journal_reversal_target",
+  on: ["insert"],
+  reads: ["finance_journal"],
+  refusal(_op, next, _previous, parent) {
+    const targetId = next["reverses_journal_id"];
+    if (targetId === null || targetId === undefined) return undefined;
+    const original = parent("finance_journal", String(targetId));
+    if (!original) return undefined;
+    const id = text(next, "journal_id");
+    if (text(original, "book") !== text(next, "book") || text(original, "currency") !== text(next, "currency")) {
+      return `finance journal ${id}: a reversal must stay in the book and currency of the journal it reverses`;
+    }
+    if (text(original, "kind") !== "posting") {
+      return `finance journal ${id}: a reversal cannot be reversed; post a new journal instead`;
+    }
+    return undefined;
+  },
+};
+
+/**
+ * `finance_journal_line_agrees` (migration 0030), `BEFORE INSERT ON
+ * finance_journal_line`: no journal spans books or currencies, and no line is
+ * numbered past the count its journal declared.
+ */
+const financeJournalLineAgrees: TransitionRule = {
+  trigger: "finance_journal_line_agrees",
+  on: ["insert"],
+  reads: ["finance_journal", "finance_account"],
+  refusal(_op, next, _previous, parent) {
+    const journal = parent("finance_journal", text(next, "journal_id"));
+    const account = parent("finance_account", text(next, "account_id"));
+    if (!journal || !account) return undefined;
+    const id = text(journal, "journal_id");
+    const lineNo = num(next, "line_no");
+    if (text(account, "book") !== text(journal, "book")) {
+      return `finance journal ${id}: line ${lineNo} posts to an account in book ${text(account, "book")}, not ${text(journal, "book")}`;
+    }
+    if (text(account, "currency") !== text(journal, "currency")) {
+      return `finance journal ${id}: line ${lineNo} posts to a ${text(account, "currency")} account in a ${text(journal, "currency")} journal`;
+    }
+    if (lineNo > num(journal, "line_count")) {
+      return `finance journal ${id}: line ${lineNo} is beyond its line_count of ${num(journal, "line_count")}`;
+    }
+    return undefined;
+  },
+};
+
 /** The immediate triggers, by the table they fire on. */
 export const TRANSITION_RULES: Readonly<Record<string, readonly TransitionRule[]>> = {
   plan: [planTermsImmutable],
@@ -372,6 +462,9 @@ export const TRANSITION_RULES: Readonly<Record<string, readonly TransitionRule[]
   reputation_signal: [reputationAppendOnly],
   account_link: [accountLinkTransition],
   account_link_review_case: [accountLinkReviewTransition],
+  // Postgres fires same-event triggers in name order: chain, then reversal target.
+  finance_journal: [financeJournalChain, financeJournalReversalTarget],
+  finance_journal_line: [financeJournalLineAgrees],
 };
 
 /**
@@ -445,6 +538,39 @@ export const TRIGGER_INVENTORY: Readonly<Record<string, TriggerEnforcement>> = {
     kind: "exempt",
     table: "usage_record",
     why: "the subscription port has no updateUsage and no deleteUsage at all — the strongest form of append-only, since the operation cannot be expressed; a repeated insert is refused by the primary key, which is the uniqueness family's rule and not this trigger's",
+  },
+  finance_journal_chain: { kind: "immediate", table: "finance_journal" },
+  finance_journal_reversal_target: { kind: "immediate", table: "finance_journal" },
+  finance_journal_line_agrees: { kind: "immediate", table: "finance_journal_line" },
+  finance_journal_balanced: {
+    kind: "deferred",
+    table: "finance_journal",
+    deferredIn: "InMemoryBooksRepository.insertJournal, via deferBalance",
+  },
+  finance_journal_line_balanced: {
+    kind: "deferred",
+    table: "finance_journal_line",
+    deferredIn: "InMemoryBooksRepository.insertJournal, via deferBalance",
+  },
+  finance_journal_reversal_mirrors: {
+    kind: "deferred",
+    table: "finance_journal",
+    deferredIn: "InMemoryBooksRepository.insertJournal, via deferMirror",
+  },
+  finance_account_no_mutation: {
+    kind: "exempt",
+    table: "finance_account",
+    why: "the books port has no operation that updates or deletes an account; an account is opened once and never changes",
+  },
+  finance_journal_no_mutation: {
+    kind: "exempt",
+    table: "finance_journal",
+    why: "the books port has no operation that updates or deletes a journal; a correction is a reversal journal, which is an insert",
+  },
+  finance_journal_line_no_mutation: {
+    kind: "exempt",
+    table: "finance_journal_line",
+    why: "lines are written only by insertJournal together with their journal, and the port has no operation that touches a line afterwards",
   },
 };
 

@@ -417,7 +417,10 @@ describe.skipIf(!url)("delete-path parity against the live schema", () => {
     // the holder and claimant, the assigned reviewer and the resolver.
     // 53 since 0029: `source_import_id` on country, region, city and district,
     // and the district's city and country (ADR 0032).
-    expect(keys.length, "no keys read: the gate would pass vacuously").toBe(53);
+    // 57 since 0030: a journal's predecessor and reversal target, and a line's
+    // journal and account (ADR 0029). All NO ACTION: posted money is never
+    // deleted, so nothing cascades from it.
+    expect(keys.length, "no keys read: the gate would pass vacuously").toBe(57);
     const mismatches: string[] = [];
     for (const key of keys) {
       const declared = REFERENTIAL_ACTIONS[key.conname];
