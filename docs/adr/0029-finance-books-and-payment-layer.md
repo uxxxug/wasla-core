@@ -98,3 +98,8 @@ directive also forbids duplicating central services. Two shapes were possible:
 
 - The actual commission rates, plan prices, fees and tax registration — owner.
 - Which bank accounts settle which book — owner (needs real merchant accounts).
+- 2026-12-13 — composition root (PR #135, stacked on #134): `createCoreApp` builds
+  `FinanceBooksService`, `FinanceDocumentsService` and the payment gateway and exposes them only through
+  `app.finance` (`src/modules/payments/finance-access.ts`): the service credential names the book
+  (`BOOK_FOR_SYSTEM`), other callers are `forbidden`, pricing defaults to `production` mode, payments
+  default to `disabled` and `startHttp` refuses live configuration. Still not exposed over HTTP.
