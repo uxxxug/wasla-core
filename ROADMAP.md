@@ -5,6 +5,28 @@
 > `docs/governance/DOCUMENTATION_RULE.md`. This file is the Core ledger the gate requires for every
 > implementation change.
 
+## 2026-12-13 — Registry: Trust's outbox relay declared, spent `e86dcbf` waiver retired
+
+**Why:** Trust #77–#80 shipped the outbox relay to `POST /v1/events` and bumped its CORE pin to `0453cb3`.
+The cross-repository registry check against the current default branches then failed with 8 problems:
+7 undeclared Trust references (X2) and the `e86dcbf` pin waiver no longer used (W).
+
+**What:**
+- `POST /v1/events`: Trust added as an implemented party (`src/events/outbox-relay.ts`,
+  `migrations/0008_outbox_delivery.sql`; tests `tests/conformance/outbox-relay.test.ts`,
+  `tests/core-live/events-ingress.test.ts`).
+- `trust.verification.changed.v1`: producer evidence gains the relay; tests gain Trust's live pin test.
+- `core.identity.verified.v1`: one test reference ignored with a reason (Trust asserts it is not admitted).
+- The `e86dcbf` waiver is removed (Trust now pins `0453cb3`).
+- `docs/governance/CONTRACT_REGISTRY.md` §2.1 records why the generic envelope is not widened (C1 breaking,
+  vendored by Move Pro; an envelope v2 is an owner decision). `docs/integration-matrix.md` §2 regenerated.
+
+**Verification:**
+- `tests/trust-envelope-admission.test.ts` (4 tests): every ingress producer outside the generic envelope
+  must have a registered, self-owned, closed envelope schema per admitted type with constant producer/type
+  and `grants_permissions` const `false`. Mutation check: dropping the const makes it fail.
+- `check-contract-registry --repos` against all five default branches: 103 entries, checks passed.
+
 ## 2026-12-13 — Trust events into CORE: `trust.verification.changed` v1 at the ingress edge
 
 **Why:** Trust TR-10 (wasla-trust #76, `2938403`) writes `trust.verification.changed` v1 to its outbox, but

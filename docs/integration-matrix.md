@@ -36,7 +36,7 @@ Repositories: `wasla-core` (central services), `wasla-market`, `wasla-move-pro`,
 |---|---|---|---|---|---|
 | Account links & review (ADR 0027/0031) | 11 | 0 / 0 / 3 | 0 / 3 / 0 | 2 / 0 / 3 | — |
 | Identity, sessions, access (per-product IdPs; CORE link layer) | 12 | 1 / 2 / 4 | 2 / 0 / 0 | 2 / 4 / 0 | 1 / 0 / 0 |
-| Outbox / inbox / event delivery | 6 | 1 / 2 / 0 | 1 / 2 / 0 | 0 / 3 / 0 | — |
+| Outbox / inbox / event delivery | 6 | 1 / 2 / 0 | 1 / 2 / 0 | 1 / 3 / 0 | — |
 | Finance: wallets, payments, plans, subscriptions (ADR 0029) | 29 | 0 / 1 / 0 | 0 / 1 / 2 | — | — |
 | Fulfillment & reconciliation | 14 | 6 / 4 / 0 | 5 / 1 / 0 | — | — |
 | Geography (all of Saudi Arabia, extensible) | 8 | — | — | — | — |
@@ -94,7 +94,7 @@ P = producer, C = consumer, S = simulator; the status is the registry's, verifie
 | `POST /v1/event-subscriptions` | http | wasla-core | C:test-only | C:test-only | C:test-only | — |
 | `POST /v1/event-subscriptions/{subscription_id}/activate` | http | wasla-core | — | — | — | — |
 | `POST /v1/event-subscriptions/{subscription_id}/deactivate` | http | wasla-core | — | — | C:test-only | — |
-| `POST /v1/events` | http | wasla-core | C:implemented | C:implemented | — | — |
+| `POST /v1/events` | http | wasla-core | C:implemented | C:implemented | C:implemented | — |
 
 #### Finance: wallets, payments, plans, subscriptions (ADR 0029)
 
