@@ -146,6 +146,7 @@
 | `POST /v1/subscriptions` | http | core | v1 | core | لا مستهلك خارجي | — | — |
 | `POST /v1/subscriptions/{subscription_id}/cancel` | http | core | v1 | core | لا مستهلك خارجي | — | — |
 | `POST /v1/subscriptions/{subscription_id}/usage` | http | core | v1 | core | لا مستهلك خارجي | — | — |
+| `POST /v1/tools/access/check` | http | core | v1 | core | tools (planned) | — | — |
 | `POST /v1/trust/commands` | http | core | v1 | core | لا مستهلك خارجي | — | — |
 | `POST /v1/wallets` | http | core | v1 | core | لا مستهلك خارجي | — | — |
 | `tool-manifest.v1` | tool-schema | core | v1 | — | tools (implemented) | — | tools:`tests/contract-parity.test.ts` |

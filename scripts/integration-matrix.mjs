@@ -33,7 +33,7 @@ export const DOMAINS = [
   ["geography", "Geography (all of Saudi Arabia, extensible)", (id) => /geography/.test(id)],
   ["reputation", "Reputation & ratings", (id) => /reputation|review\.(rated|retracted)/.test(id)],
   ["trust", "Trust network; Trust verification events", (id) => /\/v1\/trust|^trust\./.test(id)],
-  ["tools", "Tools runner contracts", (id) => /^tool-/.test(id)],
+  ["tools", "Tools runner contracts", (id) => /^tool-|\/v1\/tools\//.test(id)],
   ["notifications", "Notifications", (id) => /notification/.test(id)],
   ["operations", "Operations probes", (id) => /^GET \/(health|ready|metrics)$/.test(id)],
 ];

@@ -1384,6 +1384,24 @@
       ]
     },
     {
+      "id": "POST /v1/tools/access/check",
+      "kind": "http",
+      "file": "contracts/openapi/core-v1.yaml",
+      "owner": "wasla-core",
+      "version": "v1",
+      "compatibility": "OpenAPI v1: additive changes only (new optional request fields, new response fields, new operations); breaking changes require /v2 (R-2).",
+      "parties": [
+        {
+          "repo": "wasla-tools",
+          "role": "consumer",
+          "status": "planned",
+          "evidence": [],
+          "tests": [],
+          "note": "The Tool Plane asks this before every run (tools.execute) and before accepting a human approval (tools.approve). Its client lands in the wasla-tools control-plane PR after this operation is on Core main; re-mark implemented with src/ and test evidence then."
+        }
+      ]
+    },
+    {
       "id": "POST /v1/memberships",
       "kind": "http",
       "file": "contracts/openapi/core-v1.yaml",
@@ -2221,5 +2239,24 @@
       "pattern": "\"commit\":\\s*\"([0-9a-f]{40})\""
     }
   ],
-  "waivers": []
+  "waivers": [
+    {
+      "kind": "pin",
+      "repo": "wasla-tools",
+      "coreSha": "d329b7d76b8ebb3ec13e3bc2d9c29596d65fd1b2",
+      "contracts": [
+        "POST /v1/tools/access/check"
+      ],
+      "reason": "Additive only: a new operation POST /v1/tools/access/check and a new ToolPermission schema for the Tool Plane; no existing operation, field or enum changes. The consumer bumps its Core pin or refreshes its copy in its own PR, which retires this waiver.",
+      "expires": "2026-12-27"
+    },
+    {
+      "kind": "vendored",
+      "repo": "wasla-move-pro",
+      "coreSha": "0453cb3384730d8b45a03293c62b9810d384e7f1",
+      "path": "docs/contracts/core/transport/core-v1.yaml",
+      "reason": "Additive only: a new operation POST /v1/tools/access/check and a new ToolPermission schema for the Tool Plane; no existing operation, field or enum changes. The consumer bumps its Core pin or refreshes its copy in its own PR, which retires this waiver.",
+      "expires": "2026-12-27"
+    }
+  ]
 }

@@ -8747,3 +8747,16 @@ in a change that touches no verifier file, and the next change moves the files t
   يُقَصُّ لأنّ القصَّ قاعدةٌ تجاريّة. ثلاثةُ اختباراتٍ في `tests/finance-policy-boundaries.test.ts` تفشلُ على الكودِ القديم.
 - سُجِّلَ دونَ تغيير (قرارُ سياسة): المبالغُ الثابتةُ بلا عملة (P3)، ونِسَبُ العمولةِ والرسومِ والضريبةِ فوقَ 100% مقبولة (P3).
   التفاصيلُ في [`docs/finance-policies.md`](docs/finance-policies.md).
+
+## 2026-12-13 · صلاحيّاتُ منصّةِ الأدوات: `tools.execute` و`tools.approve` عبرَ عمليّةٍ إضافيّة
+
+- المطلوب (التوجيه §12): أن تُقرِّرَ CORE صلاحيّةَ `tools.execute` قبلَ كلِّ تشغيلٍ في منصّةِ الأدوات (`uxxxug/wasla-tools`).
+- قِيسَ على `0453cb3`: إضافةُ أيّ قيمةٍ إلى تعداد `Permission` المنشور تكسرُ v1 وفقَ `scripts/lib/contract-compat.mjs`
+  (إضافةُ قيمةِ تعدادٍ = كاسر، R-3)، وظهرت إخفاقاتُ C1 على `GET /v1/sessions/current` (Market وTrust وTools ونسخةُ Move Pro)
+  و`POST /v1/access/check`. لم تُخفَّف البوّابة.
+- الحلّ الإضافيّ: مجموعةٌ مستقلّة `ToolPermission` (`tools.execute`، `tools.approve`) وعمليّةٌ جديدة `POST /v1/tools/access/check`
+  بمخطّطها الخاص. لا تظهرُ صلاحيّاتُ الأدوات أبداً في `permissions` لأيّ مبدأ في v1، ولا يتغيّرُ أيُّ تعدادٍ قائم.
+- المنحُ: `platform_admin` وحده. منحُها لـ`service` أو `org_admin` قرارُ مالك.
+- الاختبارات: `tests/tools-permissions.test.ts` (5 حالات)، وتحديثُ عدّاداتِ بوّاباتِ الإعلان (64 مساراً موثَّقاً، 38 كتابة، 68 عمليّة).
+- السجلّ: مستهلكٌ `wasla-tools` بحالة `planned` حتى يُدمَجَ عميلُه؛ تنازلان مؤقّتان (حتى 2026-12-27) لدبّوسِ Tools ونسخةِ Move Pro،
+  ويُرفعان حين يرفعُ المستهلكُ دبّوسَه أو يُحدِّثُ نسخته.
