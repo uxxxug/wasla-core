@@ -10,7 +10,7 @@
 | --- | --- | --- |
 | D1 | **الاسمُ الإنجليزيُّ لا يُحفَظ.** `sa-registry.ts` يحملُ `name_en` للدولةِ والمناطقِ الثلاثَ عشرة، لكنّ `sa-seed.ts` كان يمرّرُ `name: registry.country.name_ar` و`name: record.name_ar` فقط، ولا عمودَ `name_en` في أيِّ جدولٍ جغرافيّ | بعدَ البذرِ لا صفَّ يحملُ اسماً لاتينيّاً؛ `information_schema.columns` بلا `name_en` |
 | D2 | **إعادةُ البذرِ تكتبُ فوقَ القيمِ بصمت.** `registerCountry` إدراجٌ-أو-تحديث؛ اسمُ الدولةِ المعدَّلُ إلى `EDITED` أعادَه البذرُ الثاني عربيّاً وأبلغَ نجاحاً | تعديلٌ يدويٌّ ثمّ بذرٌ ثانٍ |
-| D3 | **أمرُ المشغِّلِ لا يعمل.** `npm run geography:seed` → `sh: vite-node: not found` (ليس اعتماديّةً في المستودع) | تشغيلُ الأمر. نفسُ العيبِ في `replay` و`revive` و`bootstrap:credential` — مسجَّلٌ في `docs/governance/DEPENDENCY_LOG.md` ولم يُصلَحْ هنا (خارجَ النطاق) |
+| D3 | **أمرُ المشغِّلِ لا يعمل.** `npm run geography:seed` → `sh: vite-node: not found` (ليس اعتماديّةً في المستودع) | تشغيلُ الأمر. نفسُ العيبِ كان في `replay` و`revive` و`bootstrap:credential`، وأُصلِحَ بالنمطِ نفسِه مع بوابةِ CI (`docs/governance/NPM_SCRIPTS_START.md`) |
 | D4 | **المصدرُ سطرُ سجلٍّ لا بيان.** المصدرُ والإصدارُ يُطبَعانِ ولا يُخزَّنان، ولا بصمةَ للمحتوى | لا جدولَ ولا عمودَ يحملُهما |
 | — | اختباراتُ البذرِ تعملُ على الذاكرةِ وحدَها | `tests/geography-registry.test.ts` قبلَ هذا التغيير |
 

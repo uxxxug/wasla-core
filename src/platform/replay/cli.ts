@@ -32,6 +32,15 @@ import { systemClock } from "../clock.js";
 import { postgresPersistence } from "../persistence/backends.js";
 import type { ReplayMode, ReplayScope } from "./service.js";
 
+export const USAGE = `Usage:
+  REPLAY_TOKEN=... DATABASE_URL=... npm run replay -- \\
+    [--event-ids a,b] [--event-types t1,t2] [--producer <p>] [--statuses s1,s2] \\
+    [--received-from <ts>] [--received-to <ts>] [--occurred-from <ts>] [--occurred-to <ts>] \\
+    [--organization <id>] [--after-received-at <ts> --after-event-id <id>] \\
+    [--limit 100] [--mode pending_only|reapply] [--execute] [--continue-on-error]
+
+Without --execute it is a dry run. Exit codes: 0 done, 2 usage, 1 failure.`;
+
 export interface ParsedArgs {
   scope: ReplayScope;
   mode: ReplayMode;
@@ -142,6 +151,12 @@ export function parseArgs(argv: readonly string[]): ParsedArgs {
 }
 
 export async function main(argv: readonly string[] = process.argv.slice(2)): Promise<number> {
+  // Before anything reads the environment: asking what the command does needs
+  // no database and no token, which is what lets CI prove the command starts.
+  if (argv.includes("--help") || argv.includes("-h")) {
+    process.stdout.write(`${USAGE}\n`);
+    return 0;
+  }
   const parsed = parseArgs(argv);
   const databaseUrl = process.env["DATABASE_URL"];
   if (!databaseUrl) fail("DATABASE_URL is required: replay reads the durable event history");

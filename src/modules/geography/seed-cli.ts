@@ -126,6 +126,12 @@ export interface SeedCliDeps {
 
 export async function main(argv: readonly string[], deps: SeedCliDeps = {}): Promise<number> {
   const write = deps.write ?? ((line: string) => process.stdout.write(`${line}\n`));
+  // Before the dataset or the database: asking what the command does needs
+  // neither, which is what lets CI prove the command starts.
+  if (argv.includes("--help") || argv.includes("-h")) {
+    write(USAGE);
+    return 0;
+  }
   const options = parseArgs(argv);
   const dataset = options.dataset_path === null ? registryDataset() : loadDataset(options.dataset_path);
   const env = deps.env ?? process.env;

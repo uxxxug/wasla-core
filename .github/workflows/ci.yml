@@ -31,6 +31,16 @@ jobs:
       - name: Typecheck
         run: npm run typecheck
 
+      # Every npm script must start: commands resolve, and each operator CLI
+      # answers --help with no database or token. A missing binary (the
+      # vite-node defect that broke replay, revive and bootstrap:credential)
+      # fails here. The self-test proves the check refuses what it must.
+      - name: npm scripts start (self-test)
+        run: node scripts/check-npm-scripts.mjs --self-test
+
+      - name: npm scripts start
+        run: npm run check:npm-scripts
+
       - name: Unit, integration and governance tests
         run: npm test
 

@@ -73,3 +73,10 @@ vitest/vite؛ لا شيء منها يُشحن في صورة `Dockerfile` الإ�
 **ما لم يُصلَحْ هنا (خارجَ نطاقِ مسارِ الجغرافيا):** السكربتاتُ `replay` و`revive` و`bootstrap:credential` تستدعي
 `vite-node` كذلك فتفشلُ بالخطأِ نفسِه. يُحالُ إلى مالكيها: إمّا النمطُ المترجَمُ نفسُه، وإمّا إضافةُ `vite-node`
 اعتماديّةً تطويريّةً بقرارٍ مسجَّلٍ هنا.
+
+## 2026-12-13 — `replay` و`revive` و`bootstrap:credential` مترجَمة، وبوابةُ «كلُّ سكربتٍ يبدأ»
+
+السكربتاتُ الثلاثةُ التي سُجِّلَتْ أعلاه معطوبةً بـ`vite-node: not found` صارت `tsc -p tsconfig.build.json && node
+dist/<entry>.js`، بنمطِ `geography:seed` و`start`. **لا حزمةَ جديدة، ولا تغييرَ في `package-lock.json`.** وأُضيفَ سكربتٌ
+`check:npm-scripts` (`node scripts/check-npm-scripts.mjs`) وخطوتا CI تجعلانِ ملفاً تنفيذيّاً مفقوداً في أيِّ سكربتٍ فشلاً
+في البوابة لا مفاجأةً وقتَ الحادثة؛ التفاصيلُ في [`NPM_SCRIPTS_START.md`](NPM_SCRIPTS_START.md).

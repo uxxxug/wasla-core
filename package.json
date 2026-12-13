@@ -9,9 +9,9 @@
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "replay": "vite-node src/platform/replay/main.ts --",
-    "revive": "vite-node src/platform/replay/revive-main.ts --",
-    "bootstrap:credential": "vite-node src/platform/bootstrap/main.ts --",
+    "replay": "tsc -p tsconfig.build.json && node dist/platform/replay/main.js",
+    "revive": "tsc -p tsconfig.build.json && node dist/platform/replay/revive-main.js",
+    "bootstrap:credential": "tsc -p tsconfig.build.json && node dist/platform/bootstrap/main.js",
     "test": "npm run test:suite && npm run test:cluster",
     "check:governance": "node scripts/check-governance.mjs",
     "check:roadmap": "node scripts/check-roadmap.mjs",
@@ -27,7 +27,8 @@
     "db:down": "node scripts/db-migrate.mjs down",
     "geography:seed": "tsc -p tsconfig.build.json && node dist/modules/geography/seed-main.js",
     "test:suite": "WASLA_TEST_PASS=suite vitest run",
-    "test:cluster": "WASLA_TEST_PASS=cluster vitest run"
+    "test:cluster": "WASLA_TEST_PASS=cluster vitest run",
+    "check:npm-scripts": "node scripts/check-npm-scripts.mjs"
   },
   "dependencies": {
     "pg": "^8.23.1"
