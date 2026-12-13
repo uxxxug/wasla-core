@@ -60,6 +60,15 @@ link. Both are audited (`account.linked`, `account.unlinked`), naming the servic
 principal, the system, the identity and the basis channel type, never the
 identifier itself.
 
+## Concurrent requests
+
+Two requests that name the same account or the same verified channel are decided
+one after the other: each decision takes a transaction-scoped advisory lock on
+both keys and reads on its own transaction. So identical concurrent links answer
+one `201` and `200`s with the same link, and a `409` is only ever a conflict that
+exists in committed data. Contract, traces and stability record:
+[`docs/governance/ACCOUNT-LINK-CONCURRENCY.md`](governance/ACCOUNT-LINK-CONCURRENCY.md).
+
 ## The conflict becomes a review case (ADR 0031)
 
 A `409` is not a dead end. The same request that refuses the link opens an

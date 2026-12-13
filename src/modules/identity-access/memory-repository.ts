@@ -1,6 +1,7 @@
 import type { ReferenceKeys } from "../../platform/persistence/reference-keys.js";
 import {
   journalMapWrite,
+  journalOf,
   type TransactionScope,
 } from "../../platform/persistence/transaction.js";
 import type { AccountLink, AccountSystem, ChannelType, Identity, IdentityLink, Membership, Principal, Session } from "./domain.js";
@@ -146,7 +147,32 @@ export class InMemoryIdentityRepository implements IdentityRepository {
     journalMapWrite(_scope, this.accountLinks, link.account_link_id);
     putRow("account_link", this.accountLinks, link.account_link_id, link);
   }
-  async findActiveAccountLink(system: AccountSystem, accountId: string): Promise<AccountLink | undefined> {
+  private readonly accountLinkLocks = new Map<string, Promise<void>>();
+
+  /**
+   * Same contract as the Postgres advisory lock: per key, sorted, released at
+   * settle. A released key's settled tail is kept rather than removed: removing
+   * it would be a `Map.delete` in a reference store, which the delete-path gate
+   * reserves for row removal, and one settled promise per (account, channel)
+   * key is the same growth as the account_link rows this store already keeps.
+   */
+  async lockAccountLinkKeys(scope: TransactionScope, keys: readonly string[]): Promise<void> {
+    const journal = journalOf(scope);
+    if (!journal) throw new Error("an account-link lock must be taken inside a transaction");
+    for (const key of [...new Set(keys)].sort()) {
+      const tail = this.accountLinkLocks.get(key) ?? Promise.resolve();
+      let release!: () => void;
+      const held = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      const next = tail.then(() => held);
+      this.accountLinkLocks.set(key, next);
+      journal.onSettle(release);
+      await tail;
+    }
+  }
+
+  async findActiveAccountLink(system: AccountSystem, accountId: string, _scope?: TransactionScope): Promise<AccountLink | undefined> {
     return [...this.accountLinks.values()].find(
       (l) => l.status === "active" && l.system === system && l.account_id === accountId,
     );
@@ -154,6 +180,7 @@ export class InMemoryIdentityRepository implements IdentityRepository {
   async findActiveAccountLinkForIdentity(
     identityId: string,
     system: AccountSystem,
+    _scope?: TransactionScope,
   ): Promise<AccountLink | undefined> {
     return [...this.accountLinks.values()].find(
       (l) => l.status === "active" && l.identity_id === identityId && l.system === system,

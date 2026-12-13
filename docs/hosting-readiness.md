@@ -39,6 +39,21 @@ database is refused, and with `DATABASE_URL` `/ready` reports
 `"persistence":"postgres"`. D-0 itself stays open until that test is green on
 the reviewed commit. Nothing here orders a machine.
 
+### Connection loss inside a transaction (2026-12-13, PR #118 review)
+
+`src/platform/runtime/persistence.ts` already keeps the process alive when an
+*idle* pooled client loses its connection. The same loss on a *checked-out*
+client — the database restarted, an administrator ran `pg_terminate_backend`,
+or `idle_in_transaction_session_timeout` fired between two statements of a unit
+of work — emitted an `error` event nothing listened to, and Node killed the
+process (measured: uncaught `57P01` in `tests/account-link-race.test.ts`, holder
+connection killed). `PgTransactionBoundary` and `ReadOnlyQueryable` now listen
+for the whole checkout and release a broken client, or one whose `ROLLBACK`
+failed, with the error, so the pool destroys it rather than lending out a
+connection still inside a transaction (and still holding any
+`pg_advisory_xact_lock`). The request answers `5xx`; the process and the pool stay
+up.
+
 ## 3. Measured resource use (sandbox, 2 vCPU / 8 GB, PostgreSQL 17)
 
 Reproduction: compile with `npx tsc --noEmit false --outDir <dir>`, start a

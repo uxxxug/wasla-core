@@ -161,162 +161,211 @@ export class AccountLinkService {
     }
   }
 
+  /**
+   * One decision, made on a world that cannot move under it.
+   *
+   * Measured defect this replaces (docs/governance/ACCOUNT-LINK-CONCURRENCY.md §3): the
+   * reads the decision rests on — the channel's owner, then the account's
+   * active link — used to be separate autocommit statements on the pool, each
+   * with its own READ COMMITTED snapshot. A twin request that committed between
+   * them left the loser holding "nobody owns this channel" and "this account
+   * belongs to the person who owns this channel" at once, and it answered a
+   * false `409 account linked elsewhere` and opened a review case for a
+   * conflict that did not exist. No unique key fires on that path — the loser
+   * never reaches a write — so the RACE_KEYS retry could not catch it.
+   *
+   * Now the decision runs in one transaction that first takes an advisory lock
+   * on the account key and on the channel key, and every read is on that
+   * transaction's connection. Any two calls that could disagree about one
+   * account or one channel share a key, so they are decided one after the
+   * other, and each read sees everything the previous decision committed.
+   * What no shared key covers — two different channels of one person linking
+   * two accounts of one product — is still settled by
+   * `account_link_identity_active_key`, and the loser's retry re-reads under
+   * the locks. A refusal stages nothing; the review case is opened after the
+   * locks are released, in its own transaction, as before.
+   */
   private async attemptLink(
     actor: AuthenticatedPrincipal,
     system: AccountSystem,
     valid: { accountId: string; basis: AccountLinkBasis; externalId: string; verifiedAt: string },
     correlationId: string,
   ): Promise<LinkAccountResult> {
-    const channel = await this.repo.findLink(valid.basis, valid.externalId);
-    let identity: Identity | undefined;
-    if (channel) {
-      identity = await this.repo.getIdentity(channel.identity_id);
-      if (!identity) throw notFound("identity referenced by link does not exist");
-      if (identity.status !== "active") {
-        // A refusal with nowhere to go is a dead end for the product; the case
-        // gives it an id, an owner and a decision to point at. Nothing about the
-        // links changes: this only records why the attempt was refused.
-        const review = await this.openReview(actor, system, valid, correlationId, {
-          conflict_kind: "verified_channel_inactive",
-          existing_link: null,
-          existing_identity_id: identity.identity_id,
-          claimed_identity_id: null,
-          evidence: { identity_status: identity.status },
-        });
-        throw conflict("the verified channel belongs to an identity that is not active", {
-          identity_status: identity.status,
-          review_case_id: review.review_case.review_case_id,
-        });
-      }
-    }
-
-    const existing = await this.repo.findActiveAccountLink(system, valid.accountId);
-    if (existing) {
-      if (identity && existing.identity_id === identity.identity_id) {
-        return { link: existing, created: false, identity_created: false };
-      }
-      const review = await this.openReview(actor, system, valid, correlationId, {
-        conflict_kind: "account_linked_elsewhere",
-        existing_link: existing,
-        existing_identity_id: existing.identity_id,
-        claimed_identity_id: identity?.identity_id ?? null,
-        evidence: { existing_account_link_id: existing.account_link_id },
-      });
-      throw conflict(
-        "this account is already linked to a different CORE identity; CORE does not merge accounts — unlink it first",
-        { account_link_id: existing.account_link_id, review_case_id: review.review_case.review_case_id },
-      );
-    }
-    if (identity) {
-      const other = await this.repo.findActiveAccountLinkForIdentity(identity.identity_id, system);
-      if (other) {
-        const review = await this.openReview(actor, system, valid, correlationId, {
-          conflict_kind: "identity_linked_elsewhere",
-          existing_link: other,
-          existing_identity_id: identity.identity_id,
-          claimed_identity_id: null,
-          evidence: { existing_account_link_id: other.account_link_id, existing_account_id: other.account_id },
-        });
-        throw conflict(
-          "this verified channel already links another account in the same product; CORE does not merge accounts",
-          { account_link_id: other.account_link_id, review_case_id: review.review_case.review_case_id },
-        );
-      }
-    }
-
-    const nowIso = this.clock.now().toISOString();
-    const identityCreated = identity === undefined;
-    const subject: Identity = identity ?? {
-      identity_id: newId(),
-      status: "active",
-      canonical_identity_id: null,
-      display_name: null,
-      created_at: nowIso,
-      updated_at: nowIso,
-      source_system: system,
-      legacy_id: null,
+    type Refusal = {
+      review: Parameters<AccountLinkService["openReview"]>[4];
+      message: string;
+      details: (reviewCaseId: string) => Record<string, unknown>;
     };
-    const principal: Principal | undefined = identityCreated
-      ? { principal_id: newId(), identity_id: subject.identity_id, created_at: nowIso, service_name: null }
-      : undefined;
-    const channelLink: IdentityLink | undefined = identityCreated
-      ? {
-          identity_link_id: newId(),
-          identity_id: subject.identity_id,
-          channel_type: valid.basis,
-          external_id: valid.externalId,
-          verified_at: valid.verifiedAt,
+    const decided = await withTransaction(
+      this.tx,
+      async (uow, scope): Promise<{ result: LinkAccountResult } | { refusal: Refusal }> => {
+        await this.repo.lockAccountLinkKeys(scope, [
+          `account:${system}:${valid.accountId}`,
+          `channel:${valid.basis}:${valid.externalId}`,
+        ]);
+        const channel = await this.repo.findLink(valid.basis, valid.externalId, scope);
+        let identity: Identity | undefined;
+        if (channel) {
+          identity = await this.repo.getIdentity(channel.identity_id, scope);
+          if (!identity) throw notFound("identity referenced by link does not exist");
+          if (identity.status !== "active") {
+            // A refusal with nowhere to go is a dead end for the product; the case
+            // gives it an id, an owner and a decision to point at. Nothing about the
+            // links changes: this only records why the attempt was refused.
+            const status = identity.status;
+            return {
+              refusal: {
+                review: {
+                  conflict_kind: "verified_channel_inactive",
+                  existing_link: null,
+                  existing_identity_id: identity.identity_id,
+                  claimed_identity_id: null,
+                  evidence: { identity_status: status },
+                },
+                message: "the verified channel belongs to an identity that is not active",
+                details: (id) => ({ identity_status: status, review_case_id: id }),
+              },
+            };
+          }
+        }
+
+        const existing = await this.repo.findActiveAccountLink(system, valid.accountId, scope);
+        if (existing) {
+          if (identity && existing.identity_id === identity.identity_id) {
+            return { result: { link: existing, created: false, identity_created: false } };
+          }
+          return {
+            refusal: {
+              review: {
+                conflict_kind: "account_linked_elsewhere",
+                existing_link: existing,
+                existing_identity_id: existing.identity_id,
+                claimed_identity_id: identity?.identity_id ?? null,
+                evidence: { existing_account_link_id: existing.account_link_id },
+              },
+              message:
+                "this account is already linked to a different CORE identity; CORE does not merge accounts — unlink it first",
+              details: (id) => ({ account_link_id: existing.account_link_id, review_case_id: id }),
+            },
+          };
+        }
+        if (identity) {
+          const other = await this.repo.findActiveAccountLinkForIdentity(identity.identity_id, system, scope);
+          if (other) {
+            return {
+              refusal: {
+                review: {
+                  conflict_kind: "identity_linked_elsewhere",
+                  existing_link: other,
+                  existing_identity_id: identity.identity_id,
+                  claimed_identity_id: null,
+                  evidence: { existing_account_link_id: other.account_link_id, existing_account_id: other.account_id },
+                },
+                message:
+                  "this verified channel already links another account in the same product; CORE does not merge accounts",
+                details: (id) => ({ account_link_id: other.account_link_id, review_case_id: id }),
+              },
+            };
+          }
+        }
+
+        const nowIso = this.clock.now().toISOString();
+        const identityCreated = identity === undefined;
+        const subject: Identity = identity ?? {
+          identity_id: newId(),
+          status: "active",
+          canonical_identity_id: null,
+          display_name: null,
           created_at: nowIso,
-        }
-      : undefined;
-    const link: AccountLink = {
-      account_link_id: newId(),
-      identity_id: subject.identity_id,
-      system,
-      account_id: valid.accountId,
-      basis_channel_type: valid.basis,
-      basis_external_id: valid.externalId,
-      basis_verified_at: valid.verifiedAt,
-      status: "active",
-      linked_at: nowIso,
-      unlinked_at: null,
-    };
+          updated_at: nowIso,
+          source_system: system,
+          legacy_id: null,
+        };
+        const principal: Principal | undefined = identityCreated
+          ? { principal_id: newId(), identity_id: subject.identity_id, created_at: nowIso, service_name: null }
+          : undefined;
+        const channelLink: IdentityLink | undefined = identityCreated
+          ? {
+              identity_link_id: newId(),
+              identity_id: subject.identity_id,
+              channel_type: valid.basis,
+              external_id: valid.externalId,
+              verified_at: valid.verifiedAt,
+              created_at: nowIso,
+            }
+          : undefined;
+        const link: AccountLink = {
+          account_link_id: newId(),
+          identity_id: subject.identity_id,
+          system,
+          account_id: valid.accountId,
+          basis_channel_type: valid.basis,
+          basis_external_id: valid.externalId,
+          basis_verified_at: valid.verifiedAt,
+          status: "active",
+          linked_at: nowIso,
+          unlinked_at: null,
+        };
 
-    await withTransaction(this.tx, (uow) => {
-      uow.stage(async (scope) => {
-        if (principal && channelLink) {
-          await this.repo.insertIdentity(subject, scope);
-          await this.repo.insertPrincipal(principal, scope);
-          await this.repo.insertLink(channelLink, scope);
-        }
-        await this.repo.insertAccountLink(link, scope);
-      });
-      if (principal) {
-        uow.emit(
-          makeEvent({
-            event_type: "core.identity.verified",
-            version: 1,
-            producer: PRODUCER,
-            occurred_at: new Date(nowIso),
-            correlation_id: correlationId,
+        uow.stage(async (writeScope) => {
+          if (principal && channelLink) {
+            await this.repo.insertIdentity(subject, writeScope);
+            await this.repo.insertPrincipal(principal, writeScope);
+            await this.repo.insertLink(channelLink, writeScope);
+          }
+          await this.repo.insertAccountLink(link, writeScope);
+        });
+        if (principal) {
+          uow.emit(
+            makeEvent({
+              event_type: "core.identity.verified",
+              version: 1,
+              producer: PRODUCER,
+              occurred_at: new Date(nowIso),
+              correlation_id: correlationId,
+              entity_type: "identity",
+              entity_id: subject.identity_id,
+              payload: {
+                identity_id: subject.identity_id,
+                principal_id: principal.principal_id,
+                channel_type: valid.basis,
+                verified_at: valid.verifiedAt,
+              },
+            }),
+          );
+          uow.audit({
+            actor_type: "service",
+            actor_id: actor.principal_id,
+            action: "identity.registered",
             entity_type: "identity",
             entity_id: subject.identity_id,
-            payload: {
-              identity_id: subject.identity_id,
-              principal_id: principal.principal_id,
-              channel_type: valid.basis,
-              verified_at: valid.verifiedAt,
-            },
-          }),
-        );
+            correlation_id: correlationId,
+            metadata: { channel_type: valid.basis, via: "account_link", system },
+          });
+        }
         uow.audit({
           actor_type: "service",
           actor_id: actor.principal_id,
-          action: "identity.registered",
-          entity_type: "identity",
-          entity_id: subject.identity_id,
+          action: "account.linked",
+          entity_type: "account_link",
+          entity_id: link.account_link_id,
           correlation_id: correlationId,
-          metadata: { channel_type: valid.basis, via: "account_link", system },
+          // The basis channel's type, not its identifier: the audit trail says how
+          // the link was justified; the identifier itself is read from the row.
+          metadata: {
+            system,
+            identity_id: subject.identity_id,
+            basis_channel_type: valid.basis,
+            identity_created: identityCreated,
+          },
         });
-      }
-      uow.audit({
-        actor_type: "service",
-        actor_id: actor.principal_id,
-        action: "account.linked",
-        entity_type: "account_link",
-        entity_id: link.account_link_id,
-        correlation_id: correlationId,
-        // The basis channel's type, not its identifier: the audit trail says how
-        // the link was justified; the identifier itself is read from the row.
-        metadata: {
-          system,
-          identity_id: subject.identity_id,
-          basis_channel_type: valid.basis,
-          identity_created: identityCreated,
-        },
-      });
-    });
-    return { link, created: true, identity_created: identityCreated };
+        return { result: { link, created: true, identity_created: identityCreated } };
+      },
+    );
+    if ("result" in decided) return decided.result;
+    const { refusal } = decided;
+    const review = await this.openReview(actor, system, valid, correlationId, refusal.review);
+    throw conflict(refusal.message, refusal.details(review.review_case.review_case_id));
   }
 
   /**
