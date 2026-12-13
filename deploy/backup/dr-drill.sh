@@ -161,7 +161,11 @@ neg="$work/neg"; mkdir -p "$neg"
 cp "$work/site-recovery/"* "$neg/"; chmod u+w "$neg/"*
 na="$neg/$(basename "$artefact")"; nm="${na%.dump.age}.manifest.json"
 restore() { RESTORE_AGE_IDENTITY="${KEY:-$work/keys/owner-restore.key}" RESTORE_ADMIN_URL="$admin" bash "$here/restore-verify.sh" "$@"; }
-printf 'X' | dd of="$na" bs=1 seek=200 conv=notrunc status=none
+# Flip every bit of byte 200 so the ciphertext always changes. Writing a fixed
+# byte was a no-op whenever the random ciphertext already held it (1 in 256).
+b="$(od -An -tu1 -j200 -N1 "$na" | tr -d ' ')"; [ -n "$b" ] || fail restore_refuses_tampered_ciphertext
+printf "\\$(printf '%03o' $(( b ^ 255 )))" | dd of="$na" bs=1 seek=200 conv=notrunc status=none
+[ "$(od -An -tu1 -j200 -N1 "$na" | tr -d ' ')" != "$b" ] || fail restore_refuses_tampered_ciphertext
 expect_fail restore_refuses_tampered_ciphertext restore "$na" dr_drill_neg_tamper
 expect_reason restore_refuses_tampered_ciphertext '"reason":"checksum_mismatch"'
 cp "$work/site-recovery/$(basename "$artefact")" "$na"; chmod u+w "$na"
