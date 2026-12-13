@@ -107,6 +107,12 @@ const TABLES = `reputation_signal, notification, notification_recipient, members
   idempotency_key, audit_entry, service_area, city, region,
   trust_relationship, trust_circle, trust_circle_member, trust_consent_log, trust_endorsement`;
 
+/**
+ * ISO 3166 user-assigned, so it is no real country; reserved for the
+ * country_source_import_id_fkey probe and inserted by no test.
+ */
+const FK_PROBE_COUNTRY = "QX";
+
 /** An id that is well-formed and belongs to nothing. The orphan under test. */
 function absent(): string {
   return randomUUID();
@@ -198,8 +204,23 @@ const CASES: readonly KeyCase[] = [
     constraint: "country_source_import_id_fkey",
     what: "a country claiming provenance from an import that was never recorded",
     async probe(store) {
+      // A code no other file inserts, because `country` is not truncated here
+      // and the per-worker database is shared across files. Postgres checks a
+      // foreign key in an AFTER trigger, i.e. after the primary-key index, so
+      // a code another file left behind (it was "QA", which three files insert)
+      // reports `country_pkey` instead of the key under test, depending on
+      // file order. If the code is ever taken, say so instead of misreporting.
+      if ((await store.geography.getCountry(FK_PROBE_COUNTRY)) !== undefined) {
+        throw new Error(
+          `fixture collision: country ${FK_PROBE_COUNTRY} exists before the FK probe; ` +
+            "another test inserted it. Pick a code no test inserts.",
+        );
+      }
       return refuse(() =>
-        store.geography.insertCountry({ ...country("QA"), source_import_id: absent() }, NO_SCOPE),
+        store.geography.insertCountry(
+          { ...country(FK_PROBE_COUNTRY), source_import_id: absent() },
+          NO_SCOPE,
+        ),
       );
     },
   },

@@ -8637,3 +8637,10 @@ in a change that touches no verifier file, and the next change moves the files t
 - لا مدنَ ولا أحياءَ ولا إحداثيّاتٍ ولا حدودَ خدمةٍ حقيقيّة: لم يُحصَّلْ مصدرٌ مرخَّص. الاختباراتُ ببياناتٍ خياليّةٍ
   معلَّمةٍ `test_only` يرفضُها الأمرُ التشغيليّ. البياناتُ الخارجيّةُ المطلوبةُ في
   [`docs/geography-registry.md`](docs/geography-registry.md) §٨.
+
+## 2026-12-13 · fk-parity: مجسُّ الدولةِ لا يعتمدُ على ترتيبِ الملفّات
+
+- مجسُّ `country_source_import_id_fkey` (من #122) كان يُدرِجُ `QA` التي تُدرِجُها ثلاثةُ ملفّاتٍ أخرى، و`country` خارجَ
+  قائمةِ التفريغ، وقاعدةُ العاملِ مشترَكة؛ فإن سبقَه أحدُها أبلغَ PostgreSQL بـ`country_pkey` قبلَ المفتاحِ الأجنبيّ
+  (يُفحَصُ في مُطلِقٍ لاحق). أُعيدَ إنتاجُه حتميّاً، والمجسُّ صار `QX` المحجوزَ له مع فحصِ تصادمٍ مسمّى. التفاصيلُ في
+  [`docs/foreign-key-parity.md`](docs/foreign-key-parity.md).

@@ -172,3 +172,18 @@ contract over the real ingress edge and the in-memory store: queueing, refusal
 reasons, dedupe by `(producer, request_id)`, and the two publication gates that
 must move with a new event type. It needs no database, so it belongs to the
 suite pass like the other file-reading and contract tests.
+
+## A worker database is shared across files: reserve fixture keys outside the truncate list
+
+Each vitest worker migrates one database and runs several files in it in turn,
+and every file truncates only the tables it lists. A row a file inserts into a
+table it does not truncate (for example `country`, which no file truncates
+because the cascade would empty every geographic table) is still there for the
+next file in that worker. A probe that inserts such a row expecting it to be
+new therefore passes or fails depending on file order. That is how
+`fk-parity`'s `country_source_import_id_fkey` probe flaked in a CI run of #118
+(https://github.com/uxxxug/wasla-core/actions/runs/49043923988/job/150856600127).
+The rule is that such a probe uses a key reserved to it (`FK_PROBE_COUNTRY = "QX"`)
+and checks the key is absent first, failing with a named collision rather than
+a wrong verdict. To reproduce an order dependence, run the two files with
+`--no-file-parallelism` in the suspected order. See `docs/foreign-key-parity.md`.
