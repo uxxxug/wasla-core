@@ -302,8 +302,9 @@ describe.skipIf(!url)("column parity against the live schema", () => {
     // `default_locale`, `default_timezone`, `source_import_id`), 2 on `region`,
     // 5 on `city` (`name_en`, `city_code`, `legacy_codes`, `coordinate_source`,
     // `source_import_id`), 1 on `service_area`, 8 on `district` and 14 on
-    // `geography_import`.
-    expect(columns.length, "no columns read: the gate would pass vacuously").toBe(377);
+    // `geography_import`. 404 since 0030 (finance books, ADR 0029): 6 on
+    // `finance_account`, 16 on `finance_journal`, 5 on `finance_journal_line`.
+    expect(columns.length, "no columns read: the gate would pass vacuously").toBe(404);
     const problems: string[] = [];
     for (const column of columns) {
       const shapes = COLUMN_SHAPES[column.table] ?? [];
@@ -396,7 +397,11 @@ describe.skipIf(!url)("column parity against the live schema", () => {
     // `district`'s eight columns and twelve of `geography_import`'s fourteen.
     // Every other 0029 column is nullable on purpose: `null` is "no source has
     // supplied this yet", which is what an import is allowed to fill.
-    expect(live).toBe(282);
+    // 305 since 0030: every `finance_account` and `finance_journal_line`
+    // column (6 + 5), and 12 of `finance_journal`'s 16 — the four nullable ones
+    // are the settlement it may not have yet, and the reversal target, reason
+    // and predecessor that only a reversal or a non-genesis journal carries.
+    expect(live).toBe(305);
   });
 
   it("raises the same message the database raises for the same bad value", async () => {

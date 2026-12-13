@@ -79,11 +79,15 @@ import {
   subscription,
   wallet,
   type Verdict,
+  financeAccount,
+  financeJournal,
+  postJournal,
+  seedBooks,
 } from "./support/rows.js";
 
 const url = process.env.DATABASE_URL;
 
-const TABLES = `account_link, reputation_signal, notification, notification_recipient, membership,
+const TABLES = `finance_journal_line, finance_journal, finance_account, account_link, reputation_signal, notification, notification_recipient, membership,
   session, principal, identity_link, identity, fulfillment, ledger_entry,
   ledger_transaction, payment_authorization, wallet, usage_record,
   subscription_period, subscription, plan_grant, plan, event_delivery,
@@ -179,6 +183,250 @@ function captureEntries(transactionId: string, walletId: string, amount: number)
 }
 
 const CASES: readonly TriggerCase[] = [
+  // ---- finance books (migration 0030) ------------------------------------
+  {
+    trigger: "finance_journal_chain",
+    refusals: [
+      {
+        what: "starts a book's chain from a hash other than the zero hash",
+        says: "the first journal of a book chains to the zero hash",
+        async run(store) {
+          const accounts = await seedBooks(store);
+          return refuse(async () =>
+            postJournal(store, await financeJournal(store, accounts, { previous_hash: "b".repeat(64) })),
+          );
+        },
+      },
+      {
+        what: "chains to a predecessor whose hash it does not repeat, so history could be rewritten",
+        says: "previous_hash does not match its predecessor's hash",
+        async run(store) {
+          const accounts = await seedBooks(store);
+          await postJournal(store, await financeJournal(store, accounts));
+          return refuse(async () =>
+            postJournal(store, await financeJournal(store, accounts, { previous_hash: "b".repeat(64) })),
+          );
+        },
+      },
+      {
+        what: "skips a sequence number, leaving a gap a deleted journal could hide in",
+        says: "does not follow its predecessor's",
+        async run(store) {
+          const accounts = await seedBooks(store);
+          await postJournal(store, await financeJournal(store, accounts));
+          return refuse(async () => postJournal(store, await financeJournal(store, accounts, { sequence: 3n })));
+        },
+      },
+      {
+        what: "chains a Move Pro journal onto the Market book's head",
+        says: "chains to a journal in book market, not move_pro",
+        async run(store) {
+          const market = await seedBooks(store, "market");
+          const move = await seedBooks(store, "move_pro");
+          const head = await financeJournal(store, market);
+          await postJournal(store, head);
+          return refuse(async () =>
+            postJournal(
+              store,
+              await financeJournal(store, move, {
+                sequence: 2n,
+                previous_journal_id: head.journal.journal_id,
+                previous_hash: head.journal.hash,
+              }),
+            ),
+          );
+        },
+      },
+    ],
+  },
+  {
+    trigger: "finance_journal_reversal_target",
+    refusals: [
+      {
+        what: "reverses a reversal, so one correction could be undone silently",
+        says: "a reversal cannot be reversed",
+        async run(store) {
+          const accounts = await seedBooks(store);
+          const original = await financeJournal(store, accounts);
+          await postJournal(store, original);
+          const mirror = (posted: typeof original) =>
+            posted.lines.map((line) => [line.account_id, -line.amount_minor] as const);
+          const reversal = await financeJournal(
+            store,
+            accounts,
+            { kind: "reversal", reverses_journal_id: original.journal.journal_id, reason: "parity" },
+            mirror(original),
+          );
+          await postJournal(store, reversal);
+          return refuse(async () =>
+            postJournal(
+              store,
+              await financeJournal(
+                store,
+                accounts,
+                { kind: "reversal", reverses_journal_id: reversal.journal.journal_id, reason: "parity" },
+                mirror(reversal),
+              ),
+            ),
+          );
+        },
+      },
+      {
+        what: "reverses a Market journal from the Move Pro book",
+        says: "a reversal must stay in the book and currency",
+        async run(store) {
+          const market = await seedBooks(store, "market");
+          const move = await seedBooks(store, "move_pro");
+          const original = await financeJournal(store, market);
+          await postJournal(store, original);
+          return refuse(async () =>
+            postJournal(
+              store,
+              await financeJournal(store, move, {
+                kind: "reversal",
+                reverses_journal_id: original.journal.journal_id,
+                reason: "parity",
+              }),
+            ),
+          );
+        },
+      },
+    ],
+  },
+  {
+    trigger: "finance_journal_line_agrees",
+    refusals: [
+      {
+        what: "posts a Market journal line to a Move Pro account",
+        says: "posts to an account in book move_pro, not market",
+        async run(store) {
+          const market = await seedBooks(store, "market");
+          const [move] = await seedBooks(store, "move_pro");
+          return refuse(async () =>
+            postJournal(
+              store,
+              await financeJournal(store, market, {}, [
+                [market[0].account_id, 100n],
+                [move.account_id, -100n],
+              ]),
+            ),
+          );
+        },
+      },
+      {
+        what: "mixes currencies in one journal, which no balance can net",
+        says: "posts to a USD account in a SAR journal",
+        async run(store) {
+          const accounts = await seedBooks(store);
+          const usd = financeAccount("market", { currency: "USD" });
+          await store.books.insertAccount(usd, NO_SCOPE);
+          return refuse(async () =>
+            postJournal(
+              store,
+              await financeJournal(store, accounts, {}, [
+                [accounts[0].account_id, 100n],
+                [usd.account_id, -100n],
+              ]),
+            ),
+          );
+        },
+      },
+      {
+        what: "numbers a line past the count its journal declared",
+        says: "is beyond its line_count of 2",
+        async run(store) {
+          const accounts = await seedBooks(store);
+          return refuse(async () =>
+            postJournal(store, await financeJournal(store, accounts, {}, undefined, { line_no: 3 })),
+          );
+        },
+      },
+    ],
+  },
+  {
+    trigger: "finance_journal_balanced",
+    refusals: [
+      {
+        what: "commits a journal that declares more lines than it has",
+        says: "has 2 lines but declares 3",
+        async run(store) {
+          const accounts = await seedBooks(store);
+          const posted = await financeJournal(store, accounts);
+          return refuse(() => postJournal(store, { ...posted, journal: { ...posted.journal, line_count: 3 } }));
+        },
+      },
+    ],
+  },
+  {
+    trigger: "finance_journal_line_balanced",
+    refusals: [
+      {
+        what: "commits lines that do not sum to zero, which is money appearing from nowhere",
+        says: "is not balanced: its lines sum to 1",
+        async run(store) {
+          const accounts = await seedBooks(store);
+          return refuse(async () =>
+            postJournal(
+              store,
+              await financeJournal(store, accounts, {}, [
+                [accounts[0].account_id, 100n],
+                [accounts[1].account_id, -99n],
+              ]),
+            ),
+          );
+        },
+      },
+    ],
+  },
+  {
+    trigger: "finance_journal_reversal_mirrors",
+    refusals: [
+      {
+        what: "reverses only part of a posting while claiming to reverse all of it",
+        says: "a reversal must negate every line",
+        async run(store) {
+          const accounts = await seedBooks(store);
+          const original = await financeJournal(store, accounts);
+          await postJournal(store, original);
+          return refuse(async () =>
+            postJournal(
+              store,
+              await financeJournal(
+                store,
+                accounts,
+                { kind: "reversal", reverses_journal_id: original.journal.journal_id, reason: "parity" },
+                [
+                  [accounts[0].account_id, -40n],
+                  [accounts[1].account_id, 40n],
+                ],
+              ),
+            ),
+          );
+        },
+      },
+    ],
+  },
+  {
+    trigger: "finance_account_no_mutation",
+    absentOperations: [
+      { port: "books", method: "updateAccount" },
+      { port: "books", method: "deleteAccount" },
+    ],
+  },
+  {
+    trigger: "finance_journal_no_mutation",
+    absentOperations: [
+      { port: "books", method: "updateJournal" },
+      { port: "books", method: "deleteJournal" },
+    ],
+  },
+  {
+    trigger: "finance_journal_line_no_mutation",
+    absentOperations: [
+      { port: "books", method: "updateLine" },
+      { port: "books", method: "deleteLine" },
+    ],
+  },
   // ---- immediate: the transition rules ----------------------------------
   {
     trigger: "plan_terms_immutable",
@@ -954,7 +1202,9 @@ describe.skipIf(!url)("trigger parity against the live schema", () => {
     // 13 since 0024 added ledger_transaction_provider_payment_agrees.
     // 15 since 0026 added account_link_transition and account_link_no_delete.
     // 17 since 0027 added the account-link review case's transition and no-delete triggers (ADR 0031).
-    expect(live.length, "no triggers read from the catalog: the gate would pass vacuously").toBe(17);
+    // 26 since 0030 added the finance books' nine (ADR 0029): three no-mutation,
+    // chain, reversal target, line agreement, two balance and the reversal mirror.
+    expect(live.length, "no triggers read from the catalog: the gate would pass vacuously").toBe(26);
     const inventoried = new Set(inventoriedTriggers());
     const unaccounted = live
       .map((trigger) => trigger.trigger)

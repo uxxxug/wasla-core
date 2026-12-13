@@ -40,6 +40,8 @@ import type { TrustRepository } from "../../modules/trust/repository.js";
 import { IdentityTrustDirectory } from "../../modules/trust/directory.js";
 import { PgTrustRepository } from "../../modules/trust/pg-repository.js";
 import type { OrganizationRepository } from "../../modules/organization/service.js";
+import { InMemoryBooksRepository, type BooksRepository } from "../../modules/books/repository.js";
+import { PgBooksRepository } from "../../modules/books/pg-repository.js";
 import { PgOrganizationRepository } from "../../modules/organization/pg-repository.js";
 import type { Queryable } from "./postgres.js";
 import { ReferenceKeys } from "./reference-keys.js";
@@ -115,6 +117,12 @@ export interface Persistence {
    */
   trust: TrustRepository;
   /**
+   * The finance books (ADR 0029): `market`, `move_pro` and `trust`, each a
+   * balanced, append-only, hash-chained journal. Not the wallet ledger, which
+   * stays in `money`.
+   */
+  books: BooksRepository;
+  /**
    * The reference backend's foreign-key registry, present only on that backend.
    *
    * Exposed rather than kept private because it is the one part of the
@@ -171,6 +179,7 @@ export function memoryPersistence(clock: Clock): Persistence {
     // a handle owned by an identity in another bundle is not a handle this
     // database can see, which is exactly the boundary Postgres draws.
     trust: new InMemoryTrustRepository(new IdentityTrustDirectory(identity), keys),
+    books: new InMemoryBooksRepository(keys),
     referenceKeys: keys,
   };
 }
@@ -206,6 +215,7 @@ export function postgresPersistence(pool: PostgresPool, clock: Clock): Persisten
     subscription: new PgSubscriptionRepository(pool as never),
     reputation: new PgReputationRepository(pool as never),
     trust: new PgTrustRepository(pool, new IdentityTrustDirectory(identity)),
+    books: new PgBooksRepository(pool),
   };
 }
 

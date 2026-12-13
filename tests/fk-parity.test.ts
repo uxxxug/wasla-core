@@ -95,11 +95,14 @@ import {
   accountLink,
   reviewCase,
   type Verdict,
+  financeJournal,
+  postJournal,
+  seedBooks,
 } from "./support/rows.js";
 
 const url = process.env.DATABASE_URL;
 
-const TABLES = `reputation_signal, notification, notification_recipient, membership,
+const TABLES = `finance_journal_line, finance_journal, finance_account, reputation_signal, notification, notification_recipient, membership,
   session, principal, account_link_review_case, account_link, identity_link, identity_public_handle, identity, fulfillment, ledger_entry,
   ledger_transaction, payment_authorization, wallet, usage_record,
   subscription_period, subscription, plan_grant, plan, event_delivery,
@@ -149,6 +152,55 @@ const UNPROBEABLE: readonly Unprobeable[] = [
 ];
 
 const CASES: readonly KeyCase[] = [
+  // ---- finance books (migration 0030) ------------------------------------
+  {
+    constraint: "finance_journal_previous_journal_id_fkey",
+    what: "a journal chained to a predecessor that was never posted",
+    async probe(store) {
+      const accounts = await seedBooks(store);
+      const posted = await financeJournal(store, accounts, {
+        sequence: 2n,
+        previous_journal_id: absent(),
+        previous_hash: "b".repeat(64),
+      });
+      return refuse(() => postJournal(store, posted));
+    },
+  },
+  {
+    constraint: "finance_journal_reverses_journal_id_fkey",
+    what: "a reversal of a journal that does not exist",
+    async probe(store) {
+      const accounts = await seedBooks(store);
+      const posted = await financeJournal(store, accounts, {
+        kind: "reversal",
+        reverses_journal_id: absent(),
+        reason: "parity",
+      });
+      return refuse(() => postJournal(store, posted));
+    },
+  },
+  {
+    constraint: "finance_journal_line_journal_id_fkey",
+    what: "a line belonging to no journal",
+    async probe(store) {
+      const accounts = await seedBooks(store);
+      const posted = await financeJournal(store, accounts);
+      const lines = [{ ...posted.lines[0]!, journal_id: absent() }, posted.lines[1]!];
+      return refuse(() => postJournal(store, { journal: posted.journal, lines }));
+    },
+  },
+  {
+    constraint: "finance_journal_line_account_id_fkey",
+    what: "money posted to an account that was never opened",
+    async probe(store) {
+      const accounts = await seedBooks(store);
+      const posted = await financeJournal(store, accounts, {}, [
+        [absent(), 100n],
+        [accounts[1].account_id, -100n],
+      ]);
+      return refuse(() => postJournal(store, posted));
+    },
+  },
   // ---- geography ---------------------------------------------------------
   {
     constraint: "region_country_code_fkey",

@@ -184,6 +184,22 @@ export const VOCABULARIES = {
   account_system: ["wasla-market", "wasla-move", "wasla-trust"],
   account_link_basis: ["telegram", "phone", "email"],
   account_link_status: ["active", "unlinked"],
+  finance_book: ["market", "move_pro", "trust"],
+  finance_account_kind: [
+    "collected",
+    "payable",
+    "pending",
+    "fees",
+    "tax",
+    "commission",
+    "subscription_revenue",
+    "refunds",
+    "discounts",
+    "disputes",
+    "clearing",
+    "provider_payable",
+  ],
+  finance_journal_kind: ["posting", "reversal"],
 } as const satisfies Record<string, readonly string[]>;
 
 /**
@@ -223,6 +239,32 @@ const PUBLIC_HANDLE_SHAPE = /^WSL-[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}-[0
  * repeated here; `tests/check-parity.test.ts` probes those in place, so both
  * paths are measured and neither is duplicated.
  */
+/**
+ * `btrim(column) <> ''` — Postgres' `btrim` with no characters removes spaces
+ * only, so a tab or a newline is content to it. Restated exactly rather than
+ * with `String.prototype.trim`, which would refuse what the database stores.
+ */
+const blankForBtrim = (value: unknown): boolean => String(value).replace(/^ +| +$/g, "") === "";
+
+function btrimPresent(field: string, constraint: string, nullable: boolean): CheckRule {
+  return rule(constraint, [field], (row) => {
+    const value = at(row, field);
+    if (isNull(value)) return nullable;
+    return !blankForBtrim(value);
+  });
+}
+
+/** A `bigint` column judged as a `bigint`: `numeric` reads only JavaScript numbers. */
+function int8(field: string, constraint: string, ok: (value: bigint) => boolean): CheckRule {
+  return rule(constraint, [field], (row) => {
+    const value = at(row, field);
+    return typeof value === "bigint" && ok(value);
+  });
+}
+
+const SHA256_HEX = /^[0-9a-f]{64}$/;
+const FINANCE_ACCOUNT_CODE = /^[a-z0-9][a-z0-9._:-]{0,127}$/;
+
 export const ROW_RULES = {
   audit_entry: [vocabulary("actor_type", VOCABULARIES.actor_type, "audit_entry_actor_type_check")],
   country: [
@@ -708,6 +750,48 @@ export const ROW_RULES = {
       ["subject_consented_at", "subject_revoked_at"],
       (row) => isNull(at(row, "subject_consented_at")) || isNull(at(row, "subject_revoked_at")),
     ),
+  ],
+  // ---- finance books (migration 0030, ADR 0029) ---------------------------
+  finance_account: [
+    vocabulary("book", VOCABULARIES.finance_book, "finance_account_book_check"),
+    vocabulary("kind", VOCABULARIES.finance_account_kind, "finance_account_kind_check"),
+    format("code", FINANCE_ACCOUNT_CODE, "finance_account_code_check"),
+    format("currency", CURRENCY, "finance_account_currency_check"),
+  ],
+  finance_journal: [
+    vocabulary("book", VOCABULARIES.finance_book, "finance_journal_book_check"),
+    format("currency", CURRENCY, "finance_journal_currency_check"),
+    vocabulary("kind", VOCABULARIES.finance_journal_kind, "finance_journal_kind_check"),
+    rule("finance_journal_idempotency_key_check", ["idempotency_key"], (row) => {
+      const key = String(at(row, "idempotency_key"));
+      // `length` counts characters, not UTF-16 units.
+      return !blankForBtrim(key) && Array.from(key).length <= 200;
+    }),
+    format("request_sha256", SHA256_HEX, "finance_journal_request_sha256_check"),
+    btrimPresent("source_reference", "finance_journal_source_reference_check", false),
+    btrimPresent("settlement_reference", "finance_journal_settlement_reference_check", true),
+    btrimPresent("reason", "finance_journal_reason_check", true),
+    numeric("line_count", "finance_journal_line_count_check", (v) => Number.isInteger(v) && v >= 2),
+    int8("sequence", "finance_journal_sequence_check", (v) => v >= 1n),
+    format("previous_hash", SHA256_HEX, "finance_journal_previous_hash_check"),
+    format("hash", SHA256_HEX, "finance_journal_hash_check"),
+    rule(
+      "finance_journal_reversal_shape_check",
+      ["kind", "reverses_journal_id", "reason"],
+      (row) => {
+        const reversal = at(row, "kind") === "reversal";
+        return reversal === !isNull(at(row, "reverses_journal_id")) && reversal === !isNull(at(row, "reason"));
+      },
+    ),
+    rule(
+      "finance_journal_genesis_check",
+      ["sequence", "previous_journal_id"],
+      (row) => (at(row, "sequence") === 1n) === isNull(at(row, "previous_journal_id")),
+    ),
+  ],
+  finance_journal_line: [
+    numeric("line_no", "finance_journal_line_line_no_check", (v) => Number.isInteger(v) && v >= 1),
+    int8("amount_minor", "finance_journal_line_amount_minor_check", (v) => v !== 0n),
   ],
 } as const satisfies Record<string, readonly CheckRule[]>;
 

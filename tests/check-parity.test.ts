@@ -87,11 +87,15 @@ import {
   accountLink,
   reviewCase,
   type Verdict,
+  financeAccount,
+  financeJournal,
+  postJournal,
+  seedBooks,
 } from "./support/rows.js";
 
 const url = process.env.DATABASE_URL;
 
-const TABLES = `reputation_signal, notification, notification_recipient, membership,
+const TABLES = `finance_journal_line, finance_journal, finance_account, reputation_signal, notification, notification_recipient, membership,
   session, principal, account_link_review_case, account_link, identity_link, identity_public_handle, identity, fulfillment, ledger_entry,
   ledger_transaction, payment_authorization, wallet, usage_record,
   subscription_period, subscription, plan_grant, plan, event_delivery,
@@ -134,6 +138,11 @@ interface Unprobeable {
 }
 
 const UNPROBEABLE: readonly Unprobeable[] = [
+  {
+    constraint: "finance_journal_previous_hash_check",
+    why: "the BEFORE INSERT trigger finance_journal_chain refuses every previous_hash that is not the zero hash (genesis) or the predecessor's stored hash, and Postgres runs BEFORE row triggers ahead of CHECK constraints, so a malformed value is always refused by the trigger first and never reaches this CHECK; the chain refusal itself is probed in tests/trigger-parity.test.ts",
+    declared: true,
+  },
   {
     constraint: "idempotency_key_state_ck",
     why: "the state is the store's own: `claim` writes 'claimed' and `complete` writes 'completed', and no caller supplies one — the same reason the outbox and inbound-event status checks are here",
@@ -203,6 +212,78 @@ const UNPROBEABLE: readonly Unprobeable[] = [
 ];
 
 const CASES: readonly CheckCase[] = [
+  // ---- finance books (migration 0030) ------------------------------------
+  ...(
+    [
+      ["finance_account_book_check", "an account in a book ADR 0029 does not define", { book: "ledger" }],
+      ["finance_account_kind_check", "an account of a kind no report can classify", { kind: "cash" }],
+      ["finance_account_code_check", "an account code that is not a stable lower-case key", { code: "Market Fees" }],
+      ["finance_account_currency_check", "an account in a currency that is not ISO 4217", { currency: "sar" }],
+    ] as const
+  ).map(([constraint, what, change]): CheckCase => ({
+    constraint,
+    what,
+    async probe(store) {
+      return refuse(() => store.books.insertAccount(broken(financeAccount(), change), NO_SCOPE));
+    },
+  })),
+  ...(
+    [
+      ["finance_journal_book_check", "a journal in a book ADR 0029 does not define", { book: "ledger" }, []],
+      ["finance_journal_currency_check", "a journal in a currency that is not ISO 4217", { currency: "sar" }, []],
+      ["finance_journal_kind_check", "a journal that is neither a posting nor a reversal", { kind: "edit" }, []],
+      ["finance_journal_idempotency_key_check", "a journal no retry can be matched to", { idempotency_key: " " }, []],
+      ["finance_journal_request_sha256_check", "a request digest that is not a SHA-256", { request_sha256: "XYZ" }, []],
+      ["finance_journal_source_reference_check", "money moved for no stated reason", { source_reference: " " }, []],
+      ["finance_journal_settlement_reference_check", "a settlement reference that names nothing", { settlement_reference: " " }, []],
+      ["finance_journal_reason_check", "a blank reason", { reason: " " }, ["finance_journal_reversal_shape_check"]],
+      ["finance_journal_line_count_check", "a journal of one line, which cannot balance", { line_count: 1 }, []],
+      ["finance_journal_sequence_check", "a journal before the start of its book", { sequence: 0n }, ["finance_journal_genesis_check"]],
+      ["finance_journal_hash_check", "a journal whose digest is not a SHA-256", { hash: "XYZ" }, []],
+      [
+        "finance_journal_reversal_shape_check",
+        "a reversal that names no journal it reverses",
+        { kind: "reversal", reverses_journal_id: null, reason: "parity" },
+        [],
+      ],
+      [
+        "finance_journal_genesis_check",
+        "a journal past the start of its book that chains to nothing",
+        { sequence: 2n },
+        [],
+      ],
+    ] as const
+  ).map(([constraint, what, change, also]): CheckCase => ({
+    constraint,
+    what,
+    alsoViolates: also,
+    async probe(store) {
+      const accounts = await seedBooks(store);
+      const posted = await financeJournal(store, accounts);
+      return refuse(() => postJournal(store, { ...posted, journal: broken(posted.journal, change) }));
+    },
+  })),
+  {
+    constraint: "finance_journal_line_line_no_check",
+    what: "a line numbered before the first",
+    async probe(store) {
+      const accounts = await seedBooks(store);
+      const posted = await financeJournal(store, accounts, {}, undefined, { line_no: 0 });
+      return refuse(() => postJournal(store, posted));
+    },
+  },
+  {
+    constraint: "finance_journal_line_amount_minor_check",
+    what: "a line that moves nothing",
+    async probe(store) {
+      const accounts = await seedBooks(store);
+      const posted = await financeJournal(store, accounts, {}, [
+        [accounts[0].account_id, 0n],
+        [accounts[1].account_id, 0n],
+      ]);
+      return refuse(() => postJournal(store, posted));
+    },
+  },
   // ---- audit -------------------------------------------------------------
   {
     constraint: "audit_entry_actor_type_check",

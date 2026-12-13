@@ -69,11 +69,15 @@ import {
   seedGeography,
   reviewCase,
   type Verdict,
+  financeAccount,
+  financeJournal,
+  postJournal,
+  seedBooks,
 } from "./support/rows.js";
 
 const url = process.env.DATABASE_URL;
 
-const TABLES = `reputation_signal, notification, notification_recipient, membership,
+const TABLES = `finance_journal_line, finance_journal, finance_account, reputation_signal, notification, notification_recipient, membership,
   session, principal, account_link_review_case, account_link, identity_link, identity_public_handle, identity, fulfillment, ledger_entry,
   ledger_transaction, payment_authorization, wallet, usage_record,
   subscription_period, subscription, plan_grant, plan, event_delivery,
@@ -106,6 +110,75 @@ interface ParityCase {
 }
 
 const CASES: readonly ParityCase[] = [
+  // ---- finance books (migration 0030) ------------------------------------
+  {
+    rule: "finance_account_book_code_currency_key",
+    what: "one account code meaning two accounts in one book and currency",
+    refusal: "error",
+    async probe(store) {
+      const first = financeAccount("market");
+      await store.books.insertAccount(first, NO_SCOPE);
+      return refuse(() =>
+        store.books.insertAccount({ ...financeAccount("market"), code: first.code }, NO_SCOPE),
+      );
+    },
+  },
+  {
+    rule: "finance_journal_book_idempotency_key_key",
+    what: "one idempotency key posting twice into one book",
+    refusal: "error",
+    async probe(store) {
+      const accounts = await seedBooks(store);
+      const first = await financeJournal(store, accounts);
+      await postJournal(store, first);
+      const second = await financeJournal(store, accounts, { idempotency_key: first.journal.idempotency_key });
+      return refuse(() => postJournal(store, second));
+    },
+  },
+  {
+    rule: "finance_journal_book_sequence_key",
+    what: "two journals claiming one place in a book's chain, so the chain forks",
+    refusal: "error",
+    async probe(store) {
+      const accounts = await seedBooks(store);
+      const genesis = await financeJournal(store, accounts);
+      await postJournal(store, genesis);
+      const next = await financeJournal(store, accounts);
+      await postJournal(store, next);
+      // A sibling of `next`: same predecessor, same sequence, a valid link.
+      const fork = await financeJournal(store, accounts, {
+        sequence: 2n,
+        previous_journal_id: genesis.journal.journal_id,
+        previous_hash: genesis.journal.hash,
+      });
+      return refuse(() => postJournal(store, fork));
+    },
+  },
+  {
+    rule: "finance_journal_reverses_journal_id_key",
+    what: "one posting reversed twice, so the correction is counted twice",
+    refusal: "error",
+    async probe(store) {
+      const accounts = await seedBooks(store);
+      const original = await financeJournal(store, accounts);
+      await postJournal(store, original);
+      const mirror = original.lines.map((line) => [line.account_id, -line.amount_minor] as const);
+      const reversal = { kind: "reversal" as const, reverses_journal_id: original.journal.journal_id, reason: "parity" };
+      await postJournal(store, await financeJournal(store, accounts, reversal, mirror));
+      return refuse(async () => postJournal(store, await financeJournal(store, accounts, reversal, mirror)));
+    },
+  },
+  {
+    rule: "finance_journal_line_journal_id_line_no_key",
+    what: "two lines numbered alike in one journal, so a line can shadow another",
+    refusal: "error",
+    async probe(store) {
+      const accounts = await seedBooks(store);
+      const posted = await financeJournal(store, accounts);
+      const lines = posted.lines.map((line) => ({ ...line, line_no: 1 }));
+      return refuse(() => postJournal(store, { journal: posted.journal, lines }));
+    },
+  },
   {
     rule: "identity_legacy_idx",
     what: "one legacy record imported twice as two identities",

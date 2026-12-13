@@ -75,6 +75,15 @@ directive also forbids duplicating central services. Two shapes were possible:
 - No production payment is possible until the owner supplies real merchant
   accounts per book and approves activation; sandbox is the default.
 
+## Implementation status
+
+- 2026-12-13 — §1–§5 first slice: migration 0030 (`finance_account`, `finance_journal`,
+  `finance_journal_line`), `src/modules/books/`, both backends, parity-gated. Balanced,
+  single-book/single-currency, append-only journals, mirrored reversals, idempotency per book and a
+  per-book hash chain are database-enforced. Not exposed over HTTP yet. See `docs/finance-books.md`.
+- §6 policies: `src/modules/money/policy-engine.ts` (non_production only).
+- §7–§8 payment layer: not started.
+
 ## Not decided here
 
 - The actual commission rates, plan prices, fees and tax registration — owner.
