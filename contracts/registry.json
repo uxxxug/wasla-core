@@ -268,6 +268,13 @@
             "tests/core-pin.test.ts"
           ]
         }
+      ],
+      "ignoreReferences": [
+        {
+          "repo": "wasla-trust",
+          "path": "tests/core-live/events-ingress.test.ts",
+          "reason": "Trust's real-CORE test submits core.identity.verified with Trust's credential only to prove CORE answers 403 (a producer may not assert core.*); Trust never produces it."
+        }
       ]
     },
     {
@@ -1779,6 +1786,20 @@
             "scripts/live/core-interop-live.ts",
             "tests/unit/core-event-shipper.test.ts"
           ]
+        },
+        {
+          "repo": "wasla-trust",
+          "role": "consumer",
+          "status": "implemented",
+          "evidence": [
+            "src/events/outbox-relay.ts",
+            "migrations/0008_outbox_delivery.sql"
+          ],
+          "tests": [
+            "tests/conformance/outbox-relay.test.ts",
+            "tests/core-live/events-ingress.test.ts"
+          ],
+          "note": "Trust outbox relay (PRs #78, #80): delivers trust_outbox rows to CORE POST /v1/events with the wasla-trust service credential, in per-entity order, exponential backoff, 401/403 halts the run. Off unless TRUST_OUTBOX_RELAY=on; not deployed. Tested against a stub CORE over HTTP (conformance, memory and PostgreSQL) and against a real CORE at the pinned commit in Trust's core-live CI job (events-ingress.test.ts)."
         }
       ]
     },
@@ -2102,19 +2123,21 @@
             "contracts/events/trust.verification.changed.v1.schema.json",
             "src/events/trust-verification.ts",
             "src/http/boot.ts",
-            "migrations/0007_contact_channels.sql"
+            "migrations/0007_contact_channels.sql",
+            "src/events/outbox-relay.ts"
           ],
           "tests": [
             "tests/trust-verification-event.test.ts",
-            "tests/pg/contact-integrity.test.ts"
+            "tests/pg/contact-integrity.test.ts",
+            "tests/core-live/contract-pin.test.ts"
           ],
-          "note": "Trust TR-10 (PR #76) writes the event to trust_outbox in the same transaction as the verification-case transition. No relay delivers it to CORE yet; that relay is Trust's next step."
+          "note": "Trust TR-10 (PR #76) writes the event to trust_outbox in the same transaction as the verification-case transition. Trust's outbox relay (PRs #78, #80; src/events/outbox-relay.ts) delivers it to CORE POST /v1/events, checked against a real CORE at Trust's pin in the core-live CI job (tests/core-live/events-ingress.test.ts); the relay is off by default and not deployed. tests/core-live/contract-pin.test.ts fails Trust's CI if its copy of this schema differs from CORE's (X3)."
         },
         {
           "repo": "wasla-core",
           "role": "consumer",
           "status": "deferred",
-          "note": "CORE admits it at POST /v1/events for the wasla-trust credential (trust.* only; normalize.ts refuses grants_permissions other than false) and holds it durably, but no CORE subscriber acts on it: a verification level grants nothing (owner decision), and what CORE should do with it is not decided."
+          "note": "CORE admits it at POST /v1/events for the wasla-trust credential only (INGRESS_PRODUCERS wasla-trust -> trust.*; normalize.ts refuses any payload outside this schema and grants_permissions other than false) and holds it durably in inbound_event, where the dispatcher marks it processed; no CORE subscriber acts on it: a verification level grants nothing (owner decision), and what CORE should do with it is not decided. CORE does not fan trust.* out to other products (its subscriptions deliver CORE's own outbox). The generic envelope.schema.json still lists core/move/market only: this schema is a complete, self-contained envelope for Trust's event, and tests/trust-envelope-admission.test.ts keeps the two consistent with the ingress map (docs/governance/CONTRACT_REGISTRY.md §2.1)."
         }
       ]
     }
@@ -2198,16 +2221,5 @@
       "pattern": "\"commit\":\\s*\"([0-9a-f]{40})\""
     }
   ],
-  "waivers": [
-    {
-      "kind": "pin",
-      "repo": "wasla-trust",
-      "coreSha": "e86dcbf9b01acc63a790525de274abc0895c28ac",
-      "contracts": [
-        "trust.verification.changed.v1"
-      ],
-      "reason": "Registering Trust-owned trust.verification.changed v1 in CORE is additive: the contract did not exist at Trust's pin. Trust bumps WASLA_CORE_SHA to this merge in its own PR, which retires this waiver.",
-      "expires": "2026-12-27"
-    }
-  ]
+  "waivers": []
 }
