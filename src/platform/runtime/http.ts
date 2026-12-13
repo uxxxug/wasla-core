@@ -1,6 +1,7 @@
 import { createServer, type Server } from "node:http";
 import { createCoreApp } from "../../app.js";
 import { openPersistence, type OpenedPersistence } from "./persistence.js";
+import { parsePaymentsConfig } from "../../modules/payments/config.js";
 
 export interface RunningHttp {
   port: number;
@@ -21,7 +22,16 @@ function log(component: string, message: string, extra: Record<string, unknown> 
  */
 export async function startHttp(env: NodeJS.ProcessEnv = process.env): Promise<RunningHttp> {
   const opened: OpenedPersistence = openPersistence(env, "http");
-  const app = createCoreApp({ persistence: opened.persistence });
+  // Parsed before anything listens: a live key or an unknown payments mode
+  // refuses start-up (ADR 0029 §8). Unset means disabled.
+  let payments;
+  try {
+    payments = parsePaymentsConfig(env);
+  } catch (error) {
+    await opened.close();
+    throw error;
+  }
+  const app = createCoreApp({ persistence: opened.persistence, payments });
   const port = Number(env["PORT"] ?? 8080);
   const sampleIntervalMs = Number(env["SAMPLE_INTERVAL_MS"] ?? 15_000);
   const server: Server = createServer(app.router.nodeListener());
@@ -57,7 +67,7 @@ export async function startHttp(env: NodeJS.ProcessEnv = process.env): Promise<R
     throw new Error("http listener did not bind a TCP port");
   }
 
-  log("http", `listening on ${address.port}`, { persistence: opened.persistence.kind });
+  log("http", `listening on ${address.port}`, { persistence: opened.persistence.kind, payments: payments.mode });
 
   return {
     port: address.port,

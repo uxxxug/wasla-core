@@ -88,7 +88,7 @@ rate.
 ## Payment layer (`src/modules/payments/`)
 
 A unified port (`provider.ts`) with two adapters, `tap.ts` and `moyasar.ts`, and a gateway
-(`gateway.ts`). Not yet wired into the HTTP app.
+(`gateway.ts`). Wired into the composition root behind `FinanceAccess` (see below); not on HTTP yet.
 
 ### Fail-closed switch (`config.ts`)
 
@@ -141,6 +141,27 @@ The provider payment must carry CORE's `wasla_invoice_id` (and `wasla_book`) met
 - Settlement reports are not fetched from the providers; `recordSettlement` and `reconcile` take
   the report as input.
 
+## Composition root (`src/app.ts`, `src/modules/payments/finance-access.ts`)
+
+`createCoreApp` builds one `FinanceBooksService`, one `FinanceDocumentsService` and one
+`PaymentGateway` on the same persistence bundle and transaction boundary as every other module, and
+exposes them behind `app.finance` (`FinanceAccess`), the only surface a request adapter may call:
+
+| Rule | How |
+|---|---|
+| The credential names the book | role `service` + `service_name` ∈ {`wasla-market`→`market`, `wasla-move`→`move_pro`, `wasla-trust`→`trust`} (`BOOK_FOR_SYSTEM`); anything else is `forbidden`; no input carries a book |
+| Books never see each other | another book's document answers `not_found`, exactly like a missing one |
+| Documents, not journals | no arbitrary journal posting is reachable; the books service only for trial balance and chain verification |
+| Pricing mode is the deployment's | `chargeMode` option, `production` by default (refuses unapproved schedules: `forbidden`/`unapproved_in_production`) |
+| Payments default off | `options.payments` (from `parsePaymentsConfig(env)` in `startHttp`), `disabled` when absent; live keys and unknown modes refuse start-up before the listener binds |
+| Graceful degradation | with payments disabled or a (book, provider) unconfigured, provider operations answer `unavailable` (503, retryable) before any network call; documents, reads and `reconcile` keep working |
+| One provider object, one layer | a provider-taken payment cannot be refunded by `recordRefund` (`invalid_request`/`provider_payment`); the legacy wallet ledger (`MoneyService`, `move.payment.provider_*`) is neither read nor written |
+
+Domain refusals are mapped to the platform vocabulary with the domain code in `details.reason`
+(`financeError`). HTTP routes and their OpenAPI contract are the next slice; the webhook entry point
+(`handleWebhook(book, provider, headers, rawBody)`) is ready for an anonymous, signature-verified
+route.
+
 ## Parity (B-12)
 
 The memory backend restates every rule: 23 CHECKs, 5 foreign keys (all NO ACTION), 6 uniqueness
@@ -157,3 +178,9 @@ backends in the parity suites.
   documented string (SAR and KWD); Moyasar secret; the gateway against in-process fakes of both APIs
   (no network): checkout amounts, forged-amount webhook, duplicate and racing redeliveries, refund
   once per key, cumulative Moyasar refunds, wrong-book metadata.
+- `tests/finance-composition-root.test.ts` — both backends, through `createCoreApp`: book from the
+  credential and refusal of everything else, book separation, production pricing by default,
+  graceful degradation with payments disabled, idempotency including concurrent same-key writes,
+  sandbox webhook verified per (book, provider), provider refund once per key and never past the
+  payment, nothing recorded on provider error/failed/pending, and `startHttp` refusing live keys and
+  unknown modes.
