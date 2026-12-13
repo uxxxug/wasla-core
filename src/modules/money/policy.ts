@@ -69,7 +69,8 @@ export type PolicyRefusal =
   | "invalid_amount"
   | "amount_out_of_range"
   | "invalid_rate"
-  | "invalid_tiering";
+  | "invalid_tiering"
+  | "discount_exceeds_base";
 
 /** A refusal is an ordinary `Error` with a stable reason and the policy named. */
 export class PolicyError extends Error {

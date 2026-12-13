@@ -57,8 +57,8 @@ rounded half-even, explicitly, in `applyRateBps`.
 | `commission_combined` | rounded percentage + `fixed_minor` |
 | `commission_tiered` | the tier whose inclusive `up_to_minor` contains the base sets the rate for the whole base; `null` is the final open band |
 | `fee` | `fixed_minor` + base × `variable_bps` ÷ 10,000 |
-| `discount_percentage` | base × `rate_bps` ÷ 10,000 |
-| `discount_fixed` | `fixed_minor` |
+| `discount_percentage` | base × `rate_bps` ÷ 10,000, refused above the base |
+| `discount_fixed` | `fixed_minor`, refused above the base |
 | `tax` | base × `rate_bps` ÷ 10,000 for a named country |
 | `plan` | `price_minor` |
 
@@ -93,6 +93,7 @@ on it and a test can assert it.
 
 | Reason | When |
 | --- | --- |
+| `discount_exceeds_base` | a discount (fixed, or a percentage above 100%) would take off more than the base; refused, not capped, because a cap is a commercial rule |
 | `unapproved_in_production` | production mode and the provenance is not `approved` |
 | `incomplete_approval` | provenance claims `approved` without a complete record |
 | `invalid_provenance` | no provenance, unknown status, empty source, invalid country |
@@ -124,3 +125,33 @@ The rest of ADR 0029 remains open and is **not** claimed here:
 
 Any HTTP-visible policy field is **blocked** by the X3 contract-governance issue
 and is not added here.
+
+## Audit of 2026-12-13 (after #120)
+
+Re-measured on `main` at `b3eb221`: `applyRateBps` is exact (`BigInt` product,
+remainder-based half-even tie, non-negative operands only, so truncating
+division is floor); every result crosses to `number` once, in `toSafeMinor`;
+`fixed + variable` is summed in `BigInt` before that crossing; `sumMinor` refuses
+an unsafe part or total. The boundary file pins all of it.
+
+One defect was found and fixed here:
+
+- **P2 — a discount could exceed its base.** `discount_fixed` with
+  `fixed_minor = 5000` on a base of `1000` returned `5000`, and a
+  `discount_percentage` of 25,000 bp returned 250% of the base, so
+  `base − discount` was a negative charge. Now refused as
+  `discount_exceeds_base` (equal to the base is allowed). Not capped, because a
+  cap is a commercial rule. Tests: "a discount never exceeds its base" in
+  `tests/finance-policy-boundaries.test.ts`; three of them fail on the old code.
+
+Recorded, not changed, because each one is a policy decision rather than a bug:
+
+- **P3 — fixed amounts carry no currency.** `fixed_minor` on a commission, fee or
+  discount is minor units of *some* currency; only `plan` names one. A SAR fee
+  (exponent 2) applied to a KWD base (exponent 3) is off by 10×, and nothing
+  refuses it. A `currency` on every fixed-amount policy, checked against the
+  base's currency, closes it; it changes the policy shape, so it waits for the
+  first real (owner-approved) fixed value.
+- **P3 — commission, fee and tax rates above 10,000 bp are accepted.** A
+  commission above 100% of the base is arithmetically exact and refused only at
+  the safe-range bound. Whether a rate ceiling exists is an owner rule.

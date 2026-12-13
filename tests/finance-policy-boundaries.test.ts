@@ -281,3 +281,43 @@ describe("range checks do not weaken the production refusal", () => {
     expect(production.commission(approved, 100).amount_minor).toBe(200);
   });
 });
+
+describe("a discount never exceeds its base", () => {
+  const percentDiscount = (rate: unknown) => ({
+    kind: "discount_percentage" as const,
+    policy_id: "b-disc-pct",
+    book: "market" as const,
+    rate_bps: rate as number,
+    provenance: nonProduction("test-fixture"),
+  });
+
+  it("refuses a fixed discount larger than the base (it used to return 5000 off a base of 1000)", () => {
+    expect(reasonOf(() => sandbox.discount(fixedDiscount(5_000), 1_000))).toBe("discount_exceeds_base");
+    expect(reasonOf(() => sandbox.discount(fixedDiscount(1), 0))).toBe("discount_exceeds_base");
+  });
+
+  it("refuses a percentage discount above 100% (it used to return 2500 off a base of 1000)", () => {
+    expect(reasonOf(() => sandbox.discount(percentDiscount(25_000), 1_000))).toBe("discount_exceeds_base");
+    expect(reasonOf(() => sandbox.discount(percentDiscount(10_001), 10_000))).toBe("discount_exceeds_base");
+  });
+
+  it("accepts a discount exactly equal to the base, and the remainder is zero", () => {
+    expect(sandbox.discount(fixedDiscount(1_000), 1_000).amount_minor).toBe(1_000);
+    expect(sandbox.discount(percentDiscount(10_000), MAX).amount_minor).toBe(MAX);
+    expect(sumMinor([1_000, -sandbox.discount(fixedDiscount(1_000), 1_000).amount_minor])).toBe(0);
+  });
+
+  it("does not refuse a rate above 100% that rounds back to the base (half-even)", () => {
+    // 1 x 10_001 bp = 1.0001, rounds to 1: equal to the base, so it is allowed.
+    expect(sandbox.discount(percentDiscount(10_001), 1).amount_minor).toBe(1);
+  });
+
+  it("checks the base before the range: an out-of-range discount is still refused as exceeding its base", () => {
+    expect(reasonOf(() => sandbox.discount(percentDiscount(MAX), MAX))).toBe("discount_exceeds_base");
+  });
+
+  it("keeps the production refusal first", () => {
+    const production = new FinancePolicyEngine("production");
+    expect(reasonOf(() => production.discount(fixedDiscount(5_000), 1_000))).toBe("unapproved_in_production");
+  });
+});
