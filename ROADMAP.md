@@ -5,6 +5,19 @@
 > `docs/governance/DOCUMENTATION_RULE.md`. This file is the Core ledger the gate requires for every
 > implementation change.
 
+## 2026-12-13 — DR drill: tamper control always tampers
+
+**Why:** main CI run 49051182660 (`4ee1e01`) failed `restore_refuses_tampered_ciphertext`. The
+control wrote a fixed `X` at offset 200 of random age ciphertext, so whenever that byte already
+held 0x58 (1 in 256) nothing changed and the restore rightly succeeded. That is a flaky test, not
+a restore defect (P3).
+
+**What:** `deploy/backup/dr-drill.sh` flips all bits of the byte and fails if it did not change;
+note in `docs/hosting-readiness.md` §7.
+
+**Verification:** `bash -n`; flip checked locally on byte values 0, 10, 37, 88 (`X`) and 255;
+CI `backup-dr` job on this PR.
+
 ## 2026-12-13 — Finance books ledger, first slice (ADR 0029 §1–§5)
 
 **Why:** ADR 0029 decided one double-entry engine in CORE with separate `market`, `move_pro` and

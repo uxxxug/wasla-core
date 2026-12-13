@@ -145,6 +145,12 @@ write-once replication and verified restore. The separate CI job `backup-dr`
 runs the multi-site drill (`deploy/backup/dr-drill.sh`) and `integration-stack`
 boots CORE with Trust and Tools (`docs/integration-matrix.md` §3).
 
+2026-12-13: the drill's tampered-ciphertext control now flips every bit of
+byte 200 and asserts that the byte changed. It used to write a fixed `X`,
+which did nothing whenever the random ciphertext already held 0x58 (1 run in
+256), so the restore correctly succeeded and the drill failed spuriously
+(main CI run 49051182660 on `4ee1e01`).
+
 ## 8. Measured deployment state (2026-12-08, `main` = `f9209dd`)
 
 Read, not assumed. **CORE is not deployed anywhere.** Status vocabulary: the
