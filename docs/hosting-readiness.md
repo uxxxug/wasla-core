@@ -205,3 +205,10 @@ DATABASE_URL=… npm run geography:seed -- --dataset f.json   # بياناتٌ �
 (بلا `DATABASE_URL`، أو بياناتٌ معلَّمةٌ `test_only`، أو وسيطٌ مجهول، أو ملفٌّ ليس JSON)، و`1` فشلٌ — ومنه بياناتٌ تُخالفُ الصيغة، تُرفَضُ قبلَ أيِّ كتابة.
 على المشغّلِ أن يعامل `3` كإنذارٍ يحتاجُ قرارَ مالك لا كإعادةِ محاولة. التفاصيلُ وما لا تحملُه اللقطةُ
 في [`geography-registry.md`](geography-registry.md).
+
+2026-12-14: `integration-stack` now reaches Core's `POST /v1/tools/access/check`
+from Tools. The stack's person holds no role, so `deploy/stack/contract-checks.mjs`
+expects the fail-closed refusal `403 CORE_PERMISSION_MISSING` for `tools.execute`.
+Before this, the route didn't exist on Core main, Tools got `503
+IDENTITY_UNAVAILABLE`, and the check failed on every Core PR. No hosting setting
+or secret changes.
