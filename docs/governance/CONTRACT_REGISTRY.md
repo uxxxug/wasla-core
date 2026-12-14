@@ -39,6 +39,7 @@
 - **بديله:** كل نوع `trust.*` تقبله الحافة له مخطط غلاف كامل مستقل مالكه `wasla-trust` (اليوم `trust.verification.changed.v1`)، حقوله حقول الغلاف العام نفسها ومغلق، و`producer` و`event_type` فيه ثوابت، و`grants_permissions` ثابت `false`.
 - **الفرض الآلي:** `tests/trust-envelope-admission.test.ts` يفشل إن أُضيف منتج إلى الحافة خارج الغلاف العام، أو قُبل نوع `trust.*` بلا مدخل في السجل أو بمخطط لا يغلّفه كاملًا، أو لم يعد `grants_permissions` ثابتًا `false`.
 - **Core لا يمرّر `trust.*` إلى منتجات أخرى:** الاشتراكات تسلّم صادر Core نفسه فقط، فلا مستهلك للغلاف العام يستلم حدث Trust.
+- **وصول الحدث مُثبَت عبر HTTP حقيقي (CI فقط، لا نشر):** `tests/core-live/outbox-relay-e2e.test.ts` في Trust (#82) يحمل انتقال تحقّق حقيقيًا من PostgreSQL في Trust عبر الناقل إلى Core حقيقي حتى صف `inbound_event` بحالة `processed`، ومسجَّل طرفًا في `POST /v1/events` و`trust.verification.changed.v1`.
 - **إن احتاج منتج ثالث استلام أحداث Trust عبر Core** فذلك غلاف عام جديد (`envelope.v2`) بقرار مالك، يعيش بجانب الحالي (R-3).
 
 ### ٢-ب. السجل الآلي الكامل (مولَّد — لا يُحرَّر يدويًا)

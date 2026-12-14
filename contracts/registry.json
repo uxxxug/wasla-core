@@ -1811,13 +1811,15 @@
           "status": "implemented",
           "evidence": [
             "src/events/outbox-relay.ts",
-            "migrations/0008_outbox_delivery.sql"
+            "migrations/0008_outbox_delivery.sql",
+            "deploy/systemd/trust-outbox-relay.service"
           ],
           "tests": [
             "tests/conformance/outbox-relay.test.ts",
-            "tests/core-live/events-ingress.test.ts"
+            "tests/core-live/events-ingress.test.ts",
+            "tests/core-live/outbox-relay-e2e.test.ts"
           ],
-          "note": "Trust outbox relay (PRs #78, #80): delivers trust_outbox rows to CORE POST /v1/events with the wasla-trust service credential, in per-entity order, exponential backoff, 401/403 halts the run. Off unless TRUST_OUTBOX_RELAY=on; not deployed. Tested against a stub CORE over HTTP (conformance, memory and PostgreSQL) and against a real CORE at the pinned commit in Trust's core-live CI job (events-ingress.test.ts)."
+          "note": "Trust outbox relay (PRs #78, #80): delivers trust_outbox rows to CORE POST /v1/events with the wasla-trust service credential, in per-entity order, exponential backoff, 401/403 halts the run. Off unless TRUST_OUTBOX_RELAY=on; not deployed. Tested against a stub CORE over HTTP (conformance, memory and PostgreSQL) and against a real CORE at the pinned commit in Trust's core-live CI job: events-ingress.test.ts, and outbox-relay-e2e.test.ts (Trust PR #82: a real verification transition on PostgreSQL through the relay to a processed inbound_event row, idempotency, and delivery after a CORE outage). Trust PR #82 also adds a continuous worker (ops:outbox-relay --loop; deploy/systemd example unit, not deployed), a status command and an operator requeue for dead events."
         }
       ]
     },
@@ -2147,7 +2149,8 @@
           "tests": [
             "tests/trust-verification-event.test.ts",
             "tests/pg/contact-integrity.test.ts",
-            "tests/core-live/contract-pin.test.ts"
+            "tests/core-live/contract-pin.test.ts",
+            "tests/core-live/outbox-relay-e2e.test.ts"
           ],
           "note": "Trust TR-10 (PR #76) writes the event to trust_outbox in the same transaction as the verification-case transition. Trust's outbox relay (PRs #78, #80; src/events/outbox-relay.ts) delivers it to CORE POST /v1/events, checked against a real CORE at Trust's pin in the core-live CI job (tests/core-live/events-ingress.test.ts); the relay is off by default and not deployed. tests/core-live/contract-pin.test.ts fails Trust's CI if its copy of this schema differs from CORE's (X3)."
         },

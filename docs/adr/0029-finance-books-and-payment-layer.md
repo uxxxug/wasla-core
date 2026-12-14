@@ -82,6 +82,11 @@ directive also forbids duplicating central services. Two shapes were possible:
   single-book/single-currency, append-only journals, mirrored reversals, idempotency per book and a
   per-book hash chain are database-enforced. Not exposed over HTTP yet. See `docs/finance-books.md`.
 - §6 policies: `src/modules/money/policy-engine.ts` (non_production only).
+- 2026-12-13 — §6 charge engine: currency-exponent table, named rounding modes, a configurable
+  schedule (discounts, fixed + variable fees, inclusive/exclusive tax, fixed/rate/tiered commission,
+  payee fees) with a proven conservation identity, and balanced posting templates (capture,
+  proportional refund series, dispute, settlement, payout). No migration; every shipped template is
+  null and non_production. See `docs/finance-charges.md`.
 - §7–§8 payment layer: not started.
 
 ## Not decided here

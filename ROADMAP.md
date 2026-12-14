@@ -5,6 +5,49 @@
 > `docs/governance/DOCUMENTATION_RULE.md`. This file is the Core ledger the gate requires for every
 > implementation change.
 
+## 2026-12-13 — Finance books: currency exponents, explicit rounding, charge engine, posting templates
+
+**Why:** ADR 0029 §6 requires a flexible, configurable engine for discounts, fixed and variable fees,
+taxes and commissions in minor units with explicit rounding. The books (migration 0030) could post a
+balanced journal but nothing could compute one from a sale, and no table said how many decimals a
+currency has.
+
+**What:**
+- `src/modules/books/currency.ts`: closed ISO 4217 exponent table (SAR 2, KWD 3, JPY 0, …); unknown
+  currencies and excess decimals refused.
+- `src/modules/books/rounding.ts`: seven named rounding modes, bigint-exact `divideRounded`/`applyBps`/
+  `prorate`, deterministic largest-remainder `allocate`.
+- `src/modules/books/charges.ts`: `ChargeSchedule` per book and currency; `computeCharge` with a proven
+  conservation identity; the policy engine's provenance and approval gate (`assertUsable`, now
+  exported) refuses unapproved schedules in production. Shipped templates are all `null`,
+  `non_production`.
+- `src/modules/books/postings.ts`: balanced role templates (the party paid out is a neutral `payee`;
+  CORE owns no Market seller entity, ADR 0018) for capture, proportional refund series,
+  dispute, settlement and payout, bound to a book's accounts.
+
+**Not done (deliberately):** no migration, no HTTP route, no event. No rate, price, fee or tax value
+is approved or shipped. Proportional refund unwinding (commission returns with a refund) is a neutral
+default pending an owner decision. Invoices, refunds and disputes as stored objects, settlement and
+reconciliation records, and the Tap/Moyasar layer are the next slices.
+
+**Verification:**
+- `tests/finance-charges.test.ts` (32 tests): hand-computed example, inclusive tax, tiers, refusals,
+  production approval, `MAX_SAFE_INTEGER`/`int8` bounds, a seeded 2000-case conservation fuzz, a
+  partial-refund-series fuzz. On memory and PostgreSQL 18, capture + refunds give a zero trial
+  balance, cross-book posting is refused, and 8 concurrent retries give one journal.
+
+## 2026-12-13 — Registry: Trust's relay operations and real-CORE end-to-end test declared
+
+**Why:** Trust #82 adds a continuous relay worker (`deploy/systemd/trust-outbox-relay.service` example unit)
+and `tests/core-live/outbox-relay-e2e.test.ts`, which carries a real verification transition from Trust's
+PostgreSQL through the relay to a processed `inbound_event` row in a real CORE. Both reference
+`POST /v1/events` / `trust.verification.changed` v1, so they are undeclared (X2) until registered.
+
+**What:** `POST /v1/events` Trust party gains the unit (evidence) and the e2e test; `trust.verification.changed.v1`
+producer tests gain the e2e test. No contract changes.
+
+**Verification:** `check-contract-registry --repos` against Trust main with #82: 103 entries, checks passed.
+
 ## 2026-12-13 — Registry: Trust's outbox relay declared, spent `e86dcbf` waiver retired
 
 **Why:** Trust #77–#80 shipped the outbox relay to `POST /v1/events` and bumped its CORE pin to `0453cb3`.
@@ -8748,6 +8791,12 @@ in a change that touches no verifier file, and the next change moves the files t
 - سُجِّلَ دونَ تغيير (قرارُ سياسة): المبالغُ الثابتةُ بلا عملة (P3)، ونِسَبُ العمولةِ والرسومِ والضريبةِ فوقَ 100% مقبولة (P3).
   التفاصيلُ في [`docs/finance-policies.md`](docs/finance-policies.md).
 
+## 2026-12-14 · CI: مصدرُ apt خارجيٌّ لا يُسقِطُ تمرينَ التعافي
+
+- قِيسَ في التشغيل 49204148294: `packages.microsoft.com` في صورةِ المشغِّلِ أجابَ `403`، فخرجَ `apt-get update` بـ100 قبلَ
+  أن يبدأَ «Multi-site backup and DR drill»؛ فلم يكن سقوطُه حكماً على النسخِ الاحتياطيّ. الوظيفتانِ `container` و`backup-dr`
+  تحذفانِ ذلك المصدرَ قبلَ `apt-get`، والتمرينُ وخطواتُه السبعُ والعشرونَ كما هي. التفاصيلُ في
+  [`docs/governance/OPS_CI_GATES.md`](docs/governance/OPS_CI_GATES.md).
 ## 2026-12-13 · صلاحيّاتُ منصّةِ الأدوات: `tools.execute` و`tools.approve` عبرَ عمليّةٍ إضافيّة
 
 - المطلوب (التوجيه §12): أن تُقرِّرَ CORE صلاحيّةَ `tools.execute` قبلَ كلِّ تشغيلٍ في منصّةِ الأدوات (`uxxxug/wasla-tools`).
