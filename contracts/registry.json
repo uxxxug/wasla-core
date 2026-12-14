@@ -616,9 +616,10 @@
           ],
           "tests": [
             "services/marketplace/src/__tests__/customer-reviews.integration.test.ts",
-            "services/marketplace/src/__tests__/customer-review.test.ts"
+            "services/marketplace/src/__tests__/customer-review.test.ts",
+            "services/marketplace/src/__tests__/customer-reviews-core.e2e.test.ts"
           ],
-          "note": "Market ADR-078 (PR #56): store reviews write the signal into a durable outbox in the same transaction, and `review-relay` sends it to POST /v1/events. Tested in-process with a substitute sender; core-e2e does not yet send review signals to a real CORE."
+          "note": "Market ADR-078 (PR #56): store reviews write the signal into a durable outbox in the same transaction, and `review-relay` sends it to POST /v1/events. Tested in-process with a substitute sender; Market PR #58 adds customer-reviews-core.e2e.test.ts: the core-e2e job relays real review signals (rated and retracted) to a real CORE and reads them back."
         }
       ]
     },
@@ -649,7 +650,8 @@
           ],
           "tests": [
             "services/marketplace/src/__tests__/customer-reviews.integration.test.ts",
-            "packages/core-client/src/__tests__/client.test.ts"
+            "packages/core-client/src/__tests__/client.test.ts",
+            "services/marketplace/src/__tests__/customer-reviews-core.e2e.test.ts"
           ],
           "note": "Market ADR-078 (PR #56): store reviews write the signal into a durable outbox in the same transaction, and `review-relay` sends it to POST /v1/events. Tested in-process with a substitute sender; core-e2e does not yet send review signals to a real CORE."
         }
@@ -1021,7 +1023,8 @@
             "packages/core-client/src/client.ts"
           ],
           "tests": [
-            "services/marketplace/src/__tests__/core-owner-http.integration.test.ts"
+            "services/marketplace/src/__tests__/core-owner-http.integration.test.ts",
+            "services/marketplace/src/__tests__/customer-reviews-core.e2e.test.ts"
           ],
           "note": "Production path: services/marketplace/src/http/core-identity-directory.ts verifies a store owner's Core identity through CoreClient.getIdentity (client.ts holds the literal path)."
         }
@@ -1530,6 +1533,21 @@
           "repo": "wasla-tools",
           "path": "tests/identity.test.ts",
           "reason": "exercises the Tool Plane's own /v1/plans route, not Core"
+        },
+        {
+          "repo": "wasla-tools",
+          "path": "tests/approval-binding.test.ts",
+          "reason": "exercises the Tool Plane's own /v1/plans route, not Core"
+        },
+        {
+          "repo": "wasla-tools",
+          "path": "tests/control-harness.ts",
+          "reason": "exercises the Tool Plane's own /v1/plans route, not Core"
+        },
+        {
+          "repo": "wasla-tools",
+          "path": "tests/control-plane.test.ts",
+          "reason": "exercises the Tool Plane's own /v1/plans route, not Core"
         }
       ]
     },
@@ -1561,6 +1579,21 @@
           "repo": "wasla-tools",
           "path": "tests/identity.test.ts",
           "reason": "exercises the Tool Plane's own /v1/plans route, not Core"
+        },
+        {
+          "repo": "wasla-tools",
+          "path": "tests/approval-binding.test.ts",
+          "reason": "exercises the Tool Plane's own /v1/plans route, not Core"
+        },
+        {
+          "repo": "wasla-tools",
+          "path": "tests/control-harness.ts",
+          "reason": "exercises the Tool Plane's own /v1/plans route, not Core"
+        },
+        {
+          "repo": "wasla-tools",
+          "path": "tests/control-plane.test.ts",
+          "reason": "exercises the Tool Plane's own /v1/plans route, not Core"
         }
       ]
     },
@@ -1571,7 +1604,14 @@
       "owner": "wasla-core",
       "version": "v1",
       "compatibility": "OpenAPI v1: additive changes only (new optional request fields, new response fields, new operations); breaking changes require /v2 (R-2).",
-      "parties": []
+      "parties": [],
+      "ignoreReferences": [
+        {
+          "repo": "wasla-tools",
+          "path": "tests/control-plane.test.ts",
+          "reason": "exercises the Tool Plane's own /v1/plans route, not Core"
+        }
+      ]
     },
     {
       "id": "POST /v1/plans/{plan_id}/activate",
@@ -2069,6 +2109,13 @@
           "tests": [],
           "note": "Client method only (packages/core-client/src/client.ts). No Market production path calls it: the customer and driver bot edges wire issueSession/exchangeSession/revokeSession to ports that throw, and Market users (WS- ids) have no Core identity link. Re-mark implemented when a deployed Market path calls it, with a test."
         }
+      ],
+      "ignoreReferences": [
+        {
+          "repo": "wasla-market",
+          "path": "services/marketplace/src/__tests__/customer-reviews-core.e2e.test.ts",
+          "reason": "the core-e2e test reads CORE reputation with an operator credential to verify that relayed review signals arrived; no Market production path consumes this operation"
+        }
       ]
     },
     {
@@ -2078,7 +2125,14 @@
       "owner": "wasla-core",
       "version": "v1",
       "compatibility": "OpenAPI v1: additive changes only (new optional request fields, new response fields, new operations); breaking changes require /v2 (R-2).",
-      "parties": []
+      "parties": [],
+      "ignoreReferences": [
+        {
+          "repo": "wasla-market",
+          "path": "services/marketplace/src/__tests__/customer-reviews-core.e2e.test.ts",
+          "reason": "the core-e2e test reads CORE reputation with an operator credential to verify that relayed review signals arrived; no Market production path consumes this operation"
+        }
+      ]
     },
     {
       "id": "POST /v1/trust/commands",
@@ -2150,7 +2204,8 @@
             "tests/trust-verification-event.test.ts",
             "tests/pg/contact-integrity.test.ts",
             "tests/core-live/contract-pin.test.ts",
-            "tests/core-live/outbox-relay-e2e.test.ts"
+            "tests/core-live/outbox-relay-e2e.test.ts",
+            "tests/admin-outbox-http.test.ts"
           ],
           "note": "Trust TR-10 (PR #76) writes the event to trust_outbox in the same transaction as the verification-case transition. Trust's outbox relay (PRs #78, #80; src/events/outbox-relay.ts) delivers it to CORE POST /v1/events, checked against a real CORE at Trust's pin in the core-live CI job (tests/core-live/events-ingress.test.ts); the relay is off by default and not deployed. tests/core-live/contract-pin.test.ts fails Trust's CI if its copy of this schema differs from CORE's (X3)."
         },

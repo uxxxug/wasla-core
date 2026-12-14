@@ -8797,6 +8797,18 @@ in a change that touches no verifier file, and the next change moves the files t
   أن يبدأَ «Multi-site backup and DR drill»؛ فلم يكن سقوطُه حكماً على النسخِ الاحتياطيّ. الوظيفتانِ `container` و`backup-dr`
   تحذفانِ ذلك المصدرَ قبلَ `apt-get`، والتمرينُ وخطواتُه السبعُ والعشرونَ كما هي. التفاصيلُ في
   [`docs/governance/OPS_CI_GATES.md`](docs/governance/OPS_CI_GATES.md).
+
+## 2026-12-14 · السجلّ: إعلانُ مراجعِ المستهلكين الجديدة (X2) بعدَ دمجِ Market #58 وTools وTrust
+
+- قِيسَ: فحصُ «Contract registry matches all five repositories» يقرأُ رؤوسَ `main` للمستهلكين، فسقطَ على كلِّ طلبٍ في CORE
+  بثلاثَ عشرةَ مشكلةَ X2 لا علاقةَ لها بتلك الطلبات: اختبارُ Market الحقيقيّ `customer-reviews-core.e2e.test.ts` (#58)،
+  واختباراتُ Tools لمسارِها الخاصّ `/v1/plans`، واختبارُ Trust `tests/admin-outbox-http.test.ts`.
+- الإعلان: الاختبارُ الحقيقيّ لـMarket صارَ ضمنَ اختباراتِ منتجِ `market.review.rated.v1`/`market.review.retracted.v1` ومستهلكِ
+  `GET /v1/identities/{identity_id}`، وحُدِّثت ملاحظةُ «core-e2e لا يرسلُ بعدُ». قراءتُه لسمعةِ CORE بصلاحيّةِ مشغّلٍ تحقّقٌ داخلَ
+  الاختبار لا مستهلكٌ إنتاجيّ، فأُعلِنت `ignoreReferences` بسبب. مراجعُ Tools لـ`/v1/plans` مسارُ Tools نفسِه (كما أُعلِنَ سابقاً
+  لملفّاتٍ أخرى). اختبارُ Trust أُضيفَ لاختباراتِ المنتج. لم تُخفَّف البوّابة.
+- التحقّق: `check-contract-registry.mjs --repos` محلّيّاً ضدَّ رؤوسِ `main` الخمسة: 0 مشكلة؛ وجدولُ
+  `docs/governance/CONTRACT_REGISTRY.md` أُعيدَ توليدُه. لا تغييرَ في الشيفرة.
 ## 2026-12-13 · صلاحيّاتُ منصّةِ الأدوات: `tools.execute` و`tools.approve` عبرَ عمليّةٍ إضافيّة
 
 - المطلوب (التوجيه §12): أن تُقرِّرَ CORE صلاحيّةَ `tools.execute` قبلَ كلِّ تشغيلٍ في منصّةِ الأدوات (`uxxxug/wasla-tools`).
