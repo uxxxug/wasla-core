@@ -87,7 +87,7 @@
 | `GET /v1/geography/countries/{country_code}/regions` | http | core | v1 | core | لا مستهلك خارجي | — | — |
 | `GET /v1/geography/regions/{region_id}/cities` | http | core | v1 | core | لا مستهلك خارجي | — | — |
 | `GET /v1/geography/service-areas/resolve` | http | core | v1 | core | لا مستهلك خارجي | — | — |
-| `GET /v1/identities/{identity_id}` | http | core | v1 | core | market (implemented) | — | market:`services/marketplace/src/__tests__/core-owner-http.integration.test.ts` |
+| `GET /v1/identities/{identity_id}` | http | core | v1 | core | market (implemented) | — | market:`services/marketplace/src/__tests__/core-owner-http.integration.test.ts`<br>market:`services/marketplace/src/__tests__/customer-reviews-core.e2e.test.ts` |
 | `GET /v1/notification-recipients` | http | core | v1 | core | لا مستهلك خارجي | market (test-only) | market:`services/delivery/src/__tests__/core-cross-system.integration.test.ts` |
 | `GET /v1/notifications` | http | core | v1 | core | لا مستهلك خارجي | market (test-only) | market:`services/delivery/src/__tests__/core-cross-system.integration.test.ts` |
 | `GET /v1/organizations/{organization_id}` | http | core | v1 | core | لا مستهلك خارجي | — | — |
@@ -103,8 +103,8 @@
 | `GET /v1/wallets/{wallet_id}/balance` | http | core | v1 | core | لا مستهلك خارجي | — | — |
 | `market.notification.requested.v1` | event | market | v1 | market (implemented) | core (implemented) | — | market:`packages/core-client/src/__tests__/client.test.ts`<br>market:`services/delivery/src/__tests__/core-cross-system.integration.test.ts`<br>market:`services/delivery/src/__tests__/core-notification.integration.test.ts` |
 | `market.order.created.v1` | event | market | v1 | market (implemented) | core (implemented) | move-pro (test-only) | market:`packages/core-client/src/__tests__/client.test.ts`<br>market:`packages/core-client/src/__tests__/core.integration.test.ts`<br>market:`services/delivery/src/__tests__/core-bridge.integration.test.ts` |
-| `market.review.rated.v1` | event | market | v1 | market (implemented) | core (implemented) | — | market:`services/marketplace/src/__tests__/customer-reviews.integration.test.ts`<br>market:`services/marketplace/src/__tests__/customer-review.test.ts` |
-| `market.review.retracted.v1` | event | market | v1 | market (implemented) | core (implemented) | — | market:`services/marketplace/src/__tests__/customer-reviews.integration.test.ts`<br>market:`packages/core-client/src/__tests__/client.test.ts` |
+| `market.review.rated.v1` | event | market | v1 | market (implemented) | core (implemented) | — | market:`services/marketplace/src/__tests__/customer-reviews.integration.test.ts`<br>market:`services/marketplace/src/__tests__/customer-review.test.ts`<br>market:`services/marketplace/src/__tests__/customer-reviews-core.e2e.test.ts` |
+| `market.review.retracted.v1` | event | market | v1 | market (implemented) | core (implemented) | — | market:`services/marketplace/src/__tests__/customer-reviews.integration.test.ts`<br>market:`packages/core-client/src/__tests__/client.test.ts`<br>market:`services/marketplace/src/__tests__/customer-reviews-core.e2e.test.ts` |
 | `move.identity.linked.v1` | event | move-pro | v1 | move-pro (implemented) | core (implemented) | — | move-pro:`deferred/core-integration/migrations/20261213120000_i1_move_identity_linked.sql`<br>move-pro:`deferred/core-integration/migrations/20261214120000_p17_core_identity_linked.sql`<br>move-pro:`deferred/core-integration/tests/core-identity-linked.test.ts` |
 | `move.job.accepted.v1` | event | move-pro | v1 | move-pro (implemented) | core (implemented) | market (test-only) | market:`packages/core-client/src/__tests__/client.test.ts`<br>market:`packages/core-client/src/__tests__/core.integration.test.ts`<br>market:`services/delivery/src/__tests__/core-cross-system.integration.test.ts` |
 | `move.job.completed.v1` | event | move-pro | v1 | move-pro (implemented) | core (implemented) | market (test-only) | market:`services/delivery/src/__tests__/core-cross-system.integration.test.ts`<br>move-pro:`deferred/core-integration/migrations/20260911100000_w4_operational_jobs.sql`<br>move-pro:`deferred/core-integration/migrations/20260911100100_w5_core_inbox_move_outbox.sql` |
@@ -147,6 +147,7 @@
 | `POST /v1/subscriptions` | http | core | v1 | core | لا مستهلك خارجي | — | — |
 | `POST /v1/subscriptions/{subscription_id}/cancel` | http | core | v1 | core | لا مستهلك خارجي | — | — |
 | `POST /v1/subscriptions/{subscription_id}/usage` | http | core | v1 | core | لا مستهلك خارجي | — | — |
+| `POST /v1/tools/access/check` | http | core | v1 | core | tools (implemented) | — | tools:`tests/tool-access.test.ts`<br>tools:`tests/contract-parity.test.ts` |
 | `POST /v1/trust/commands` | http | core | v1 | core | لا مستهلك خارجي | — | — |
 | `POST /v1/wallets` | http | core | v1 | core | لا مستهلك خارجي | — | — |
 | `tool-manifest.v1` | tool-schema | core | v1 | — | tools (implemented) | — | tools:`tests/contract-parity.test.ts` |

@@ -8797,6 +8797,42 @@ in a change that touches no verifier file, and the next change moves the files t
   أن يبدأَ «Multi-site backup and DR drill»؛ فلم يكن سقوطُه حكماً على النسخِ الاحتياطيّ. الوظيفتانِ `container` و`backup-dr`
   تحذفانِ ذلك المصدرَ قبلَ `apt-get`، والتمرينُ وخطواتُه السبعُ والعشرونَ كما هي. التفاصيلُ في
   [`docs/governance/OPS_CI_GATES.md`](docs/governance/OPS_CI_GATES.md).
+
+## 2026-12-14 · فحصُ المكدّسِ وسجلُّ العقود: إغلاقُ حلقةِ `POST /v1/tools/access/check`
+
+- قِيسَ: Tools على `main` (d79e6b3) يسألُ CORE هذه العمليّةَ قبلَ كلِّ تشغيل، فكانَ فحصُ «Cross-repo integration stack» يسقطُ
+  على كلِّ طلبٍ في CORE بـ`503 IDENTITY_UNAVAILABLE` (العمليّةُ غيرُ موجودةٍ في main)، وعلى هذا الطلبِ بـ`403 CORE_PERMISSION_MISSING`
+  لأنّ شخصَ المكدّسِ بلا دور. وفحصُ السجلِّ يسقطُ بمراجعِ Tools غيرِ المعلنة. كلٌّ من هذا الطلبِ و#139 كانَ يحتاجُ الآخرَ ليخضرّ.
+- الإصلاح: دُمِجَ فرعُ #139 هنا؛ وفحصُ المكدّسِ صارَ يشترطُ رفضَ CORE لـ`tools.execute` لشخصٍ بلا دور (403 بعدَ نجاحِ الهويّة) بدلَ
+  رفضِ «خطّةٍ مجهولة»؛ ومستهلكُ Tools أُعلِنَ `implemented` بأدلّتِه واختباراتِه. لم تُخفَّف أيُّ بوّابة: منحُ دورٍ لشخصِ المكدّسِ
+  كانَ سيُخفي الرفضَ نفسَه.
+- التحقّق: `check-contract-registry.mjs --repos` ضدَّ رؤوسِ `main`: 104 عقداً بلا مشكلة. فحصُ المكدّسِ يُثبَتُ في CI.
+
+## 2026-12-14 · السجلّ: إعلانُ مراجعِ المستهلكين الجديدة (X2) بعدَ دمجِ Market #58 وTools وTrust
+
+- قِيسَ: فحصُ «Contract registry matches all five repositories» يقرأُ رؤوسَ `main` للمستهلكين، فسقطَ على كلِّ طلبٍ في CORE
+  بثلاثَ عشرةَ مشكلةَ X2 لا علاقةَ لها بتلك الطلبات: اختبارُ Market الحقيقيّ `customer-reviews-core.e2e.test.ts` (#58)،
+  واختباراتُ Tools لمسارِها الخاصّ `/v1/plans`، واختبارُ Trust `tests/admin-outbox-http.test.ts`.
+- الإعلان: الاختبارُ الحقيقيّ لـMarket صارَ ضمنَ اختباراتِ منتجِ `market.review.rated.v1`/`market.review.retracted.v1` ومستهلكِ
+  `GET /v1/identities/{identity_id}`، وحُدِّثت ملاحظةُ «core-e2e لا يرسلُ بعدُ». قراءتُه لسمعةِ CORE بصلاحيّةِ مشغّلٍ تحقّقٌ داخلَ
+  الاختبار لا مستهلكٌ إنتاجيّ، فأُعلِنت `ignoreReferences` بسبب. مراجعُ Tools لـ`/v1/plans` مسارُ Tools نفسِه (كما أُعلِنَ سابقاً
+  لملفّاتٍ أخرى). اختبارُ Trust أُضيفَ لاختباراتِ المنتج. لم تُخفَّف البوّابة.
+- التحقّق: `check-contract-registry.mjs --repos` محلّيّاً ضدَّ رؤوسِ `main` الخمسة: 0 مشكلة؛ وجدولُ
+  `docs/governance/CONTRACT_REGISTRY.md` أُعيدَ توليدُه. لا تغييرَ في الشيفرة.
+## 2026-12-13 · صلاحيّاتُ منصّةِ الأدوات: `tools.execute` و`tools.approve` عبرَ عمليّةٍ إضافيّة
+
+- المطلوب (التوجيه §12): أن تُقرِّرَ CORE صلاحيّةَ `tools.execute` قبلَ كلِّ تشغيلٍ في منصّةِ الأدوات (`uxxxug/wasla-tools`).
+- قِيسَ على `0453cb3`: إضافةُ أيّ قيمةٍ إلى تعداد `Permission` المنشور تكسرُ v1 وفقَ `scripts/lib/contract-compat.mjs`
+  (إضافةُ قيمةِ تعدادٍ = كاسر، R-3)، وظهرت إخفاقاتُ C1 على `GET /v1/sessions/current` (Market وTrust وTools ونسخةُ Move Pro)
+  و`POST /v1/access/check`. لم تُخفَّف البوّابة.
+- الحلّ الإضافيّ: مجموعةٌ مستقلّة `ToolPermission` (`tools.execute`، `tools.approve`) وعمليّةٌ جديدة `POST /v1/tools/access/check`
+  بمخطّطها الخاص. لا تظهرُ صلاحيّاتُ الأدوات أبداً في `permissions` لأيّ مبدأ في v1، ولا يتغيّرُ أيُّ تعدادٍ قائم.
+- المنحُ: `platform_admin` وحده. منحُها لـ`service` أو `org_admin` قرارُ مالك.
+- الاختبارات: `tests/tools-permissions.test.ts` (5 حالات)، وتحديثُ عدّاداتِ بوّاباتِ الإعلان (64 مساراً موثَّقاً، 38 كتابة، 68 عمليّة).
+- السجلّ: مستهلكٌ `wasla-tools` بحالة `planned` حتى يُدمَجَ عميلُه؛ تنازلان مؤقّتان (حتى 2026-12-27) لدبّوسِ Tools ونسخةِ Move Pro،
+  ويُرفعان حين يرفعُ المستهلكُ دبّوسَه أو يُحدِّثُ نسخته.
+- 2026-12-14 · مراجعة: تعليقُ `authorize()` (عزلُ المستأجر) كان قد انفصلَ عن دالّته بإدراجِ `hasToolPermission()` بينهما؛ أُعيدَ فوقَ
+  `authorize()`. لا تغييرَ سلوك.
 ## 2026-12-13 · الجغرافيا: مستوى المحافظة ونقاطُ الأحياء (ADR 0034)
 
 - الهجرة `0031_geography_governorate_tier`: جدولُ `governorate` بين المنطقةِ والمدينة، و`city.governorate_id` قابلٌ للفراغ،
