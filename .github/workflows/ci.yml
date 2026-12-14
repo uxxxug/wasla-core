@@ -272,6 +272,10 @@ jobs:
 
       - name: Environment for this run (throwaway, generated)
         run: |
+          # The runner image ships third-party apt sources (packages.microsoft.com) this job does not
+          # use; when one answers 403 (run 49204148294, 2026-12-14) `apt-get update` exits 100 and the
+          # drill never starts. Drop them so only Ubuntu and PGDG are consulted.
+          sudo rm -f /etc/apt/sources.list.d/microsoft-prod.list /etc/apt/sources.list.d/microsoft-prod.sources
           sudo apt-get update -qq && sudo apt-get install -y -qq age jq >/dev/null
           # Throwaway restore key for this run only; the backup job receives the
           # public half, the drill below holds the private half.
@@ -420,6 +424,10 @@ jobs:
           node-version: "26"
       - name: Client tools matching the server (pg_dump 17), age, jq
         run: |
+          # The runner image ships third-party apt sources (packages.microsoft.com) this job does not
+          # use; when one answers 403 (run 49204148294, 2026-12-14) `apt-get update` exits 100 and the
+          # drill never starts. Drop them so only Ubuntu and PGDG are consulted.
+          sudo rm -f /etc/apt/sources.list.d/microsoft-prod.list /etc/apt/sources.list.d/microsoft-prod.sources
           sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y >/dev/null
           sudo apt-get install -y -qq postgresql-client-17 age jq >/dev/null
           echo "/usr/lib/postgresql/17/bin" >> "$GITHUB_PATH"
