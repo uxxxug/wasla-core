@@ -1863,10 +1863,11 @@
           ],
           "tests": [
             "tests/conformance/outbox-relay.test.ts",
+            "tests/conformance/outbox-relay-resilience.test.ts",
             "tests/core-live/events-ingress.test.ts",
             "tests/core-live/outbox-relay-e2e.test.ts"
           ],
-          "note": "Trust outbox relay (PRs #78, #80): delivers trust_outbox rows to CORE POST /v1/events with the wasla-trust service credential, in per-entity order, exponential backoff, 401/403 halts the run. Off unless TRUST_OUTBOX_RELAY=on; not deployed. Tested against a stub CORE over HTTP (conformance, memory and PostgreSQL) and against a real CORE at the pinned commit in Trust's core-live CI job: events-ingress.test.ts, and outbox-relay-e2e.test.ts (Trust PR #82: a real verification transition on PostgreSQL through the relay to a processed inbound_event row, idempotency, and delivery after a CORE outage). Trust PR #82 also adds a continuous worker (ops:outbox-relay --loop; deploy/systemd example unit, not deployed), a status command and an operator requeue for dead events."
+          "note": "Trust outbox relay (PRs #78, #80): delivers trust_outbox rows to CORE POST /v1/events with the wasla-trust service credential, in per-entity order, exponential backoff, 401/403 halts the run. Off unless TRUST_OUTBOX_RELAY=on; not deployed. Tested against a stub CORE over HTTP (conformance, memory and PostgreSQL) and against a real CORE at the pinned commit in Trust's core-live CI job: events-ingress.test.ts, and outbox-relay-e2e.test.ts (Trust PR #82: a real verification transition on PostgreSQL through the relay to a processed inbound_event row, idempotency, and delivery after a CORE outage). Trust PR #82 also adds a continuous worker (ops:outbox-relay --loop; deploy/systemd example unit, not deployed), a status command and an operator requeue for dead events. Trust PR #85 adds tests/conformance/outbox-relay-resilience.test.ts: timeouts, a late reply after the timeout, a dropped socket, a refused 307 redirect, a non-JSON 202, a crash after acceptance, dead-letter and requeue, grants_permissions:false, and a killed PostgreSQL lock holder, against a stub CORE over HTTP that deduplicates on event_id."
         }
       ]
     },

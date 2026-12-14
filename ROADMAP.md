@@ -8886,3 +8886,10 @@ in a change that touches no verifier file, and the next change moves the files t
   ويُرفعان حين يرفعُ المستهلكُ دبّوسَه أو يُحدِّثُ نسخته.
 - 2026-12-14 · مراجعة: تعليقُ `authorize()` (عزلُ المستأجر) كان قد انفصلَ عن دالّته بإدراجِ `hasToolPermission()` بينهما؛ أُعيدَ فوقَ
   `authorize()`. لا تغييرَ سلوك.
+
+## 2026-12-14 · سجلُّ العقود: اختبارُ مرونةِ ناقلِ Trust (#85)
+
+- قِيسَ: بعدَ دمجِ Trust #85 (`0ec3570b`) سقطَ فحصُ «Contract registry matches all five repositories» على كلِّ طلبٍ في CORE:
+  `X2 POST /v1/events: undeclared test reference in wasla-trust:tests/conformance/outbox-relay-resilience.test.ts`.
+- الإصلاح: الملفُّ أُعلِنَ في `tests` لطرفِ `wasla-trust` المستهلكِ لـ`POST /v1/events`، مع وصفِ ما يثبته. لا تغييرَ في العقدِ ولا في الشفرة.
+- التحقّق: `check-contract-registry.mjs --repos` ضدَّ رؤوسِ `main` الخمسة: 104 عقداً بلا مشكلة.
