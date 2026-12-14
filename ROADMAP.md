@@ -8840,3 +8840,9 @@ in a change that touches no verifier file, and the next change moves the files t
   `X2 POST /v1/events: undeclared test reference in wasla-trust:tests/conformance/outbox-relay-resilience.test.ts`.
 - الإصلاح: الملفُّ أُعلِنَ في `tests` لطرفِ `wasla-trust` المستهلكِ لـ`POST /v1/events`، مع وصفِ ما يثبته. لا تغييرَ في العقدِ ولا في الشفرة.
 - التحقّق: `check-contract-registry.mjs --repos` ضدَّ رؤوسِ `main` الخمسة: 104 عقداً بلا مشكلة.
+
+## 2026-12-14 · الهويّة: سباقُ الاتّصالِ الأوّلِ في `POST /v1/identities`
+
+- قِيسَ: «Consumer compatibility (wasla-market core-e2e)» على #138 سقطَت في S18: سبعةُ انتهاكاتٍ لـ`identity_link_channel_type_external_id_key`، فأجابَ CORE الخاسرينَ بخطأٍ وفتحَ عميلُ MARKET قاطعَه.
+- الإصلاح: `registerIdentity` يقرأُ الرابطَ الملتزَمَ عندَ خسارةِ هذا المفتاحِ ويُجيبُ بهويّةِ الفائزِ و`created: false`. لا هجرةَ ولا تغييرَ في العقد.
+- التحقّق: `tests/identity-register-race.test.ts` (ذاكرةٌ وPostgreSQL) سقطَ قبلَ الإصلاحِ ونجحَ بعده؛ `npm run verify` محلّيّاً على Node 26.15 وPostgreSQL 18.7: 92 ملفّاً · 2177 ناجحاً · 3 متخطّاة. التفاصيلُ في `docs/governance/IDENTITY-LINK-CONCURRENCY.md` §٣.١.

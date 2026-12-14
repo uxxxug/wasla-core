@@ -194,6 +194,45 @@ export class IdentityService {
       created_at: now.toISOString(),
     };
 
+    try {
+      await this.insertRegisteredIdentity(identity, principal, link, input, now);
+    } catch (error) {
+      // A concurrent first contact for the same channel account committed the
+      // link first. The whole transaction rolled back, so this request wrote
+      // nothing; it answers the winner's identity instead of an error.
+      if (!violates(error, "identity_link_channel_type_external_id_key")) throw error;
+      const won = await this.settleRegistration(input.channel_type, input.external_id);
+      if (!won) throw error;
+      return won;
+    }
+
+    return { identity, principal, created: true };
+  }
+
+  /** Reads the identity a concurrent first contact committed, or null if none is visible. */
+  private async settleRegistration(
+    channelType: ChannelType,
+    externalId: string,
+  ): Promise<RegisterIdentityResult | null> {
+    for (let read = 1; read <= IDENTITY_LINK_SETTLE_READS; read += 1) {
+      const link = await this.repo.findLink(channelType, externalId);
+      if (link) {
+        const identity = await this.repo.getIdentity(link.identity_id);
+        const principal = identity ? await this.repo.findPrincipalByIdentity(identity.identity_id) : null;
+        if (identity && principal) return { identity, principal, created: false };
+      }
+      await pause(backoffFor(read));
+    }
+    return null;
+  }
+
+  private async insertRegisteredIdentity(
+    identity: Identity,
+    principal: Principal,
+    link: IdentityLink,
+    input: RegisterIdentityInput,
+    now: Date,
+  ): Promise<void> {
     await withTransaction(this.tx, async (uow) => {
       uow.stage(async (scope) => {
         await this.repo.insertIdentity(identity, scope);
@@ -227,8 +266,6 @@ export class IdentityService {
         metadata: { channel_type: input.channel_type },
       });
     });
-
-    return { identity, principal, created: true };
   }
 
   /**
