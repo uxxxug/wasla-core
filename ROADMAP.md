@@ -8843,3 +8843,10 @@ in a change that touches no verifier file, and the next change moves the files t
   يُقَصُّ لأنّ القصَّ قاعدةٌ تجاريّة. ثلاثةُ اختباراتٍ في `tests/finance-policy-boundaries.test.ts` تفشلُ على الكودِ القديم.
 - سُجِّلَ دونَ تغيير (قرارُ سياسة): المبالغُ الثابتةُ بلا عملة (P3)، ونِسَبُ العمولةِ والرسومِ والضريبةِ فوقَ 100% مقبولة (P3).
   التفاصيلُ في [`docs/finance-policies.md`](docs/finance-policies.md).
+
+## 2026-12-14 · CI: مصدرُ apt خارجيٌّ لا يُسقِطُ تمرينَ التعافي
+
+- قِيسَ في التشغيل 49204148294: `packages.microsoft.com` في صورةِ المشغِّلِ أجابَ `403`، فخرجَ `apt-get update` بـ100 قبلَ
+  أن يبدأَ «Multi-site backup and DR drill»؛ فلم يكن سقوطُه حكماً على النسخِ الاحتياطيّ. الوظيفتانِ `container` و`backup-dr`
+  تحذفانِ ذلك المصدرَ قبلَ `apt-get`، والتمرينُ وخطواتُه السبعُ والعشرونَ كما هي. التفاصيلُ في
+  [`docs/governance/OPS_CI_GATES.md`](docs/governance/OPS_CI_GATES.md).
