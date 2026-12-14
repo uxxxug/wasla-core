@@ -795,10 +795,6 @@ export class IdentityService {
   }
 
   /**
-   * Authorization check. Tenant isolation is enforced here: a permission is only
-   * granted inside an organization the principal belongs to.
-   */
-  /**
    * The Tool Plane's question (`POST /v1/tools/access/check`). Same shape as
    * `authorize`: the permission comes from the caller's roles, and an
    * organization the caller is not a member of is refused unless the caller is
@@ -816,6 +812,10 @@ export class IdentityService {
     return true;
   }
 
+  /**
+   * Authorization check. Tenant isolation is enforced here: a permission is only
+   * granted inside an organization the principal belongs to.
+   */
   authorize(
     actor: AuthenticatedPrincipal,
     permission: Permission,
