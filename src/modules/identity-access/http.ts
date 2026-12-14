@@ -3,8 +3,8 @@ import { AUTHENTICATED, anonymous } from "../../platform/http/authentication.js"
 import { objectBody } from "../../platform/http/body.js";
 import { natural, newEachTime } from "../../platform/http/retry.js";
 import type { RequestContext, Router } from "../../platform/http/router.js";
-import { CHANNEL_TYPES } from "./domain.js";
-import type { ChannelType, Permission, Role } from "./domain.js";
+import { CHANNEL_TYPES, TOOL_PERMISSIONS } from "./domain.js";
+import type { ChannelType, Permission, Role, ToolPermission } from "./domain.js";
 import type { AuthenticatedPrincipal, IdentityService } from "./service.js";
 
 const CHANNELS: readonly ChannelType[] = CHANNEL_TYPES;
@@ -210,6 +210,30 @@ export function registerIdentityRoutes(
       return { status: 200, body: { allowed: false, principal_id: actor.principal_id } };
     }
   });
+
+  // The Tool Plane's authorization probe (uxxxug/wasla-tools). Its own
+  // operation rather than two more values on `/v1/access/check`, because the v1
+  // `Permission` enum is closed (R-3) — see `ToolPermission` in domain.ts. A
+  // closed enum here too: an unknown tool permission is a `400`, not a silent
+  // `allowed: false`, so a misconfigured caller learns it is asking nonsense.
+  router.post(
+    "/v1/tools/access/check",
+    objectBody(
+      { name: "permission", kind: "enum", values: TOOL_PERMISSIONS, required: true },
+      { name: "organization_id", kind: "text" },
+    ),
+    AUTHENTICATED,
+    natural(
+      "a tool entitlement check writes nothing at all — it is a read expressed as a POST because the question travels in the body — so a repeat is the same question asked twice",
+    ),
+    async (ctx) => {
+      const actor = currentPrincipal(ctx);
+      const permission = ctx.input.requiredText("permission") as ToolPermission;
+      const organizationId = ctx.input.text("organization_id") ?? undefined;
+      const allowed = identity.hasToolPermission(actor, permission, organizationId);
+      return { status: 200, body: { allowed, principal_id: actor.principal_id, permission } };
+    },
+  );
 
   router.post(
     "/v1/memberships",

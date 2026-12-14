@@ -699,6 +699,49 @@ paths:
                   allowed: { type: boolean }
                   principal_id: { type: string, format: uuid }
         "401": { $ref: "#/components/responses/Unauthenticated" }
+  /v1/tools/access/check:
+    post:
+      parameters:
+        - $ref: "#/components/parameters/CorrelationId"
+      summary: Authorization probe for the Tool Plane (wasla-tools)
+      description: >
+        Returns an allow/deny decision for a Tool Plane permission
+        (`ToolPermission`). Its own operation because the v1 `Permission`
+        enum is closed: tool permissions never appear in a principal's
+        `permissions`. Held by `platform_admin` only; granting them to other
+        roles is an owner decision. An organization the caller is not a member
+        of is refused unless the caller is a `platform_admin`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [permission]
+              properties:
+                permission: { $ref: "#/components/schemas/ToolPermission" }
+                organization_id: { type: string, format: uuid }
+      responses:
+        "500": { $ref: "#/components/responses/Error" }
+        "400": { $ref: "#/components/responses/Error" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "200":
+          headers:
+            x-correlation-id: { $ref: "#/components/headers/CorrelationId" }
+            x-ratelimit-limit: { $ref: "#/components/headers/RateLimitLimit" }
+            x-ratelimit-remaining: { $ref: "#/components/headers/RateLimitRemaining" }
+            x-ratelimit-reset: { $ref: "#/components/headers/RateLimitReset" }
+          description: Decision
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [allowed, principal_id, permission]
+                properties:
+                  allowed: { type: boolean }
+                  principal_id: { type: string, format: uuid }
+                  permission: { $ref: "#/components/schemas/ToolPermission" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
   /v1/memberships:
     post:
       parameters:
@@ -3503,6 +3546,12 @@ components:
         - subscription.write
         - reputation.read
         - session.issue
+    ToolPermission:
+      type: string
+      description: >
+        Tool Plane permissions. Deliberately not values of `Permission`, which
+        is closed within v1; answered only by `POST /v1/tools/access/check`.
+      enum: [tools.execute, tools.approve]
     IdentityResolved:
       type: object
       required: [identity_id, principal_id, status, created]
