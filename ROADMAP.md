@@ -8843,3 +8843,10 @@ in a change that touches no verifier file, and the next change moves the files t
   قرارٌ تجاريّ. التفاصيلُ في [`docs/geography-registry.md`](docs/geography-registry.md) §٨ و§١١.
 - غطاءُ حلقةِ التراجعِ في `migration-0011-lifecycle` رُفِعَ من ٢٠ إلى ٢٠٠ لأنّ 0031 هي الهجرةُ الحاديةُ والعشرونَ بعدَ 0011؛
   الغطاءُ يمنعُ الحلقةَ اللانهائيّةَ فقط ولا يُرخي أيَّ تأكيد.
+
+## 2026-12-14 · سجلُّ العقود: اختبارُ مرونةِ ناقلِ Trust (#85)
+
+- قِيسَ: بعدَ دمجِ Trust #85 (`0ec3570b`) سقطَ فحصُ «Contract registry matches all five repositories» على كلِّ طلبٍ في CORE:
+  `X2 POST /v1/events: undeclared test reference in wasla-trust:tests/conformance/outbox-relay-resilience.test.ts`.
+- الإصلاح: الملفُّ أُعلِنَ في `tests` لطرفِ `wasla-trust` المستهلكِ لـ`POST /v1/events`، مع وصفِ ما يثبته. لا تغييرَ في العقدِ ولا في الشفرة.
+- التحقّق: `check-contract-registry.mjs --repos` ضدَّ رؤوسِ `main` الخمسة: 104 عقداً بلا مشكلة.
