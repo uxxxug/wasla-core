@@ -9,6 +9,14 @@ import type {
   FinanceJournalLine,
   PostedJournal,
 } from "./domain.js";
+import type {
+  DocumentDetail,
+  FinanceDocument,
+  FinanceDocumentKind,
+  FinanceProviderEvent,
+  PaymentProviderName,
+  ProviderEventOutcome,
+} from "./documents.js";
 import { OUTSIDE_TRANSACTION, type BooksRepository } from "./repository.js";
 
 interface AccountRow {
@@ -52,6 +60,78 @@ const JOURNAL_COLUMNS = `journal_id, book, currency, kind, idempotency_key, requ
   source_reference, settlement_reference, reverses_journal_id, reason, line_count,
   sequence, previous_journal_id, previous_hash, hash, posted_at`;
 const LINE_COLUMNS = `line_id, journal_id, line_no, account_id, amount_minor`;
+
+interface DocumentRow {
+  document_id: string;
+  book: string;
+  kind: string;
+  currency: string;
+  amount_minor: string;
+  idempotency_key: string;
+  request_sha256: string;
+  source_reference: string;
+  related_document_id: string | null;
+  follows_document_id: string | null;
+  unwound_minor: string | null;
+  resolves_document_id: string | null;
+  journal_id: string | null;
+  provider: string | null;
+  provider_reference: string | null;
+  detail: DocumentDetail;
+  recorded_at: Date;
+}
+
+interface ProviderEventRow {
+  event_id: string;
+  book: string;
+  provider: string;
+  provider_event_id: string;
+  payload_sha256: string;
+  provider_reference: string | null;
+  verified_status: string | null;
+  outcome: string;
+  document_id: string | null;
+  received_at: Date;
+}
+
+const DOCUMENT_COLUMNS = `document_id, book, kind, currency, amount_minor, idempotency_key, request_sha256,
+  source_reference, related_document_id, follows_document_id, unwound_minor, resolves_document_id,
+  journal_id, provider, provider_reference, detail, recorded_at`;
+const PROVIDER_EVENT_COLUMNS = `event_id, book, provider, provider_event_id, payload_sha256,
+  provider_reference, verified_status, outcome, document_id, received_at`;
+
+const toDocument = (row: DocumentRow): FinanceDocument => ({
+  document_id: row.document_id,
+  book: row.book as FinanceBook,
+  kind: row.kind as FinanceDocumentKind,
+  currency: row.currency,
+  amount_minor: BigInt(row.amount_minor),
+  idempotency_key: row.idempotency_key,
+  request_sha256: row.request_sha256,
+  source_reference: row.source_reference,
+  related_document_id: row.related_document_id,
+  follows_document_id: row.follows_document_id,
+  unwound_minor: row.unwound_minor === null ? null : BigInt(row.unwound_minor),
+  resolves_document_id: row.resolves_document_id,
+  journal_id: row.journal_id,
+  provider: row.provider as PaymentProviderName | null,
+  provider_reference: row.provider_reference,
+  detail: row.detail,
+  recorded_at: row.recorded_at.toISOString(),
+});
+
+const toProviderEvent = (row: ProviderEventRow): FinanceProviderEvent => ({
+  event_id: row.event_id,
+  book: row.book as FinanceBook,
+  provider: row.provider as PaymentProviderName,
+  provider_event_id: row.provider_event_id,
+  payload_sha256: row.payload_sha256,
+  provider_reference: row.provider_reference,
+  verified_status: row.verified_status,
+  outcome: row.outcome as ProviderEventOutcome,
+  document_id: row.document_id,
+  received_at: row.received_at.toISOString(),
+});
 
 const toAccount = (row: AccountRow): FinanceAccount => ({
   account_id: row.account_id,
@@ -240,6 +320,135 @@ export class PgBooksRepository implements BooksRepository {
       [book],
     );
     return this.posted(this.pool, result.rows);
+  }
+
+  async insertDocument(document: FinanceDocument, scope: TransactionScope = NO_SCOPE): Promise<void> {
+    await runner(this.pool, scope).query(
+      `insert into finance_document (${DOCUMENT_COLUMNS})
+       values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)`,
+      [
+        document.document_id,
+        document.book,
+        document.kind,
+        document.currency,
+        document.amount_minor.toString(),
+        document.idempotency_key,
+        document.request_sha256,
+        document.source_reference,
+        document.related_document_id,
+        document.follows_document_id,
+        document.unwound_minor === null ? null : document.unwound_minor.toString(),
+        document.resolves_document_id,
+        document.journal_id,
+        document.provider,
+        document.provider_reference,
+        // An array is passed as a Postgres array by `pg`; stringify so every
+        // value reaches `jsonb` as JSON and the CHECK judges it as such.
+        JSON.stringify(document.detail),
+        document.recorded_at,
+      ],
+    );
+  }
+
+  private async oneDocument(sql: string, params: unknown[], scope: TransactionScope): Promise<FinanceDocument | undefined> {
+    const result = await runner(this.pool, scope).query<DocumentRow>(sql, params);
+    const row = result.rows[0];
+    return row ? toDocument(row) : undefined;
+  }
+
+  async getDocument(documentId: string, scope: TransactionScope = NO_SCOPE): Promise<FinanceDocument | undefined> {
+    return this.oneDocument(`select ${DOCUMENT_COLUMNS} from finance_document where document_id = $1`, [documentId], scope);
+  }
+
+  async findDocumentByKey(
+    book: FinanceBook,
+    idempotencyKey: string,
+    scope: TransactionScope = NO_SCOPE,
+  ): Promise<FinanceDocument | undefined> {
+    return this.oneDocument(
+      `select ${DOCUMENT_COLUMNS} from finance_document where book = $1 and idempotency_key = $2`,
+      [book, idempotencyKey],
+      scope,
+    );
+  }
+
+  async findProviderDocument(
+    book: FinanceBook,
+    provider: PaymentProviderName,
+    kind: FinanceDocumentKind,
+    providerReference: string,
+    scope: TransactionScope = NO_SCOPE,
+  ): Promise<FinanceDocument | undefined> {
+    return this.oneDocument(
+      `select ${DOCUMENT_COLUMNS} from finance_document
+       where book = $1 and provider = $2 and kind = $3 and provider_reference = $4`,
+      [book, provider, kind, providerReference],
+      scope,
+    );
+  }
+
+  async unwindHeadOf(paymentId: string, scope: TransactionScope = NO_SCOPE): Promise<FinanceDocument | undefined> {
+    return this.oneDocument(
+      `select ${DOCUMENT_COLUMNS} from finance_document
+       where related_document_id = $1 and kind in ('refund', 'dispute_lost')
+       order by unwound_minor desc limit 1`,
+      [paymentId],
+      scope,
+    );
+  }
+
+  async findResolutionOf(disputeId: string, scope: TransactionScope = NO_SCOPE): Promise<FinanceDocument | undefined> {
+    return this.oneDocument(
+      `select ${DOCUMENT_COLUMNS} from finance_document where resolves_document_id = $1`,
+      [disputeId],
+      scope,
+    );
+  }
+
+  async listDocuments(
+    book: FinanceBook,
+    filter: { readonly kind?: FinanceDocumentKind; readonly related_document_id?: string } = {},
+  ): Promise<readonly FinanceDocument[]> {
+    const result = await this.pool.query<DocumentRow>(
+      `select ${DOCUMENT_COLUMNS} from finance_document
+       where book = $1 and ($2::text is null or kind = $2) and ($3::uuid is null or related_document_id = $3)
+       order by recorded_at, document_id`,
+      [book, filter.kind ?? null, filter.related_document_id ?? null],
+    );
+    return result.rows.map(toDocument);
+  }
+
+  async insertProviderEvent(event: FinanceProviderEvent, scope: TransactionScope = NO_SCOPE): Promise<void> {
+    await runner(this.pool, scope).query(
+      `insert into finance_provider_event (${PROVIDER_EVENT_COLUMNS}) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
+      [
+        event.event_id,
+        event.book,
+        event.provider,
+        event.provider_event_id,
+        event.payload_sha256,
+        event.provider_reference,
+        event.verified_status,
+        event.outcome,
+        event.document_id,
+        event.received_at,
+      ],
+    );
+  }
+
+  async findProviderEvent(
+    book: FinanceBook,
+    provider: PaymentProviderName,
+    providerEventId: string,
+    scope: TransactionScope = NO_SCOPE,
+  ): Promise<FinanceProviderEvent | undefined> {
+    const result = await runner(this.pool, scope).query<ProviderEventRow>(
+      `select ${PROVIDER_EVENT_COLUMNS} from finance_provider_event
+       where book = $1 and provider = $2 and provider_event_id = $3`,
+      [book, provider, providerEventId],
+    );
+    const row = result.rows[0];
+    return row ? toProviderEvent(row) : undefined;
   }
 
   /**

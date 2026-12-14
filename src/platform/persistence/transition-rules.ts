@@ -453,6 +453,109 @@ const financeJournalLineAgrees: TransitionRule = {
   },
 };
 
+/**
+ * `finance_document_agrees` (migration 0032), `BEFORE INSERT ON
+ * finance_document`: a document's journal, payment, predecessor in the unwind
+ * chain and resolved dispute are all in its book and currency, and the chain's
+ * running total never passes the payment. A missing referent is the foreign
+ * key's refusal, not this trigger's, as in the schema.
+ */
+const financeDocumentAgrees: TransitionRule = {
+  trigger: "finance_document_agrees",
+  on: ["insert"],
+  reads: ["finance_document", "finance_journal"],
+  refusal(_op, next, _previous, parent) {
+    const id = text(next, "document_id");
+    const book = text(next, "book");
+    const currency = text(next, "currency");
+    const kind = text(next, "kind");
+    const amount = next["amount_minor"] as bigint;
+    const journalId = next["journal_id"];
+    if (journalId !== null && journalId !== undefined) {
+      const journal = parent("finance_journal", String(journalId));
+      if (journal && (text(journal, "book") !== book || text(journal, "currency") !== currency)) {
+        return `finance document ${id}: its journal is in book ${text(journal, "book")} and currency ${text(journal, "currency")}, not ${book} and ${currency}`;
+      }
+    }
+    const relatedId = next["related_document_id"];
+    const related =
+      relatedId === null || relatedId === undefined ? undefined : parent("finance_document", String(relatedId));
+    if (related) {
+      if (text(related, "book") !== book || text(related, "currency") !== currency) {
+        return `finance document ${id}: relates to a document in another book or currency`;
+      }
+      if (kind === "payment" && text(related, "kind") !== "invoice") {
+        return `finance document ${id}: a payment relates to an invoice, not a ${text(related, "kind")}`;
+      }
+      if (kind !== "payment" && text(related, "kind") !== "payment") {
+        return `finance document ${id}: a ${kind} relates to a payment, not a ${text(related, "kind")}`;
+      }
+      if (kind === "dispute_opened" && amount > (related["amount_minor"] as bigint)) {
+        return `finance document ${id}: disputes ${amount} of a payment of ${related["amount_minor"] as bigint}`;
+      }
+    }
+    const followsId = next["follows_document_id"];
+    if (followsId !== null && followsId !== undefined && related) {
+      const follows = parent("finance_document", String(followsId));
+      if (follows) {
+        let prior: bigint;
+        if (text(follows, "document_id") === text(related, "document_id")) {
+          prior = 0n;
+        } else if (
+          ["refund", "dispute_lost"].includes(text(follows, "kind")) &&
+          text(follows, "related_document_id") === text(related, "document_id")
+        ) {
+          prior = follows["unwound_minor"] as bigint;
+        } else {
+          return `finance document ${id}: an unwind follows its payment or that payment's previous unwind`;
+        }
+        const unwound = next["unwound_minor"] as bigint;
+        if (unwound !== prior + amount) {
+          return `finance document ${id}: unwound_minor ${unwound} is not ${prior} plus ${amount}`;
+        }
+        if (unwound > (related["amount_minor"] as bigint)) {
+          return `finance document ${id}: unwinds ${unwound} of a payment of ${related["amount_minor"] as bigint}`;
+        }
+      }
+    }
+    const resolvesId = next["resolves_document_id"];
+    if (resolvesId !== null && resolvesId !== undefined) {
+      const dispute = parent("finance_document", String(resolvesId));
+      if (dispute) {
+        const disputeRelated = dispute["related_document_id"] ?? null;
+        if (text(dispute, "kind") !== "dispute_opened" || disputeRelated !== (relatedId ?? null)) {
+          return `finance document ${id}: resolves no dispute of its payment`;
+        }
+        if ((dispute["amount_minor"] as bigint) !== amount) {
+          return `finance document ${id}: resolves a dispute of ${dispute["amount_minor"] as bigint} with ${amount}`;
+        }
+      }
+    }
+    return undefined;
+  },
+};
+
+/**
+ * `finance_provider_event_agrees` (migration 0032), `BEFORE INSERT ON
+ * finance_provider_event`: the document a webhook applied is in the event's
+ * book and from the event's provider.
+ */
+const financeProviderEventAgrees: TransitionRule = {
+  trigger: "finance_provider_event_agrees",
+  on: ["insert"],
+  reads: ["finance_document"],
+  refusal(_op, next, _previous, parent) {
+    const documentId = next["document_id"];
+    if (documentId === null || documentId === undefined) return undefined;
+    const document = parent("finance_document", String(documentId));
+    if (!document) return undefined;
+    if (text(document, "book") !== text(next, "book") || (document["provider"] ?? null) !== next["provider"]) {
+      return `finance provider event ${text(next, "event_id")}: names a document of another book or provider`;
+    }
+    return undefined;
+  },
+};
+
 /** The immediate triggers, by the table they fire on. */
 export const TRANSITION_RULES: Readonly<Record<string, readonly TransitionRule[]>> = {
   plan: [planTermsImmutable],
@@ -465,6 +568,8 @@ export const TRANSITION_RULES: Readonly<Record<string, readonly TransitionRule[]
   // Postgres fires same-event triggers in name order: chain, then reversal target.
   finance_journal: [financeJournalChain, financeJournalReversalTarget],
   finance_journal_line: [financeJournalLineAgrees],
+  finance_document: [financeDocumentAgrees],
+  finance_provider_event: [financeProviderEventAgrees],
 };
 
 /**
@@ -566,6 +671,18 @@ export const TRIGGER_INVENTORY: Readonly<Record<string, TriggerEnforcement>> = {
     kind: "exempt",
     table: "finance_journal",
     why: "the books port has no operation that updates or deletes a journal; a correction is a reversal journal, which is an insert",
+  },
+  finance_document_agrees: { kind: "immediate", table: "finance_document" },
+  finance_provider_event_agrees: { kind: "immediate", table: "finance_provider_event" },
+  finance_document_no_mutation: {
+    kind: "exempt",
+    table: "finance_document",
+    why: "the books port has no operation that updates or deletes a document; a later fact (a refund, a resolution) is a new document that names the earlier one",
+  },
+  finance_provider_event_no_mutation: {
+    kind: "exempt",
+    table: "finance_provider_event",
+    why: "the books port has no operation that updates or deletes a provider event; a redelivery is recognised by the unique key and recorded nowhere else",
   },
   finance_journal_line_no_mutation: {
     kind: "exempt",
