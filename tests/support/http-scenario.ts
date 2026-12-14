@@ -187,6 +187,10 @@ export async function runScenario(): Promise<Scenario> {
     permission: "organization.read",
     organization_id: organizationId,
   });
+  await call("POST", "/v1/tools/access/check", "/v1/tools/access/check", {
+    permission: "tools.execute",
+    organization_id: organizationId,
+  });
   await call("POST", "/v1/memberships", "/v1/memberships", {
     principal_id: subjectPrincipal.principal_id,
     organization_id: organizationId,

@@ -228,6 +228,47 @@ export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
   ],
 };
 
+/**
+ * Tool Plane permissions (uxxxug/wasla-tools), kept **outside** `Permission`.
+ *
+ * The published v1 `Permission` enum is closed: `scripts/lib/contract-compat.mjs`
+ * classifies an added enum value as breaking (R-3), because a consumer that
+ * validates `GET /v1/sessions/current` strictly would reject a principal
+ * carrying a value it has never seen. So these never appear in a principal's
+ * `permissions` and are answered by their own operation,
+ * `POST /v1/tools/access/check`, which is additive.
+ *
+ * - `tools.execute`: start a run on the Tool Plane, which executes externally
+ *   sourced tools in isolated runners. The plane asks before every run, so a
+ *   revoked role stops the next run.
+ * - `tools.approve`: approve a run of a `high`/`critical` risk tool, which the
+ *   plane refuses without a human approval. Separate from `tools.execute` so
+ *   the initiator and the approver are distinguishable; the plane also refuses
+ *   an approval by the run's own initiator.
+ *
+ * Held by `platform_admin` alone. Granting either to `service` (a product
+ * running tools for its users) or to `org_admin` is an owner decision; until it
+ * is taken nobody else can run or approve a tool.
+ */
+export type ToolPermission = "tools.execute" | "tools.approve";
+export const TOOL_PERMISSIONS: readonly ToolPermission[] = ["tools.execute", "tools.approve"];
+
+export const ROLE_TOOL_PERMISSIONS: Record<Role, readonly ToolPermission[]> = {
+  platform_admin: ["tools.execute", "tools.approve"],
+  org_admin: [],
+  org_member: [],
+  support_agent: [],
+  service: [],
+};
+
+export function toolPermissionsForRoles(roles: readonly Role[]): Set<ToolPermission> {
+  const out = new Set<ToolPermission>();
+  for (const role of roles) {
+    for (const permission of ROLE_TOOL_PERMISSIONS[role] ?? []) out.add(permission);
+  }
+  return out;
+}
+
 export function permissionsForRoles(roles: readonly Role[]): Set<Permission> {
   const out = new Set<Permission>();
   for (const role of roles) {

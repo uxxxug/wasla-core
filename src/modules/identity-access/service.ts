@@ -21,8 +21,10 @@ import {
   type Principal,
   type Role,
   type Session,
+  type ToolPermission,
   isSessionActive,
   permissionsForRoles,
+  toolPermissionsForRoles,
 } from "./domain.js";
 import type { IdentityRepository } from "./ports.js";
 import {
@@ -790,6 +792,24 @@ export class IdentityService {
       });
     });
     return membership;
+  }
+
+  /**
+   * The Tool Plane's question (`POST /v1/tools/access/check`). Same shape as
+   * `authorize`: the permission comes from the caller's roles, and an
+   * organization the caller is not a member of is refused unless the caller is
+   * a `platform_admin`. Answers a boolean; never throws for a refusal.
+   */
+  hasToolPermission(
+    actor: AuthenticatedPrincipal,
+    permission: ToolPermission,
+    organizationId?: string,
+  ): boolean {
+    if (!toolPermissionsForRoles(actor.roles).has(permission)) return false;
+    if (organizationId !== undefined && !actor.organization_ids.includes(organizationId)) {
+      return actor.roles.includes("platform_admin");
+    }
+    return true;
   }
 
   /**
