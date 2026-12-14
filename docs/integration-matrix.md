@@ -42,7 +42,7 @@ Repositories: `wasla-core` (central services), `wasla-market`, `wasla-move-pro`,
 | Geography (all of Saudi Arabia, extensible) | 8 | — | — | — | — |
 | Reputation & ratings | 6 | 2 / 0 / 1 | — | — | — |
 | Trust network; Trust verification events | 5 | 0 / 0 / 1 | — | 1 / 0 / 0 | — |
-| Tools runner contracts | 3 | — | — | — | 2 / 0 / 1 |
+| Tools runner contracts | 3 | — | — | — | 3 / 0 / 0 |
 | Notifications | 7 | 1 / 3 / 0 | — | — | — |
 | Operations probes | 3 | — | — | — | — |
 
@@ -187,7 +187,7 @@ P = producer, C = consumer, S = simulator; the status is the registry's, verifie
 
 | Contract | Kind | Owner | Market | Move Pro | Trust | Tools |
 |---|---|---|---|---|---|---|
-| `POST /v1/tools/access/check` | http | wasla-core | — | — | — | C:planned |
+| `POST /v1/tools/access/check` | http | wasla-core | — | — | — | C:implemented |
 | `tool-manifest.v1` | tool-schema | wasla-core | — | — | — | C:implemented |
 | `tool-record.v1` | tool-schema | wasla-core | — | — | — | C:implemented |
 
