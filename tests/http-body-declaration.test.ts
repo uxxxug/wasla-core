@@ -156,8 +156,9 @@ describe("every write route accepts only the body it declares", () => {
     // The premise. An empty list would make every loop below pass silently.
     expect(registrations.length).toBeGreaterThanOrEqual(52);
     // 32 since ADR 0027: POST /v1/account-links and /v1/account-links/unlink;
-    // 37 since ADR 0031: five review-case POST routes.
-    expect(writes.length).toBe(37);
+    // 37 since ADR 0031: five review-case POST routes;
+    // 38 since POST /v1/tools/access/check.
+    expect(writes.length).toBe(38);
     for (const route of writes) {
       expect(route.body, `${route.method} ${route.template}`).toBeDefined();
       expect(["none", "object", "opaque"]).toContain(route.body.kind);
