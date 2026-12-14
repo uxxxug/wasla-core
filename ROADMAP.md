@@ -8809,3 +8809,5 @@ in a change that touches no verifier file, and the next change moves the files t
 - الاختبارات: `tests/tools-permissions.test.ts` (5 حالات)، وتحديثُ عدّاداتِ بوّاباتِ الإعلان (64 مساراً موثَّقاً، 38 كتابة، 68 عمليّة).
 - السجلّ: مستهلكٌ `wasla-tools` بحالة `planned` حتى يُدمَجَ عميلُه؛ تنازلان مؤقّتان (حتى 2026-12-27) لدبّوسِ Tools ونسخةِ Move Pro،
   ويُرفعان حين يرفعُ المستهلكُ دبّوسَه أو يُحدِّثُ نسخته.
+- 2026-12-14 · مراجعة: تعليقُ `authorize()` (عزلُ المستأجر) كان قد انفصلَ عن دالّته بإدراجِ `hasToolPermission()` بينهما؛ أُعيدَ فوقَ
+  `authorize()`. لا تغييرَ سلوك.
