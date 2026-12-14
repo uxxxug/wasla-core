@@ -5,6 +5,12 @@
 > `docs/governance/DOCUMENTATION_RULE.md`. This file is the Core ledger the gate requires for every
 > implementation change.
 
+## 2026-12-13 — Dependency: `@types/node` 26.6.11 → 26.6.12 (Dependabot #136)
+
+**Why:** patch release of a development-only type package; no runtime dependency changes.
+**What:** `package.json` and `package-lock.json` only. Recorded in `docs/governance/DEPENDENCY_LOG.md`.
+**Proof:** the required CI checks on #136 (typecheck, tests against PostgreSQL).
+
 ## 2026-12-13 — Finance books: currency exponents, explicit rounding, charge engine, posting templates
 
 **Why:** ADR 0029 §6 requires a flexible, configurable engine for discounts, fixed and variable fees,
