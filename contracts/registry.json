@@ -1397,10 +1397,17 @@
         {
           "repo": "wasla-tools",
           "role": "consumer",
-          "status": "planned",
-          "evidence": [],
-          "tests": [],
-          "note": "The Tool Plane asks this before every run (tools.execute) and before accepting a human approval (tools.approve). Its client lands in the wasla-tools control-plane PR after this operation is on Core main; re-mark implemented with src/ and test evidence then."
+          "status": "implemented",
+          "evidence": [
+            "src/identity.ts",
+            "src/server.ts",
+            "schemas/PIN.json"
+          ],
+          "tests": [
+            "tests/tool-access.test.ts",
+            "tests/contract-parity.test.ts"
+          ],
+          "note": "The Tool Plane asks this before every run (tools.execute) and before accepting a human approval (tools.approve), and fails closed (503) while CORE cannot answer. Exercised end-to-end by deploy/stack/contract-checks.mjs (tools.run-needs-core-session)."
         }
       ]
     },

@@ -8798,6 +8798,16 @@ in a change that touches no verifier file, and the next change moves the files t
   تحذفانِ ذلك المصدرَ قبلَ `apt-get`، والتمرينُ وخطواتُه السبعُ والعشرونَ كما هي. التفاصيلُ في
   [`docs/governance/OPS_CI_GATES.md`](docs/governance/OPS_CI_GATES.md).
 
+## 2026-12-14 · فحصُ المكدّسِ وسجلُّ العقود: إغلاقُ حلقةِ `POST /v1/tools/access/check`
+
+- قِيسَ: Tools على `main` (d79e6b3) يسألُ CORE هذه العمليّةَ قبلَ كلِّ تشغيل، فكانَ فحصُ «Cross-repo integration stack» يسقطُ
+  على كلِّ طلبٍ في CORE بـ`503 IDENTITY_UNAVAILABLE` (العمليّةُ غيرُ موجودةٍ في main)، وعلى هذا الطلبِ بـ`403 CORE_PERMISSION_MISSING`
+  لأنّ شخصَ المكدّسِ بلا دور. وفحصُ السجلِّ يسقطُ بمراجعِ Tools غيرِ المعلنة. كلٌّ من هذا الطلبِ و#139 كانَ يحتاجُ الآخرَ ليخضرّ.
+- الإصلاح: دُمِجَ فرعُ #139 هنا؛ وفحصُ المكدّسِ صارَ يشترطُ رفضَ CORE لـ`tools.execute` لشخصٍ بلا دور (403 بعدَ نجاحِ الهويّة) بدلَ
+  رفضِ «خطّةٍ مجهولة»؛ ومستهلكُ Tools أُعلِنَ `implemented` بأدلّتِه واختباراتِه. لم تُخفَّف أيُّ بوّابة: منحُ دورٍ لشخصِ المكدّسِ
+  كانَ سيُخفي الرفضَ نفسَه.
+- التحقّق: `check-contract-registry.mjs --repos` ضدَّ رؤوسِ `main`: 104 عقداً بلا مشكلة. فحصُ المكدّسِ يُثبَتُ في CI.
+
 ## 2026-12-14 · السجلّ: إعلانُ مراجعِ المستهلكين الجديدة (X2) بعدَ دمجِ Market #58 وTools وTrust
 
 - قِيسَ: فحصُ «Contract registry matches all five repositories» يقرأُ رؤوسَ `main` للمستهلكين، فسقطَ على كلِّ طلبٍ في CORE
