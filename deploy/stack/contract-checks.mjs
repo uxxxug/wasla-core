@@ -261,9 +261,12 @@ await check("tools.run-needs-core-session", "POST /v1/plans/{id}/runs (Tools) �
   const real = await call(E.STACK_TOOLS_URL, "/v1/plans/none/runs", {
     method: "POST", token: E.STACK_TOOLS_ADMIN_TOKEN, body: {}, headers: { "x-wasla-core-session": `Bearer ${coreSession}` },
   });
-  // CORE accepted the session over https, so the run gets past identity and stops at the unknown plan.
+  // CORE accepted the session over https, so the run gets past identity. The stack person holds no
+  // role, so CORE's tool-permission check (POST /v1/tools/access/check, ADR 0033) must then refuse
+  // `tools.execute` — the Tool Plane fails closed before it ever looks the plan up.
   expect(![401, 503].includes(real.status) && !String(real.body.error).startsWith("CORE_SESSION"), `CORE session → ${real.status} ${real.body.error}`);
-  expect(/unknown plan/i.test(String(real.body.message)), `expected the unknown-plan refusal after identity, got ${real.status} ${real.body.message}`);
+  expect(real.status === 403 && real.body.error === "CORE_PERMISSION_MISSING" && /tools\.execute/.test(String(real.body.message)),
+    `expected CORE to refuse tools.execute to a role-less person, got ${real.status} ${real.body.error} ${real.body.message}`);
   return { core_session: real.status, code: real.body.error, message: real.body.message };
 });
 await check("tools.runner.fail-closed", "Tools runner start-up", ["wasla-tools"], async () => {
