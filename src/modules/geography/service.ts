@@ -321,7 +321,7 @@ export class GeographyService {
     return await this.repo.listDistricts(cityId);
   }
 
-  /** Governorates of a country, by code. Not on the v1 wire (ADR 0033). */
+  /** Governorates of a country, by code. Not on the v1 wire (ADR 0034). */
   async governorates(countryCode: string): Promise<readonly Governorate[]> {
     const code = this.countryCode(countryCode);
     await this.requireCountry(code);

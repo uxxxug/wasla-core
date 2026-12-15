@@ -1,4 +1,4 @@
--- Governorates (محافظات) and district centroids (ADR 0002, ADR 0032, ADR 0033).
+-- Governorates (محافظات) and district centroids (ADR 0002, ADR 0032, ADR 0034).
 --
 -- Measured on main at 0453cb3: the reference model was country → region →
 -- city → district. Saudi Arabia's second administrative tier — the governorate,

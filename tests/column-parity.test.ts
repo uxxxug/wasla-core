@@ -304,7 +304,7 @@ describe.skipIf(!url)("column parity against the live schema", () => {
     // `source_import_id`), 1 on `service_area`, 8 on `district` and 14 on
     // `geography_import`. 404 since 0030 (finance books, ADR 0029): 6 on
     // `finance_account`, 16 on `finance_journal`, 5 on `finance_journal_line`.
-    // 416 since 0031 (governorate tier, ADR 0033): 8 on `governorate`, 1 on
+    // 416 since 0031 (governorate tier, ADR 0034): 8 on `governorate`, 1 on
     // `city` (`governorate_id`), 3 on `district` (`latitude`, `longitude`,
     // `coordinate_source`).
     // 431 since 0032 (finance documents, ADR 0029): 17 on `finance_document`,
