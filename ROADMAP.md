@@ -5,6 +5,14 @@
 > `docs/governance/DOCUMENTATION_RULE.md`. This file is the Core ledger the gate requires for every
 > implementation change.
 
+## 2026-12-15 — Review governance: `@xuuux-voox` is the sole code owner
+
+**Why:** owner directive 2026-12-15 §3/§11. The repository had no `CODEOWNERS`, so the ruleset's
+`require_code_owner_review` had nothing to enforce and any collaborator's approval satisfied it.
+**Change:** `.github/CODEOWNERS` with the single rule `* @xuuux-voox`; policy and its limits
+(admin collaborators can edit rulesets) in `docs/governance/REVIEW_POLICY.md`. No ruleset change.
+**Verify after merge:** `GET /repos/waslah-app/core/codeowners/errors` is empty.
+
 ## 2026-12-15 — Registry: retire the Move Pro vendored-copy waiver
 
 **Why:** Move Pro #69 (merged `a28d680b`) re-copied `docs/contracts/core/transport/core-v1.yaml`
