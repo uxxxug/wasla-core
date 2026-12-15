@@ -13,6 +13,7 @@ Nothing here is deployed; no server has been ordered.
 | Database | PostgreSQL; CI runs 17 (`postgres:17` pinned by digest), the suite also passes on 18 (measured 2026-12-08, §8) | `.github/workflows/ci.yml` |
 | Schema | 23 migrations (through `0023_trust_network`), applied with `npm run db:up` (`scripts/db-migrate.mjs`) | `db/migrations/` |
 | Process config | `PORT` (8080), `DATABASE_URL`, `NODE_ENV`, `SAMPLE_INTERVAL_MS` (15000) on the API; `OUTBOX_RELAY_INTERVAL_MS` (1000) on the relay | `src/server.ts`, `src/relay.ts` |
+| Payments config | `WASLA_PAYMENTS_MODE` (unset/`disabled` by default; only `sandbox` is accepted) and per-book provider keys `WASLA_PAYMENTS_<BOOK>_<PROVIDER>_SECRET_KEY` / `…_WEBHOOK_SECRET`. `startHttp` parses them before listening: `production`/`live` modes or any `sk_live_` value refuse start-up; an unconfigured (book, provider) answers 503 `unavailable` while documents and reconciliation keep working. Production payments need owner approval and real provider contracts (ADR 0029) | `src/modules/payments/config.ts`, `src/platform/runtime/http.ts` |
 | Network | `/ready` and `/metrics` must stay off the public internet (B-5); only the API routes are exposed | `src/app.ts` |
 | Outbound | No channel adapter ships; notifications end `failed` with `channel_adapter_not_configured` until one is wired | `createCoreApp` |
 | Operator CLIs | `bootstrap:credential`, `replay`, `revive` need `DATABASE_URL` | `src/platform/*/cli.ts` |

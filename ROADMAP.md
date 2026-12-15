@@ -5,6 +5,83 @@
 > `docs/governance/DOCUMENTATION_RULE.md`. This file is the Core ledger the gate requires for every
 > implementation change.
 
+## 2026-12-13 — Finance wired into the composition root (directive §6.2)
+
+**Why:** #134 added `FinanceDocumentsService` and the Tap/Moyasar gateway, and migration 0030's
+`FinanceBooksService` was already on main, but `src/app.ts` constructed none of them: the finance
+layer existed only in tests. Nothing decided which book a caller may use, which pricing mode
+applies, or what happens with no provider configured.
+
+**What:** `createCoreApp` builds the books, documents and gateway on the shared bundle and exposes
+`app.finance` (`FinanceAccess`, `src/modules/payments/finance-access.ts`): the book is derived from
+the caller's service credential (ADR 0029 §2), anything else is `forbidden`; another book's document
+is `not_found`; only documents are writable (no raw journals); invoices are priced in the
+deployment's `chargeMode` (`production` by default); payments come from `parsePaymentsConfig(env)`
+in `startHttp` and default to `disabled`; provider operations answer `unavailable` before any call
+when disabled or unconfigured while the books keep working; a provider payment cannot be refunded
+by hand. Domain refusals map to the platform vocabulary with `details.reason`. The legacy wallet
+ledger is untouched and the new surface does not consume `move.payment.provider_*`.
+
+**Not done (deliberately):** no HTTP route or OpenAPI operation yet (needs a contract change and
+consumer waivers); no production payments (no setting enables them); same-key concurrent provider
+refunds remain the documented limit.
+
+**Verification:** `tests/finance-composition-root.test.ts` (10 cases × memory + PostgreSQL, plus
+start-up refusal).
+
+## 2026-12-13 — Reconciliation cannot report a false `balanced` (directive §6.3)
+
+**Why:** `FinanceDocumentsService.reconcile` pushed a provider reference listed twice in one report
+into `matched` twice and answered `balanced: true` — a report claiming the same money twice
+reconciled clean. Measured on this branch at f13e888 (`expected [ 'chg_a', 'chg_a' ] to deeply
+equal []`). It also ignored the provider's operation status and accepted report lines without
+validating them.
+
+**What:** lines are grouped by (kind, provider_reference) before matching; a key listed more than
+once goes to `duplicate_in_report` and none of its lines matches. New result fields
+`duplicate_in_report`, `status_mismatch` (optional line `status`: `succeeded | pending | failed |
+voided`, absent = succeeded), `unsettled_at_provider` (informational) and `report_sha256`
+(order-independent fingerprint); `amount_mismatch` carries `kind` and both currencies. Every line
+is validated (positive int8 bigint, known currency, non-blank reference, known kind/status) and a
+malformed line refuses the report with `invalid_report`. `balanced` requires every difference list
+to be empty. No migration; no contract change (the service is not on HTTP).
+
+**Verification:** `tests/finance-documents.test.ts` +9 cases × memory + PostgreSQL: duplicate in
+one report, duplicate/concatenated report, unknown references (other provider, other kind, other
+book), amount and currency mismatch, status mismatch, partial amounts, one-minor-unit rounding
+differences, the `since` window and malformed lines. The duplicate case fails on f13e888 and passes
+here.
+
+## 2026-12-13 — Finance documents and the sandbox payment layer (migration 0032)
+
+**Why:** ADR 0029 §5–§8 needs invoices, refunds, disputes, settlements and reconciliation as stored,
+immutable facts in each book, and one provider abstraction for Tap and Moyasar that cannot make a
+real payment. The charge engine could compute a sale; nothing could record one.
+
+**What:**
+- Migration 0032: `finance_document` (invoice, payment, refund, dispute opened/won/lost,
+  settlement, payout) and `finance_provider_event` (verified webhook inbox). Append-only; idempotent
+  per book; one provider object once; refunds and lost disputes form a chain the database caps at
+  the payment (cumulative `unwound_minor`, `UNIQUE (follows_document_id)`, `FOR UPDATE` on the
+  payment); a dispute resolves once; book and currency agreement by trigger. RLS on.
+- `FinanceDocumentsService`: every write under the book lock with its balanced journal in one
+  transaction; replay or `idempotency_conflict`; proportional refund unwinds; disputes won/lost;
+  settlement net of provider fee; payouts; read-only `reconcile`.
+- `src/modules/payments/`: `WASLA_PAYMENTS_MODE` fail-closed (`disabled` default, `sandbox` with
+  `sk_test_` keys only, anything else and any `sk_live_` key refuse start-up); per-(book, provider)
+  credentials; Tap and Moyasar adapters over an injected transport; gateway that verifies,
+  deduplicates, re-reads from the provider API and applies once.
+- `BooksService.postLocked` for posting inside a caller's locked transaction.
+
+**Not done (deliberately):** no HTTP route, no event, no app wiring (next slice). No price, rate, fee
+or tax approved; no live mode exists. Settlement reports are inputs, not fetched. Same-key concurrent
+provider refunds can reach the provider twice (books record one; reconciliation reports the other).
+
+**Verification:** `tests/finance-documents.test.ts` (18 cases × memory + PostgreSQL 18) and
+`tests/payments-providers.test.ts` (fakes of both APIs, no network; 21 tests incl. PostgreSQL); parity
+cases for 23 CHECKs, 5 FKs, 6 uniques and 4 triggers; hard counts 431 columns / 322 not-null / 62
+keys / 46 tables / 31 migrations / 30 triggers. See `docs/finance-documents.md`.
+
 ## 2026-12-13 — Finance books: currency exponents, explicit rounding, charge engine, posting templates
 
 **Why:** ADR 0029 §6 requires a flexible, configurable engine for discounts, fixed and variable fees,

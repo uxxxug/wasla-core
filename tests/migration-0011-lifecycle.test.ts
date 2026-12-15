@@ -100,7 +100,10 @@ describe.skipIf(!url)("migration 0011 lifecycle", () => {
    * A rejection from any step propagates, which is what step 5 relies on.
    */
   async function downThrough(version: string): Promise<{ stdout: string }> {
-    for (let i = 0; i < 20; i++) {
+    // Bounded by what is applied, not a constant: a fixed 20 broke when 0032
+    // made 0011 the 21st migration from the top.
+    const steps = (await versions()).length;
+    for (let i = 0; i < steps; i++) {
       const applied = await versions();
       const newest = applied[applied.length - 1];
       const result = await migrate("down");

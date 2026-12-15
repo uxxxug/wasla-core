@@ -200,6 +200,18 @@ export const VOCABULARIES = {
     "provider_payable",
   ],
   finance_journal_kind: ["posting", "reversal"],
+  finance_document_kind: [
+    "invoice",
+    "payment",
+    "refund",
+    "dispute_opened",
+    "dispute_won",
+    "dispute_lost",
+    "settlement",
+    "payout",
+  ],
+  payment_provider: ["tap", "moyasar"],
+  finance_provider_event_outcome: ["applied", "ignored"],
 } as const satisfies Record<string, readonly string[]>;
 
 /**
@@ -788,6 +800,73 @@ export const ROW_RULES = {
       ["sequence", "previous_journal_id"],
       (row) => (at(row, "sequence") === 1n) === isNull(at(row, "previous_journal_id")),
     ),
+  ],
+  // ---- finance documents (migration 0032, ADR 0029) -----------------------
+  finance_document: [
+    vocabulary("book", VOCABULARIES.finance_book, "finance_document_book_check"),
+    vocabulary("kind", VOCABULARIES.finance_document_kind, "finance_document_kind_check"),
+    format("currency", CURRENCY, "finance_document_currency_check"),
+    int8("amount_minor", "finance_document_amount_minor_check", (v) => v > 0n),
+    rule("finance_document_idempotency_key_check", ["idempotency_key"], (row) => {
+      const key = String(at(row, "idempotency_key"));
+      return !blankForBtrim(key) && Array.from(key).length <= 200;
+    }),
+    format("request_sha256", SHA256_HEX, "finance_document_request_sha256_check"),
+    btrimPresent("source_reference", "finance_document_source_reference_check", false),
+    rule("finance_document_unwound_minor_check", ["unwound_minor"], (row) => {
+      const value = at(row, "unwound_minor");
+      return isNull(value) || (typeof value === "bigint" && value > 0n);
+    }),
+    rule(
+      "finance_document_provider_check",
+      ["provider"],
+      (row) => isNull(at(row, "provider")) || VOCABULARIES.payment_provider.includes(String(at(row, "provider")) as never),
+    ),
+    btrimPresent("provider_reference", "finance_document_provider_reference_check", true),
+    rule("finance_document_detail_check", ["detail"], (row) => {
+      const value = at(row, "detail");
+      return typeof value === "object" && value !== null && !Array.isArray(value);
+    }),
+    rule("finance_document_related_check", ["kind", "related_document_id"], (row) => {
+      const kind = String(at(row, "kind"));
+      const related = !isNull(at(row, "related_document_id"));
+      if (["refund", "dispute_opened", "dispute_won", "dispute_lost"].includes(kind)) return related;
+      if (kind === "payment") return true;
+      return !related;
+    }),
+    rule("finance_document_unwind_check", ["kind", "follows_document_id", "unwound_minor"], (row) => {
+      const unwind = ["refund", "dispute_lost"].includes(String(at(row, "kind")));
+      const follows = !isNull(at(row, "follows_document_id"));
+      return unwind === follows && follows === !isNull(at(row, "unwound_minor"));
+    }),
+    rule(
+      "finance_document_resolution_check",
+      ["kind", "resolves_document_id"],
+      (row) =>
+        ["dispute_won", "dispute_lost"].includes(String(at(row, "kind"))) === !isNull(at(row, "resolves_document_id")),
+    ),
+    rule(
+      "finance_document_journal_check",
+      ["kind", "journal_id"],
+      (row) => (at(row, "kind") === "invoice") === isNull(at(row, "journal_id")),
+    ),
+    rule(
+      "finance_document_provider_pair_check",
+      ["provider", "provider_reference"],
+      (row) => isNull(at(row, "provider")) === isNull(at(row, "provider_reference")),
+    ),
+  ],
+  finance_provider_event: [
+    vocabulary("book", VOCABULARIES.finance_book, "finance_provider_event_book_check"),
+    vocabulary("provider", VOCABULARIES.payment_provider, "finance_provider_event_provider_check"),
+    rule("finance_provider_event_provider_event_id_check", ["provider_event_id"], (row) => {
+      const id = String(at(row, "provider_event_id"));
+      return !blankForBtrim(id) && Array.from(id).length <= 200;
+    }),
+    format("payload_sha256", SHA256_HEX, "finance_provider_event_payload_sha256_check"),
+    btrimPresent("provider_reference", "finance_provider_event_provider_reference_check", true),
+    btrimPresent("verified_status", "finance_provider_event_verified_status_check", true),
+    vocabulary("outcome", VOCABULARIES.finance_provider_event_outcome, "finance_provider_event_outcome_check"),
   ],
   finance_journal_line: [
     numeric("line_no", "finance_journal_line_line_no_check", (v) => Number.isInteger(v) && v >= 1),
