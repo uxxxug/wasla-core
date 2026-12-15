@@ -25,6 +25,8 @@
  * memory double cannot certify a bug (B-12).
  */
 import { randomUUID } from "node:crypto";
+import { createServer } from "node:http";
+import { connect, type AddressInfo } from "node:net";
 import { beforeEach, describe, expect, it } from "vitest";
 import { createCoreApp, type CoreApp } from "../src/app.js";
 import { FixedClock } from "../src/platform/clock.js";
@@ -208,6 +210,22 @@ describe("rate limit policy", () => {
 
   it("keeps the reported address for an in-process caller with no socket", () => {
     expect(clientAddress(parseHeaders({ "x-forwarded-for": "198.51.100.7, 10.0.0.1" }))).toBe("198.51.100.7");
+  });
+
+  it("never reads forwarding headers for a network request whose peer is unknown (F-RL-1b)", () => {
+    // Node reports `remoteAddress` as undefined once the socket is destroyed; that
+    // is a network caller, not an in-process one, and must not choose its budget.
+    const rotated = (i: number) => parseHeaders({ "x-forwarded-for": `198.51.100.${i}`, "x-real-ip": `192.0.2.${i}` });
+    expect(clientAddress(rotated(1), { network: true })).toBeUndefined();
+    expect(clientAddress(rotated(1), { network: true, trustedProxies: ["10.0.0.0/8"] })).toBeUndefined();
+    const hashes = new Set<string>();
+    const ceilings = new Set<string>();
+    for (let i = 0; i < 20; i += 1) {
+      hashes.add(subjectFor(rotated(i), { network: true }).hash);
+      ceilings.add(ceilingSubjectFor(parseHeaders({ authorization: `Bearer t${i}`, "x-forwarded-for": `198.51.100.${i}` }), { network: true }).hash);
+    }
+    expect(hashes.size).toBe(1);
+    expect(ceilings.size).toBe(1);
   });
 
   it("puts the ceiling in its own namespace, apart from the anonymous budget", () => {
@@ -697,5 +715,70 @@ describe.runIf(url)("rate limiting under real concurrency", () => {
     } finally {
       await pool.end();
     }
+  });
+});
+
+/**
+ * F-RL-1b, through a real socket. A client that sends its request and then
+ * resets the connection (TCP RST) reaches the handler with the socket already
+ * destroyed, so `req.socket.remoteAddress` is `undefined`. Before the fix the
+ * adapter read the address only after the body, and the limiter then fell back
+ * to the client's own `x-forwarded-for`: rotating it gave 40 of 40 requests a
+ * fresh budget (measured on 8dc7f5a1; the response is lost, the work is not).
+ */
+describe("rate limiting through a real socket (F-RL-1b)", () => {
+  const sendAll = async (mode: "rst" | "graceful", count: number) => {
+    const clock = new FixedClock();
+    const core = createCoreApp({ clock, persistence: memoryPersistence(clock), rateLimitPolicy: TIGHT });
+    const statuses: number[] = [];
+    const handle = core.router.handle.bind(core.router);
+    core.router.handle = async (input) => {
+      const result = await handle(input);
+      statuses.push(result.status);
+      return result;
+    };
+    const server = createServer(core.router.nodeListener());
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const { port } = server.address() as AddressInfo;
+    try {
+      for (let i = 0; i < count; i += 1) {
+        await new Promise<void>((resolve, reject) => {
+          const socket = connect(port, "127.0.0.1", () => {
+            socket.write(
+              `GET /no-such-route HTTP/1.1\r\nHost: core.local\r\nX-Forwarded-For: 198.51.100.${i}\r\nConnection: close\r\n\r\n`,
+            );
+            if (mode === "rst") {
+              socket.resetAndDestroy();
+              resolve();
+            }
+          });
+          socket.on("error", (error) => (mode === "rst" ? undefined : reject(error)));
+          if (mode === "graceful") {
+            socket.on("data", () => {});
+            socket.on("close", () => resolve());
+          }
+        });
+      }
+      // Reset requests answer nobody; wait until the router has handled each one.
+      for (let waited = 0; statuses.length < count && waited < 5_000; waited += 20) {
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      }
+    } finally {
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
+    return statuses;
+  };
+
+  it("refuses past the limit when every request rotates x-forwarded-for and resets the connection", async () => {
+    const statuses = await sendAll("rst", 20);
+    expect(statuses).toHaveLength(20);
+    // TIGHT allows 2 unmatched requests per window for one subject.
+    expect(statuses.filter((status) => status !== 429)).toHaveLength(TIGHT.limits.unmatched);
+  });
+
+  it("refuses past the limit for the same rotation on a normally closed connection", async () => {
+    const statuses = await sendAll("graceful", 20);
+    expect(statuses).toHaveLength(20);
+    expect(statuses.filter((status) => status !== 429)).toHaveLength(TIGHT.limits.unmatched);
   });
 });

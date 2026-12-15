@@ -163,6 +163,12 @@ per-address ceiling. It stays in the suite pass, and no file moves between
 passes. `tests/http-header-declaration.test.ts` accepts `.forwardedChain(` as a
 declared read beside `.value(` and `.firstForwarded(`.
 
+F-RL-1b (2026-12-16) adds three cases to the same file: a pure case for a
+network origin with no peer, and two that start a real `node:http` server on
+`127.0.0.1:0` and send raw requests over `node:net` (one resetting the
+connection, one closing normally). They use the in-memory store and no
+database, so they stay in the suite pass.
+
 ## Where a file-reading contract test belongs
 
 `tests/tool-registry-contract.test.ts` asserts the shape of two published

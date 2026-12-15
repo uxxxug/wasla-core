@@ -28,6 +28,17 @@ socket address, and `x-real-ip`/`x-client-ip` are never read from a network peer
 `BlockList`, and a bad entry refuses start-up. Documented: unset behind a proxy makes the ceiling
 global (hosting-readiness D-4a, an owner value), and a ceiling refusal still spends the credential
 budget. `.gitignore` reads `node_modules` without the slash; a committed symlink is removed.
+**F-RL-1b (found on approved head `8dc7f5a1`, 2026-12-16):** `nodeListener` read
+`req.socket.remoteAddress` after awaiting the body, and `clientAddress()` treated an `undefined` peer
+as an in-process caller and read the client's own `x-forwarded-for`. A client that sends its request
+and then resets the TCP connection has a destroyed socket, so Node reports `undefined`. Measured
+(Node 26.15.0, TIGHT policy, unmatched limit 2, one peer, rotating XFF, 40 requests): graceful close
+40 handled / 38 refused; with a reset, 40 handled / 0 refused. Fix: `nodeListener` marks every
+request `network: true`, and a network request with no known peer shares the `unattributed` bucket
+and its headers are never read; the address is also read before the body. Measured after: the reset
+run refuses 18 of 20 (limit 2). Mutations: reverting either the fail-closed branch or the whole fix
+fails `tests/rate-limit.test.ts` (2 cases); reading the address before the body is not by itself
+sufficient (the address is already `undefined` at listener entry under a reset).
 
 ## 2026-12-15 — Registry: retire the Move Pro vendored-copy waiver
 

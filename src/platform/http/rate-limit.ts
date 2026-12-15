@@ -135,11 +135,18 @@ const sha256 = (value: string): string => createHash("sha256").update(value).dig
  * `peer` is the socket's remote address. `undefined` means an in-process caller
  * of `Router.handle()` (the tests, and nothing in production): there is no
  * socket, so the reported headers are the only address there is.
+ * `network` is set by the Node adapter for every request that arrived on a
+ * socket. A network request whose peer is unknown is NOT an in-process caller:
+ * Node reports `remoteAddress` as `undefined` once the socket is destroyed, and
+ * a client that sends its request and then resets the connection gets exactly
+ * that (F-RL-1b, measured 40 of 40). Such a request is attributed to nobody —
+ * the shared `unattributed` bucket — and never to the headers it sent.
  * `trustedProxies` are the addresses or CIDR ranges (`10.0.0.0/8`, `fd00::/8`)
  * whose forwarding headers CORE believes; `parseTrustedProxies` validates them.
  */
 export interface ClientOrigin {
   readonly peer?: string;
+  readonly network?: boolean;
   readonly trustedProxies?: readonly string[];
 }
 
@@ -206,14 +213,18 @@ function isTrusted(list: BlockList, address: string): boolean {
  *   send, and falling back to it re-opened the rotation bypass whenever the
  *   proxy forwarded an empty `x-forwarded-for` (review round 1);
  * - an in-process caller (no socket) keeps the old reading, because it has no
- *   other address and is CORE's own code.
+ *   other address and is CORE's own code;
+ * - a network request with no known peer (the socket was already destroyed)
+ *   has no address: it shares the `unattributed` bucket and its forwarding
+ *   headers are ignored, so resetting the connection cannot choose a budget
+ *   (F-RL-1b).
  */
 export function clientAddress(headers: RequestHeaders, origin: ClientOrigin = {}): string | undefined {
   const reported = (): string | undefined =>
     headers.firstForwarded("x-forwarded-for") ??
     headers.firstForwarded("x-real-ip") ??
     headers.firstForwarded("x-client-ip");
-  if (origin.peer === undefined) return reported();
+  if (origin.peer === undefined) return origin.network === true ? undefined : reported();
   const peer = normalizeAddress(origin.peer);
   const entries = origin.trustedProxies ?? [];
   if (entries.length === 0) return peer;

@@ -352,6 +352,11 @@ export class Router<A = unknown> {
     headers?: RawHeaders;
     /** The socket's remote address; absent for an in-process caller. */
     peer?: string;
+    /**
+     * Set by `nodeListener` for every request that came in on a socket, so a
+     * missing `peer` there means "unknown", not "in-process" (F-RL-1b).
+     */
+    network?: boolean;
   }): Promise<HandlerResult> {
     const started = Date.now();
     const url = new URL(input.url, "http://core.local");
@@ -413,6 +418,7 @@ export class Router<A = unknown> {
     if (this.options.rateLimiter && rateClass !== null) {
       const origin: ClientOrigin = {
         ...(input.peer !== undefined ? { peer: input.peer } : {}),
+        ...(input.network === true ? { network: true } : {}),
         trustedProxies: this.options.trustedProxies ?? [],
       };
       const subject = subjectFor(headers, origin);
@@ -817,6 +823,14 @@ export class Router<A = unknown> {
   /** Node http adapter. */
   nodeListener() {
     return async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
+      // F-RL-1b: once a client resets the connection Node reports
+      // `remoteAddress` as `undefined`, and the limiter used to read that as an
+      // in-process caller and believe the client's own `x-forwarded-for`. Read
+      // before the body is awaited, but that is not enough on its own: a reset
+      // that lands before this listener runs is already undefined here
+      // (measured). `network: true` is the guard — an unknown network peer
+      // shares the `unattributed` bucket and its headers are never read.
+      const peer = req.socket.remoteAddress;
       const chunks: Buffer[] = [];
       for await (const chunk of req) chunks.push(chunk as Buffer);
       const raw = Buffer.concat(chunks).toString("utf8");
@@ -846,7 +860,8 @@ export class Router<A = unknown> {
         url: req.url ?? "/",
         body,
         headers: req.headers,
-        ...(req.socket.remoteAddress !== undefined ? { peer: req.socket.remoteAddress } : {}),
+        ...(peer !== undefined ? { peer } : {}),
+        network: true,
       });
       // A string body is written as-is: the metrics exposition is text, not
       // JSON, and wrapping it in quotes would make it unparseable by every

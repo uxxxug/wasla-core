@@ -269,6 +269,14 @@ fresh `credential` budget and each still cost a session lookup. Now:
   which re-opened the rotation bypass (review round 1).
 - An in-process caller of `Router.handle()` has no socket and keeps the
   reported-header reading. Only tests do this; production never does.
+- A request that arrived on a socket whose address is unknown is not an
+  in-process caller (F-RL-1b, 2026-12-16). Node reports `remoteAddress` as
+  `undefined` once the socket is destroyed, and a client that sends a request
+  and then resets the connection gets exactly that; before this fix the
+  limiter then believed its `x-forwarded-for` (40 of 40 rotated requests
+  admitted, limit 2). `nodeListener` now marks every request `network: true`,
+  and such a request shares the `unattributed` bucket (and, with a token, the
+  `ceiling:unattributed` ceiling) without reading any forwarding header.
 - Every credential request is also counted against a per-address ceiling under
   its own `ceiling:` namespace, so the ceiling never consumes the anonymous
   budget of the same address. The ceiling is counted only when the credential
