@@ -141,7 +141,7 @@ jobs:
       - name: wasla-market (consumer, default branch)
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          repository: uxxxug/wasla-market
+          repository: waslah-app/market
           path: .wasla-market
           fetch-depth: 1
           persist-credentials: false
@@ -482,14 +482,14 @@ jobs:
       - name: wasla-trust (default branch)
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          repository: uxxxug/wasla-trust
+          repository: waslah-app/trust
           path: .stack-src/wasla-trust
           fetch-depth: 1
           persist-credentials: false
       - name: wasla-tools (default branch)
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          repository: uxxxug/wasla-tools
+          repository: waslah-app/tools
           path: .stack-src/wasla-tools
           fetch-depth: 1
           persist-credentials: false

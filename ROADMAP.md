@@ -5,6 +5,19 @@
 > `docs/governance/DOCUMENTATION_RULE.md`. This file is the Core ledger the gate requires for every
 > implementation change.
 
+## 2026-12-15 — CI checks out the consumers from `waslah-app` (audit F-07)
+
+**Why:** `.github/workflows/ci.yml:144`, `:485` and `:492` checked out `uxxxug/wasla-market`,
+`uxxxug/wasla-trust` and `uxxxug/wasla-tools`. The repositories moved to `waslah-app`; the checkout
+worked only through GitHub's redirect, and a re-created old slug would have been checked out instead,
+silently (default branch, no SHA).
+**Change:** the three checkouts name `waslah-app/market`, `waslah-app/trust`, `waslah-app/tools`
+(`ci.yml` is not a pinned workflow). Step 1 of 2 for the gate workflows: `WORKFLOW_PINS.json`
+approves the hashes of `doc-gate.yml` / `doc-gate-integrity.yml` with the `Canonical policy` comment
+naming `waslah-app/core` (identical bytes to Move Pro #71). The register of the slugs that stay on
+purpose is `docs/governance/LEGACY_IDENTIFIERS.md`.
+**Measured:** `node --test tools/doc-gate/` passes; the hashes are `sha256sum` of the edited files.
+
 ## 2026-12-15 — Registry: retire the Move Pro vendored-copy waiver
 
 **Why:** Move Pro #69 (merged `a28d680b`) re-copied `docs/contracts/core/transport/core-v1.yaml`
