@@ -12,9 +12,11 @@
 `GET /v1/geography/countries/{country_code}/regions` and its `Region` schema. The registry had no
 party for it, so X2 failed "Contract registry matches all five repositories" on every Core PR
 (seen on #141 and #131 after #142, run 49524323969).
-**Change:** `contracts/registry.json` lists `wasla-move-pro` as `consumer`, status `test-only`,
+**Change:** `contracts/registry.json` lists `wasla-move-pro` as `consumer`, status `planned`,
 evidence `packages/domain/geo/core-geography-link.ts`, with a note that the HTTP call is not wired
-yet. `docs/governance/CONTRACT_REGISTRY.md` §2 and `docs/integration-matrix.md` §2 regenerated.
+yet. (Review on `499a5a2f`: `test-only` would have exempted Move Pro from X4 pin staleness although
+the file is production code that depends on the `Region` shape; `planned` keeps X2 satisfied and
+Move Pro inside X4.) `docs/governance/CONTRACT_REGISTRY.md` §2 and `docs/integration-matrix.md` §2 regenerated.
 **Measured:** `node scripts/check-contract-registry.mjs --repos <the four default branches>
 --base auto` returns `104 entries, 104 published contracts, cross-repository checks passed`.
 
