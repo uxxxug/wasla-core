@@ -5,6 +5,35 @@
 > `docs/governance/DOCUMENTATION_RULE.md`. This file is the Core ledger the gate requires for every
 > implementation change.
 
+## 2026-12-16 — F-17d: API and relay no longer run as the PostgreSQL superuser
+
+**Why:** `deploy/compose.yaml` connected `migrate`, `api` and `relay` as `${CORE_DB_USER}`, the
+role the postgres image creates from `POSTGRES_USER` "with superuser power" (Docker Hub, postgres
+image). A superuser can `SET session_replication_role = replica`, which skips every row and
+statement trigger, so the append-only guards on `audit_entry`, the ledger and the evidence tables
+(and the TRUNCATE guards of #147) were not a boundary for the running service. Measured on
+PostgreSQL 18.7 with main's migrations: as the superuser, `replica` + `DELETE` and `replica` +
+`TRUNCATE` succeed; as a non-superuser owner the `SET` is refused ("permission denied to set
+parameter").
+**Change:** `deploy/postgres/initdb/10-core-roles.sql` creates `wasla_core_owner` (owns the
+database, `public` and every CORE table; NOSUPERUSER, NOBYPASSRLS) and `wasla_core_app`
+(NOSUPERUSER, BYPASSRLS, SELECT/INSERT/UPDATE/DELETE and sequence USAGE only — no TRUNCATE,
+TRIGGER, REFERENCES or DDL), plus default privileges for later migrations.
+`20-core-role-passwords.sh` sets both passwords from `CORE_DB_OWNER_PASSWORD` /
+`CORE_DB_APP_PASSWORD` and fails without them. Compose: `migrate` connects as the owner, `api` and
+`relay` as the app; the superuser is only the image's bootstrap role. CI job `container` asserts
+from `pg_stat_activity` that the API and relay sessions are `wasla_core_app` and not superuser, and
+that the app is refused `session_replication_role`, `DISABLE TRIGGER`, `DROP TRIGGER` and
+`TRUNCATE`. Existing hosts: `docs/hosting-readiness.md` D-4b.
+**Measured:** `tests/runtime-roles.test.ts` 23/23 on PostgreSQL 18.7. Mutations: app without
+BYPASSRLS → 4 fail; app granted TRUNCATE → 2 fail; app SUPERUSER (the pre-fix state) → 13 fail;
+schema not handed over → 1 fail; compose reverted to main → 3 fail. A fresh database prepared by
+the two scripts and migrated as the owner served `/ready` = postgres and `POST /v1/identities`, ran
+the relay's four workers, `organization-main.js` and `bootstrap/main.js` as `wasla_core_app`.
+**Not closed:** the owner (used only by `migrate`) can still `DISABLE TRIGGER` on its own tables —
+PostgreSQL ties that to ownership; the superuser still exists for the image and for
+`deploy/backup` defaults; hosts already running need D-4b applied by hand.
+
 ## 2026-12-15 — Registry: declare Move Pro as consumer of the regions read
 
 **Why:** Move Pro #62 (WR-88, merged `c4d3ca1b`) added
