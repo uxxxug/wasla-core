@@ -5,6 +5,23 @@
 > `docs/governance/DOCUMENTATION_RULE.md`. This file is the Core ledger the gate requires for every
 > implementation change.
 
+## 2026-12-15 — Registry: declare Move Pro as planned consumer of plans and subscriptions (DEC-05)
+
+**Why:** Move Pro #64 (WR-91, open) adds
+`supabase/migrations/20261224100000_wr_91_provider_subscriptions.sql`, whose comments name
+`POST /v1/plans` (line 131) and `POST /v1/subscriptions` (line 201) as the Core source a future move
+would use; the path text also matches `GET /v1/plans`. Without a party, X2 fails on every Core PR as
+soon as #64 merges (measured against the #64 head: 3 X2 problems).
+**Change:** `contracts/registry.json` lists `wasla-move-pro` as `consumer`, status `planned`, evidence
+that migration, with a note that Move Pro owns plans and subscriptions today and no HTTP call exists.
+This does not move data ownership; that stays an owner decision. `docs/governance/CONTRACT_REGISTRY.md`
+§2 and `docs/integration-matrix.md` §2 regenerated.
+**Order:** X1 requires a listed path to exist on the consumer's default branch, and X2 requires every
+reference to be listed, so neither PR can merge first with the registry check green. Against Move Pro
+`main` this PR fails X1 (3 problems) until #64 merges; once #64 is on `main` this PR is green and
+should merge next. Measured with the #64 head and #143 merged locally: `104 entries, 104 published
+contracts, cross-repository checks passed`.
+
 ## 2026-12-15 — Registry: retire the Move Pro vendored-copy waiver
 
 **Why:** Move Pro #69 (merged `a28d680b`) re-copied `docs/contracts/core/transport/core-v1.yaml`
