@@ -5,6 +5,26 @@
 > `docs/governance/DOCUMENTATION_RULE.md`. This file is the Core ledger the gate requires for every
 > implementation change.
 
+## 2026-12-15 — Append-only tables refuse TRUNCATE (migration 0033, audit F-17c)
+
+**Why:** twelve tables refuse UPDATE/DELETE with row triggers, and TRUNCATE fires no row trigger.
+Measured on PostgreSQL 18.7 with `main` `ebfad787` migrated: `truncate audit_entry` succeeded with
+`audit_entry_no_mutation` installed.
+**Change:** `db/migrations/0033_append_only_refuses_truncate.sql` adds `refuse_truncate()`
+(`search_path = pg_catalog`) and one `BEFORE TRUNCATE ... FOR EACH STATEMENT` trigger per table:
+audit_entry, ledger_entry, the five finance books tables, plan_grant, reputation_signal,
+usage_record, account_link, account_link_review_case. The rollback removes exactly those.
+`scripts/check-migrations.mjs` no longer reads the trigger's event clause `TRUNCATE ON` or SQL
+comments as a TRUNCATE statement; `TRUNCATE x`, `TRUNCATE ONLY x` and `EXECUTE 'TRUNCATE ...'` are
+still refused (probed). The twelve triggers are inventoried as exempt in
+`src/platform/persistence/transition-rules.ts` (no port truncates). The suite's per-worker test
+databases disable only these twelve triggers so the `truncate ... cascade` resets keep working;
+`tests/truncate-guard.test.ts` proves them on a freshly migrated database of its own.
+**Measured:** `tests/truncate-guard.test.ts` 28/28; full suite against PostgreSQL 18.7: 2,412 tests,
+3 skipped, 0 failed; `db-migrate up → down → up` clean (12 → 0 → 12 guards).
+**Not closed:** the table owner (CORE's runtime role) can still `ALTER TABLE ... DISABLE TRIGGER`;
+separating the migration owner from the runtime role is open work.
+
 ## 2026-12-15 — Registry: retire the Move Pro vendored-copy waiver
 
 **Why:** Move Pro #69 (merged `a28d680b`) re-copied `docs/contracts/core/transport/core-v1.yaml`

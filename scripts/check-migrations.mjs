@@ -28,9 +28,20 @@ for (const file of forward) {
   if (!/^\s*BEGIN;/m.test(sql) || !/^\s*COMMIT;/m.test(sql)) {
     errors.push(`${file}: forward migration must be wrapped in BEGIN; ... COMMIT;`);
   }
-  const destructive = [/\bDROP\s+TABLE\b/i, /\bTRUNCATE\b/i, /\bDROP\s+COLUMN\b/i, /\bDELETE\s+FROM\b/i];
+  // Line comments are not executed, so they are not scanned: a migration may
+  // explain a TRUNCATE without performing one. `TRUNCATE ON <table>` is the
+  // event clause of a trigger that refuses TRUNCATE (0033), not a TRUNCATE;
+  // every other use of the word, including `TRUNCATE ONLY` and one inside an
+  // EXECUTE string, is still refused.
+  const code = sql.replace(/--[^\n]*/g, "");
+  const destructive = [
+    /\bDROP\s+TABLE\b/i,
+    /\bTRUNCATE\b(?!\s+ON\b)/i,
+    /\bDROP\s+COLUMN\b/i,
+    /\bDELETE\s+FROM\b/i,
+  ];
   for (const pattern of destructive) {
-    if (pattern.test(sql)) {
+    if (pattern.test(code)) {
       errors.push(
         `${file}: destructive statement (${pattern}) in a forward migration — split it into a reviewed, gated migration`,
       );
