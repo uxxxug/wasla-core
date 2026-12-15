@@ -84,7 +84,7 @@
 | `GET /v1/fulfillments/reconciliation/pending-financial-decision` | http | core | v1 | core | لا مستهلك خارجي | — | — |
 | `GET /v1/fulfillments/reconciliation/stale-holds` | http | core | v1 | core | لا مستهلك خارجي | — | — |
 | `GET /v1/geography/countries` | http | core | v1 | core | لا مستهلك خارجي | — | — |
-| `GET /v1/geography/countries/{country_code}/regions` | http | core | v1 | core | لا مستهلك خارجي | — | — |
+| `GET /v1/geography/countries/{country_code}/regions` | http | core | v1 | core | لا مستهلك خارجي | move-pro (test-only) | — |
 | `GET /v1/geography/regions/{region_id}/cities` | http | core | v1 | core | لا مستهلك خارجي | — | — |
 | `GET /v1/geography/service-areas/resolve` | http | core | v1 | core | لا مستهلك خارجي | — | — |
 | `GET /v1/identities/{identity_id}` | http | core | v1 | core | market (implemented) | — | market:`services/marketplace/src/__tests__/core-owner-http.integration.test.ts`<br>market:`services/marketplace/src/__tests__/customer-reviews-core.e2e.test.ts` |
