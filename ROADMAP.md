@@ -14,7 +14,7 @@ party for it, so X2 failed "Contract registry matches all five repositories" on 
 (seen on #141 and #131 after #142, run 49524323969).
 **Change:** `contracts/registry.json` lists `wasla-move-pro` as `consumer`, status `test-only`,
 evidence `packages/domain/geo/core-geography-link.ts`, with a note that the HTTP call is not wired
-yet. `docs/governance/CONTRACT_REGISTRY.md` §2 regenerated.
+yet. `docs/governance/CONTRACT_REGISTRY.md` §2 and `docs/integration-matrix.md` §2 regenerated.
 **Measured:** `node scripts/check-contract-registry.mjs --repos <the four default branches>
 --base auto` returns `104 entries, 104 published contracts, cross-repository checks passed`.
 

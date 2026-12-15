@@ -39,7 +39,7 @@ Repositories: `wasla-core` (central services), `wasla-market`, `wasla-move-pro`,
 | Outbox / inbox / event delivery | 6 | 1 / 2 / 0 | 1 / 2 / 0 | 1 / 3 / 0 | — |
 | Finance: wallets, payments, plans, subscriptions (ADR 0029) | 29 | 0 / 1 / 0 | 0 / 1 / 2 | — | — |
 | Fulfillment & reconciliation | 14 | 6 / 4 / 0 | 5 / 1 / 0 | — | — |
-| Geography (all of Saudi Arabia, extensible) | 8 | — | — | — | — |
+| Geography (all of Saudi Arabia, extensible) | 8 | — | 0 / 1 / 0 | — | — |
 | Reputation & ratings | 6 | 2 / 0 / 1 | — | — | — |
 | Trust network; Trust verification events | 5 | 0 / 0 / 1 | — | 1 / 0 / 0 | — |
 | Tools runner contracts | 3 | — | — | — | 3 / 0 / 0 |
@@ -154,7 +154,7 @@ P = producer, C = consumer, S = simulator; the status is the registry's, verifie
 | Contract | Kind | Owner | Market | Move Pro | Trust | Tools |
 |---|---|---|---|---|---|---|
 | `GET /v1/geography/countries` | http | wasla-core | — | — | — | — |
-| `GET /v1/geography/countries/{country_code}/regions` | http | wasla-core | — | — | — | — |
+| `GET /v1/geography/countries/{country_code}/regions` | http | wasla-core | — | C:test-only | — | — |
 | `GET /v1/geography/regions/{region_id}/cities` | http | wasla-core | — | — | — | — |
 | `GET /v1/geography/service-areas/resolve` | http | wasla-core | — | — | — | — |
 | `POST /v1/geography/cities` | http | wasla-core | — | — | — | — |
