@@ -699,7 +699,8 @@ export const TRIGGER_INVENTORY: Readonly<Record<string, TriggerEnforcement>> = {
     kind: "exempt",
     table: "finance_journal_line",
     why: "lines are written only by insertJournal together with their journal, and the port has no operation that touches a line afterwards",
-  },  audit_entry_no_truncate: {
+  },
+  audit_entry_no_truncate: {
     kind: "exempt",
     table: "audit_entry",
     why: TRUNCATE_EXEMPTION,

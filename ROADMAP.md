@@ -16,14 +16,22 @@ audit_entry, ledger_entry, the five finance books tables, plan_grant, reputation
 usage_record, account_link, account_link_review_case. The rollback removes exactly those.
 `scripts/check-migrations.mjs` no longer reads the trigger's event clause `TRUNCATE ON` or SQL
 comments as a TRUNCATE statement; `TRUNCATE x`, `TRUNCATE ONLY x` and `EXECUTE 'TRUNCATE ...'` are
-still refused (probed). The twelve triggers are inventoried as exempt in
+still refused. Review round 1 (xuuux-voox): the comment strip was a regex that did not know where a
+string was, so `EXECUTE 'x--'; TRUNCATE t;` hid its TRUNCATE (measured: the old regex accepts it).
+Comments are now removed by a lexer, `scripts/lib/migration-sql.mjs`, that skips standard, escape and
+dollar-quoted strings, quoted identifiers and nested block comments, and the gate now also refuses
+`DISABLE TRIGGER` and `session_replication_role` in a forward migration, since either would switch
+these guards off. `tests/migration-sql-gate.test.ts` holds the mutation cases (62 tests, every
+forward migration included). `.gitignore` now reads `node_modules` without the slash: the slash form
+does not match a symlinked install, and one had been committed on this branch. The twelve triggers are inventoried as exempt in
 `src/platform/persistence/transition-rules.ts` (no port truncates). The suite's per-worker test
 databases disable only these twelve triggers so the `truncate ... cascade` resets keep working;
 `tests/truncate-guard.test.ts` proves them on a freshly migrated database of its own.
 **Measured:** `tests/truncate-guard.test.ts` 28/28; full suite against PostgreSQL 18.7: 2,412 tests,
 3 skipped, 0 failed; `db-migrate up → down → up` clean (12 → 0 → 12 guards).
-**Not closed:** the table owner (CORE's runtime role) can still `ALTER TABLE ... DISABLE TRIGGER`;
-separating the migration owner from the runtime role is open work.
+**Not closed:** the gate covers migrations only. At run time the table owner (CORE's runtime role)
+can still `ALTER TABLE ... DISABLE TRIGGER`; separating the migration owner from the runtime role is
+open work.
 
 ## 2026-12-15 — Registry: retire the Move Pro vendored-copy waiver
 

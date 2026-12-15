@@ -89,6 +89,12 @@ working (`tests/support/worker-database.ts`). `tests/truncate-guard.test.ts`
 proves them on a freshly migrated database of its own, and fails if any table
 with a row-DELETE guard lacks a TRUNCATE guard.
 
+A forward migration cannot switch the guards off either: `scripts/check-migrations.mjs`
+refuses `DISABLE TRIGGER` and `session_replication_role` as it refuses `TRUNCATE`, and reads
+the migration through a lexer (`scripts/lib/migration-sql.mjs`) so that a `--` inside a
+string cannot hide a statement behind it (`tests/migration-sql-gate.test.ts`). Run time is
+not covered: the table owner can still disable a trigger outside a migration.
+
 ## Where the two backends still differ, named rather than hidden
 
 - **The balance rule's timing.** Postgres defers it to commit and sums per
