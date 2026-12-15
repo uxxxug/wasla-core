@@ -5,6 +5,19 @@
 > `docs/governance/DOCUMENTATION_RULE.md`. This file is the Core ledger the gate requires for every
 > implementation change.
 
+## 2026-12-15 — Registry: retire the Move Pro vendored-copy waiver
+
+**Why:** Move Pro #69 (merged `a28d680b`) re-copied `docs/contracts/core/transport/core-v1.yaml`
+from Core, so the vendored copy is byte-identical to HEAD again. The waiver for that drift then
+matched nothing, and X3 refuses an unused waiver (`W waiver[1] vendored wasla-move-pro: matches
+nothing`), which failed "Contract registry matches all five repositories" on every Core PR (first
+seen on #141, run 49515581561).
+**Change:** the `vendored` / `wasla-move-pro` entry is removed from `contracts/registry.json`
+`waivers`. The Tools `pin` waiver still matches (Tools pin `d329b7d7`) and is kept until it expires
+on 2026-12-27 or Tools raises its pin.
+**Measured:** `node scripts/check-contract-registry.mjs --repos <the four default branches>
+--base auto` returns `104 entries, 104 published contracts, cross-repository checks passed`.
+
 ## 2026-12-13 — Finance wired into the composition root (directive §6.2)
 
 **Why:** #134 added `FinanceDocumentsService` and the Tap/Moyasar gateway, and migration 0030's
