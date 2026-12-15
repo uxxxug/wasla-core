@@ -12,7 +12,9 @@
 worked only through GitHub's redirect, and a re-created old slug would have been checked out instead,
 silently (default branch, no SHA).
 **Change:** the three checkouts name `waslah-app/market`, `waslah-app/trust`, `waslah-app/tools`
-(`ci.yml` is not a pinned workflow). Step 1 of 2 for the gate workflows: `WORKFLOW_PINS.json`
+(`ci.yml` is not a pinned workflow). `contract-registry.yml:49` cloned the four consumers as
+`https://github.com/uxxxug/$repo.git` (a variable, so a literal search missed it); it now clones
+`waslah-app/${repo#wasla-}` into the same `wasla-<name>` directories the checker reads. Step 1 of 2 for the gate workflows: `WORKFLOW_PINS.json`
 approves the hashes of `doc-gate.yml` / `doc-gate-integrity.yml` with the `Canonical policy` comment
 naming `waslah-app/core` (identical bytes to Move Pro #71). The register of the slugs that stay on
 purpose is `docs/governance/LEGACY_IDENTIFIERS.md`.
