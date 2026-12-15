@@ -1712,7 +1712,7 @@
         {
           "repo": "wasla-move-pro",
           "role": "consumer",
-          "status": "test-only",
+          "status": "planned",
           "evidence": [
             "packages/domain/geo/core-geography-link.ts"
           ],
