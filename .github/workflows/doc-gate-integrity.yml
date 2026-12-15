@@ -1,5 +1,5 @@
 # Documentation gate — independent verifier (closes the "PR edits its own gate workflow" hole).
-# Canonical policy: uxxxug/wasla-core · docs/governance/DOCUMENTATION_RULE.md §4 · ADR 0023 (amendment 2)
+# Canonical policy: waslah-app/core · docs/governance/DOCUMENTATION_RULE.md §4 · ADR 0023 (amendment 2)
 # How it works: tools/doc-gate/README.md §٤ · code: tools/doc-gate/integrity.mjs
 #
 # Design (identical in wasla-core, wasla-market, wasla-move-pro):

@@ -1,6 +1,6 @@
 # Documentation gate — the Wasla governing rule:
 #   "No change is pushed or merged without the documentation it affects, in the same change."
-# Canonical policy: uxxxug/wasla-core · docs/governance/DOCUMENTATION_RULE.md
+# Canonical policy: waslah-app/core · docs/governance/DOCUMENTATION_RULE.md
 # How it works / how to extend: tools/doc-gate/README.md
 #
 # Design (identical in wasla-core, wasla-market, wasla-move-pro):

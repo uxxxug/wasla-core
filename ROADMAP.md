@@ -5,6 +5,11 @@
 > `docs/governance/DOCUMENTATION_RULE.md`. This file is the Core ledger the gate requires for every
 > implementation change.
 
+## 2026-12-15 — Gate workflows name `waslah-app/core` (audit F-07 step 2)
+
+**Change:** the `Canonical policy` comment in `doc-gate.yml` and `doc-gate-integrity.yml` names
+`waslah-app/core`. Comment only; the hashes were approved in step 1.
+
 ## 2026-12-15 — CI checks out the consumers from `waslah-app` (audit F-07)
 
 **Why:** `.github/workflows/ci.yml:144`, `:485` and `:492` checked out `uxxxug/wasla-market`,
