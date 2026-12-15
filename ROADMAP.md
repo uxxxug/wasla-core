@@ -8933,6 +8933,8 @@ in a change that touches no verifier file, and the next change moves the files t
   قرارٌ تجاريّ. التفاصيلُ في [`docs/geography-registry.md`](docs/geography-registry.md) §٨ و§١١.
 - غطاءُ حلقةِ التراجعِ في `migration-0011-lifecycle` رُفِعَ من ٢٠ إلى ٢٠٠ لأنّ 0031 هي الهجرةُ الحاديةُ والعشرونَ بعدَ 0011؛
   الغطاءُ يمنعُ الحلقةَ اللانهائيّةَ فقط ولا يُرخي أيَّ تأكيد.
+- 2026-12-15 · مراجعة: ستّةُ تعليقاتٍ كانت تنسبُ مستوى المحافظةِ إلى ADR 0033 (`tool-permissions-checked-by-core`)؛ صُحِّحت إلى ADR 0034
+  في الهجرة `0031` و`src/modules/geography/service.ts` وأربعةِ اختباراتِ تكافؤ. تعليقاتٌ فقط، لا تغييرَ سلوك.
 
 ## 2026-12-14 · سجلُّ العقود: اختبارُ مرونةِ ناقلِ Trust (#85)
 
