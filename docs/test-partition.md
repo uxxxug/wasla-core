@@ -156,6 +156,13 @@ error should know it can mean a broken config rather than a broken partition.
   because `scripts/` runs under bare node with no build step, and it is checked
   by a case in the unit gate rather than trusted.
 
+## Rate-limit cases for F-RL-1 (2026-12-15)
+
+`tests/rate-limit.test.ts` gains seven cases for the socket address and the
+per-address ceiling. It stays in the suite pass, and no file moves between
+passes. `tests/http-header-declaration.test.ts` accepts `.forwardedChain(` as a
+declared read beside `.value(` and `.firstForwarded(`.
+
 ## Where a file-reading contract test belongs
 
 `tests/tool-registry-contract.test.ts` asserts the shape of two published
