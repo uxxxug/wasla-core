@@ -2315,14 +2315,6 @@
       ],
       "reason": "Additive only: a new operation POST /v1/tools/access/check and a new ToolPermission schema for the Tool Plane; no existing operation, field or enum changes. The consumer bumps its Core pin or refreshes its copy in its own PR, which retires this waiver.",
       "expires": "2026-12-27"
-    },
-    {
-      "kind": "vendored",
-      "repo": "wasla-move-pro",
-      "coreSha": "0453cb3384730d8b45a03293c62b9810d384e7f1",
-      "path": "docs/contracts/core/transport/core-v1.yaml",
-      "reason": "Additive only: a new operation POST /v1/tools/access/check and a new ToolPermission schema for the Tool Plane; no existing operation, field or enum changes. The consumer bumps its Core pin or refreshes its copy in its own PR, which retires this waiver.",
-      "expires": "2026-12-27"
     }
   ]
 }
