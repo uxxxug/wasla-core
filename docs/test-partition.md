@@ -156,6 +156,15 @@ error should know it can mean a broken config rather than a broken partition.
   because `scripts/` runs under bare node with no build step, and it is checked
   by a case in the unit gate rather than trusted.
 
+## Test databases and the TRUNCATE guards (2026-12-15)
+
+Migration 0033 makes twelve append-only tables refuse `TRUNCATE`, and the suite
+resets state with `truncate ... cascade`. The worker-private databases created
+by `tests/support/worker-database.ts` therefore disable only the
+`<table>_no_truncate` triggers. The guards are proved by
+`tests/truncate-guard.test.ts` (suite pass) on a separate, freshly migrated
+database where nothing is disabled.
+
 ## Where a file-reading contract test belongs
 
 `tests/tool-registry-contract.test.ts` asserts the shape of two published
