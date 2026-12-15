@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { BlockList, isIP } from "node:net";
 import type { Clock } from "../clock.js";
 import { CoreError } from "../errors.js";
 import { putRow } from "../persistence/row-rules.js";
@@ -134,7 +135,8 @@ const sha256 = (value: string): string => createHash("sha256").update(value).dig
  * `peer` is the socket's remote address. `undefined` means an in-process caller
  * of `Router.handle()` (the tests, and nothing in production): there is no
  * socket, so the reported headers are the only address there is.
- * `trustedProxies` are exact addresses whose forwarding headers CORE believes.
+ * `trustedProxies` are the addresses or CIDR ranges (`10.0.0.0/8`, `fd00::/8`)
+ * whose forwarding headers CORE believes; `parseTrustedProxies` validates them.
  */
 export interface ClientOrigin {
   readonly peer?: string;
@@ -150,6 +152,44 @@ export function normalizeAddress(address: string): string {
 }
 
 /**
+ * Parses `CORE_TRUSTED_PROXIES` entries: an IPv4 or IPv6 address, or one with a
+ * `/prefix`. An entry that is neither throws, so a typo refuses start-up instead
+ * of silently trusting nothing (or, worse, the wrong range).
+ */
+export function parseTrustedProxies(entries: readonly string[]): BlockList {
+  const list = new BlockList();
+  for (const raw of entries) {
+    const entry = raw.trim();
+    if (entry.length === 0) continue;
+    const slash = entry.indexOf("/");
+    const address = normalizeAddress(slash === -1 ? entry : entry.slice(0, slash));
+    const family = isIP(address);
+    if (family === 0) throw new Error(`CORE_TRUSTED_PROXIES: not an IP address or CIDR range: ${JSON.stringify(entry)}`);
+    const type = family === 4 ? "ipv4" : "ipv6";
+    if (slash === -1) {
+      list.addAddress(address, type);
+      continue;
+    }
+    const prefixText = entry.slice(slash + 1);
+    const prefix = Number(prefixText);
+    const max = family === 4 ? 32 : 128;
+    if (!/^\d{1,3}$/.test(prefixText) || prefix > max) {
+      throw new Error(`CORE_TRUSTED_PROXIES: bad prefix length in ${JSON.stringify(entry)}`);
+    }
+    list.addSubnet(address, prefix, type);
+  }
+  return list;
+}
+
+const matchers = new WeakMap<readonly string[], BlockList>();
+
+function isTrusted(list: BlockList, address: string): boolean {
+  const family = isIP(address);
+  if (family === 0) return false;
+  return list.check(address, family === 4 ? "ipv4" : "ipv6");
+}
+
+/**
  * The client address the limiter attributes to (F-RL-1).
  *
  * Before this, the first `x-forwarded-for` entry was believed from anyone, so
@@ -161,6 +201,10 @@ export function normalizeAddress(address: string): string {
  * - a trusted proxy's chain is read right to left, skipping trusted proxies,
  *   and the first untrusted entry is the client — entries further left are
  *   whatever the client chose to send;
+ * - a trusted proxy that sent no usable chain is attributed to its own socket
+ *   address. `x-real-ip` is not read here: it is a header the client can also
+ *   send, and falling back to it re-opened the rotation bypass whenever the
+ *   proxy forwarded an empty `x-forwarded-for` (review round 1);
  * - an in-process caller (no socket) keeps the old reading, because it has no
  *   other address and is CORE's own code.
  */
@@ -171,15 +215,23 @@ export function clientAddress(headers: RequestHeaders, origin: ClientOrigin = {}
     headers.firstForwarded("x-client-ip");
   if (origin.peer === undefined) return reported();
   const peer = normalizeAddress(origin.peer);
-  const trusted = new Set((origin.trustedProxies ?? []).map(normalizeAddress));
-  if (!trusted.has(peer)) return peer;
+  const entries = origin.trustedProxies ?? [];
+  if (entries.length === 0) return peer;
+  let list = matchers.get(entries);
+  if (list === undefined) {
+    list = parseTrustedProxies(entries);
+    matchers.set(entries, list);
+  }
+  if (!isTrusted(list, peer)) return peer;
   const chain = headers.forwardedChain("x-forwarded-for").map(normalizeAddress);
   for (let i = chain.length - 1; i >= 0; i -= 1) {
     const entry = chain[i] as string;
-    if (!trusted.has(entry)) return entry;
+    // A non-address entry (garbage, or "unknown") is not a client address:
+    // stop and attribute to the trusted peer, never to what lies left of it.
+    if (isIP(entry) === 0) return peer;
+    if (!isTrusted(list, entry)) return entry;
   }
-  const real = headers.firstForwarded("x-real-ip");
-  return real ? normalizeAddress(real) : peer;
+  return peer;
 }
 
 /**

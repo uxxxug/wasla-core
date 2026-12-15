@@ -1,6 +1,7 @@
 import { createServer, type Server } from "node:http";
 import { createCoreApp } from "../../app.js";
 import { openPersistence, type OpenedPersistence } from "./persistence.js";
+import { parseTrustedProxies } from "../http/rate-limit.js";
 import { parsePaymentsConfig } from "../../modules/payments/config.js";
 
 export interface RunningHttp {
@@ -31,13 +32,22 @@ export async function startHttp(env: NodeJS.ProcessEnv = process.env): Promise<R
     await opened.close();
     throw error;
   }
-  // CORE_TRUSTED_PROXIES: comma-separated exact addresses of the reverse
-  // proxies in front of this process (F-RL-1). Unset means none: every peer is
-  // limited by its own socket address and its forwarding headers are ignored.
+  // CORE_TRUSTED_PROXIES: comma-separated addresses or CIDR ranges of the
+  // reverse proxies in front of this process (F-RL-1). Unset means none: every
+  // peer is limited by its own socket address and its forwarding headers are
+  // ignored. Behind a platform proxy that is the wrong value: every client then
+  // shares the proxy's address and one budget (docs/hosting-readiness.md).
+  // An entry that is not an address or range refuses start-up.
   const trustedProxies = (env["CORE_TRUSTED_PROXIES"] ?? "")
     .split(",")
     .map((entry) => entry.trim())
     .filter((entry) => entry.length > 0);
+  try {
+    parseTrustedProxies(trustedProxies);
+  } catch (error) {
+    await opened.close();
+    throw error;
+  }
   const app = createCoreApp({ persistence: opened.persistence, payments, trustedProxies });
   if (trustedProxies.length > 0) {
     log("http", "forwarding headers trusted from configured proxies", { trusted_proxies: trustedProxies.length });

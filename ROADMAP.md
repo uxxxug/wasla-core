@@ -21,6 +21,13 @@ and so did 500 rotating `x-forwarded-for` values, against a limit of 120 (`rate-
 **Measured after:** 2,000 garbage tokens from one peer: 1,200 not limited, 800 limited. 500
 rotating XFF from one direct peer: 120 not limited, 380 limited. `tests/rate-limit.test.ts`
 33/33 (memory and PostgreSQL 18.7). Full suite: 0 failed.
+**Review round 1 (xuuux-voox):** a trusted proxy with an empty `x-forwarded-for` fell back to
+`x-real-ip`, which the client can set, so rotating it re-opened the bypass; it now falls back to the
+socket address, and `x-real-ip`/`x-client-ip` are never read from a network peer.
+`CORE_TRUSTED_PROXIES` accepts CIDR ranges (IPv4, IPv6, IPv4-mapped peers) through `node:net`
+`BlockList`, and a bad entry refuses start-up. Documented: unset behind a proxy makes the ceiling
+global (hosting-readiness D-4a, an owner value), and a ceiling refusal still spends the credential
+budget. `.gitignore` reads `node_modules` without the slash; a committed symlink is removed.
 
 ## 2026-12-15 — Registry: retire the Move Pro vendored-copy waiver
 

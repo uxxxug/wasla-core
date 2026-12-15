@@ -157,7 +157,7 @@ export const DECLARED_HEADERS: readonly HeaderSpec[] = [
     name: "x-real-ip",
     use: "forwarded",
     maxLength: 128,
-    why: "the reported client address, used by the rate limiter when no forwarded chain is present",
+    why: "the reported client address, read by the rate limiter only for an in-process caller with no socket; never believed from a network peer, trusted proxy or not",
   },
   {
     name: "x-client-ip",

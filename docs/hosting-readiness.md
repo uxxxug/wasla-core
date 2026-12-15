@@ -12,7 +12,7 @@ Nothing here is deployed; no server has been ordered.
 | Runtime | Node.js ≥ 20 (`engines.node`) | `package.json` |
 | Database | PostgreSQL; CI runs 17 (`postgres:17` pinned by digest), the suite also passes on 18 (measured 2026-12-08, §8) | `.github/workflows/ci.yml` |
 | Schema | 23 migrations (through `0023_trust_network`), applied with `npm run db:up` (`scripts/db-migrate.mjs`) | `db/migrations/` |
-| Process config | `PORT` (8080), `DATABASE_URL`, `NODE_ENV`, `SAMPLE_INTERVAL_MS` (15000), `CORE_TRUSTED_PROXIES` (unset = no proxy trusted; F-RL-1) on the API; `OUTBOX_RELAY_INTERVAL_MS` (1000) on the relay | `src/server.ts`, `src/relay.ts` |
+| Process config | `PORT` (8080), `DATABASE_URL`, `NODE_ENV`, `SAMPLE_INTERVAL_MS` (15000), `CORE_TRUSTED_PROXIES` (addresses or CIDR ranges; unset = no proxy trusted; **must be set behind any proxy**, see D-4a; F-RL-1) on the API; `OUTBOX_RELAY_INTERVAL_MS` (1000) on the relay | `src/server.ts`, `src/relay.ts` |
 | Payments config | `WASLA_PAYMENTS_MODE` (unset/`disabled` by default; only `sandbox` is accepted) and per-book provider keys `WASLA_PAYMENTS_<BOOK>_<PROVIDER>_SECRET_KEY` / `…_WEBHOOK_SECRET`. `startHttp` parses them before listening: `production`/`live` modes or any `sk_live_` value refuse start-up; an unconfigured (book, provider) answers 503 `unavailable` while documents and reconciliation keep working. Production payments need owner approval and real provider contracts (ADR 0029) | `src/modules/payments/config.ts`, `src/platform/runtime/http.ts` |
 | Network | `/ready` and `/metrics` must stay off the public internet (B-5); only the API routes are exposed | `src/app.ts` |
 | Outbound | No channel adapter ships; notifications end `failed` with `channel_adapter_not_configured` until one is wired | `createCoreApp` |
@@ -113,6 +113,7 @@ of ordering. Expected total with backups and an IPv4 address: about €21 a mont
 | D-3 | Deploy the built artefact, run `npm run db:up` | `npm run db:status` shows 23 applied, 0 pending |
 | D-3b | `docker compose -f deploy/compose.yaml up -d` (bundle, 2026-12-04) | Same checks as the CI job `container`: `/ready` = postgres, relay logs four workers |
 | D-4 | Start API and relay as services | `/ready` returns `ready` + `postgres` from inside the host; restart keeps data |
+| D-4a | Set `CORE_TRUSTED_PROXIES` to the reverse proxy's address or range (owner value; nothing is set by default) | From outside, two clients at different addresses get separate `x-ratelimit-remaining` counts; with it unset behind the proxy they share one, and the credential ceiling becomes global (`docs/observability.md`, F-RL-1) |
 | D-5 | Expose the API only | From outside: API answers, `/ready` and `/metrics` do not |
 | D-6 | Load test on authenticated routes | Recorded RSS, CPU and p99 against agreed ceilings |
 | D-7 | Backup and isolated restore drill | Restored row counts match; timings recorded |
