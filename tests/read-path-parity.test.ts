@@ -207,8 +207,9 @@ describe("read-path parity: the columns a read can surface", () => {
     // 39 since 0027 added `account_link_review_case` (ADR 0031). 41 since 0029
     // added `district` and `geography_import` (ADR 0032). 44 since 0030 added
     // the three finance books tables (ADR 0029). 45 since 0031 added
-    // `governorate` (ADR 0033).
-    expect(shapedTables().length, "no shaped tables: the gates would be vacuous").toBe(45);
+    // `governorate` (ADR 0033); 46 since 0032 added `finance_document` and
+    // `finance_provider_event`. Both together: 47.
+    expect(shapedTables().length, "no shaped tables: the gates would be vacuous").toBe(47);
     expect(reads.size, "no table is read anywhere: the parser found nothing").toBeGreaterThan(25);
     const surfaced = [...reads.values()].reduce((total, set) => total + set.size, 0);
     expect(surfaced, "suspiciously few columns parsed").toBeGreaterThan(150);

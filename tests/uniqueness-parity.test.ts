@@ -74,11 +74,16 @@ import {
   financeJournal,
   postJournal,
   seedBooks,
+  financeDocument,
+  financeProviderEvent,
+  insertDocument,
+  insertProviderEvent,
+  seedPayment,
 } from "./support/rows.js";
 
 const url = process.env.DATABASE_URL;
 
-const TABLES = `finance_journal_line, finance_journal, finance_account, reputation_signal, notification, notification_recipient, membership,
+const TABLES = `finance_provider_event, finance_document, finance_journal_line, finance_journal, finance_account, reputation_signal, notification, notification_recipient, membership,
   session, principal, account_link_review_case, account_link, identity_link, identity_public_handle, identity, fulfillment, ledger_entry,
   ledger_transaction, payment_authorization, wallet, usage_record,
   subscription_period, subscription, plan_grant, plan, event_delivery,
@@ -112,6 +117,87 @@ interface ParityCase {
 
 const CASES: readonly ParityCase[] = [
   // ---- finance books (migration 0030) ------------------------------------
+  // ---- finance documents (migration 0032) --------------------------------
+  {
+    rule: "finance_document_book_idempotency_key_key",
+    what: "one idempotency key recording two documents in one book",
+    refusal: "error",
+    async probe(store) {
+      const first = financeDocument();
+      await insertDocument(store, first);
+      return refuse(() => insertDocument(store, financeDocument({ idempotency_key: first.idempotency_key })));
+    },
+  },
+  {
+    rule: "finance_document_journal_id_key",
+    what: "one journal claimed by two documents, so its money is counted twice",
+    refusal: "error",
+    async probe(store) {
+      const { payment } = await seedPayment(store);
+      return refuse(() => insertDocument(store, financeDocument({ kind: "payment", journal_id: payment.journal_id })));
+    },
+  },
+  {
+    rule: "finance_document_provider_object_key",
+    what: "one provider object recorded as two documents",
+    refusal: "error",
+    async probe(store) {
+      const first = financeDocument({ provider: "tap", provider_reference: "chg_same" });
+      await insertDocument(store, first);
+      return refuse(() => insertDocument(store, financeDocument({ provider: "tap", provider_reference: "chg_same" })));
+    },
+  },
+  {
+    rule: "finance_document_follows_document_id_key",
+    what: "two refunds following the same link, so both pass the cap",
+    refusal: "error",
+    async probe(store) {
+      const { payment, journal } = await seedPayment(store);
+      const refund = async () =>
+        financeDocument({
+          kind: "refund",
+          amount_minor: 100n,
+          related_document_id: payment.document_id,
+          follows_document_id: payment.document_id,
+          unwound_minor: 100n,
+          journal_id: await journal(),
+        });
+      await insertDocument(store, await refund());
+      const second = await refund();
+      return refuse(() => insertDocument(store, second));
+    },
+  },
+  {
+    rule: "finance_document_resolves_document_id_key",
+    what: "one dispute resolved twice",
+    refusal: "error",
+    async probe(store) {
+      const { payment, journal } = await seedPayment(store);
+      const dispute = financeDocument({ kind: "dispute_opened", amount_minor: 100n, related_document_id: payment.document_id, journal_id: await journal() });
+      await insertDocument(store, dispute);
+      const won = async () =>
+        financeDocument({
+          kind: "dispute_won",
+          amount_minor: 100n,
+          related_document_id: payment.document_id,
+          resolves_document_id: dispute.document_id,
+          journal_id: await journal(),
+        });
+      await insertDocument(store, await won());
+      const second = await won();
+      return refuse(() => insertDocument(store, second));
+    },
+  },
+  {
+    rule: "finance_provider_event_book_provider_event_key",
+    what: "one provider event recorded twice, so a redelivery applies again",
+    refusal: "error",
+    async probe(store) {
+      const first = financeProviderEvent();
+      await insertProviderEvent(store, first);
+      return refuse(() => insertProviderEvent(store, financeProviderEvent({ provider_event_id: first.provider_event_id })));
+    },
+  },
   {
     rule: "finance_account_book_code_currency_key",
     what: "one account code meaning two accounts in one book and currency",

@@ -158,6 +158,12 @@ export const REFERENTIAL_ACTIONS: Readonly<Record<string, ReferentialActionRule>
   finance_journal_previous_journal_id_fkey: NO_ACTION,
   finance_journal_line_journal_id_fkey: NO_ACTION,
   finance_journal_line_account_id_fkey: NO_ACTION,
+  // ---- finance documents (migration 0032) ----------------------------------
+  finance_document_related_document_id_fkey: NO_ACTION,
+  finance_document_follows_document_id_fkey: NO_ACTION,
+  finance_document_resolves_document_id_fkey: NO_ACTION,
+  finance_document_journal_id_fkey: NO_ACTION,
+  finance_provider_event_document_id_fkey: NO_ACTION,
 
   // ---- subscriptions -----------------------------------------------------
   subscription_plan_id_fkey: NO_ACTION,

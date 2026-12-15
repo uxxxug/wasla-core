@@ -92,11 +92,15 @@ import {
   financeJournal,
   postJournal,
   seedBooks,
+  financeDocument,
+  financeProviderEvent,
+  insertDocument,
+  insertProviderEvent,
 } from "./support/rows.js";
 
 const url = process.env.DATABASE_URL;
 
-const TABLES = `finance_journal_line, finance_journal, finance_account, reputation_signal, notification, notification_recipient, membership,
+const TABLES = `finance_provider_event, finance_document, finance_journal_line, finance_journal, finance_account, reputation_signal, notification, notification_recipient, membership,
   session, principal, account_link_review_case, account_link, identity_link, identity_public_handle, identity, fulfillment, ledger_entry,
   ledger_transaction, payment_authorization, wallet, usage_record,
   subscription_period, subscription, plan_grant, plan, event_delivery,
@@ -285,6 +289,54 @@ const CASES: readonly CheckCase[] = [
       return refuse(() => postJournal(store, posted));
     },
   },
+  // ---- finance documents (migration 0032) --------------------------------
+  // Every probe starts from a valid invoice row. A related, followed, resolved
+  // or journal id that names nothing is fine here: the CHECK is evaluated
+  // before the foreign key, and the agreement trigger only judges rows it finds.
+  ...(
+    [
+      ["finance_document_book_check", "a document in a book ADR 0029 does not define", { book: "ledger" }, []],
+      ["finance_document_kind_check", "a document of a kind no report can classify", { kind: "edit" }, ["finance_document_journal_check"]],
+      ["finance_document_currency_check", "a document in a currency that is not ISO 4217", { currency: "sar" }, []],
+      ["finance_document_amount_minor_check", "a document for nothing", { amount_minor: 0n }, []],
+      ["finance_document_idempotency_key_check", "a document no retry can be matched to", { idempotency_key: " " }, []],
+      ["finance_document_request_sha256_check", "a request digest that is not a SHA-256", { request_sha256: "XYZ" }, []],
+      ["finance_document_source_reference_check", "a document for no stated reason", { source_reference: " " }, []],
+      ["finance_document_unwound_minor_check", "an unwind total of nothing", { unwound_minor: 0n }, ["finance_document_unwind_check"]],
+      ["finance_document_provider_check", "a provider CORE has no adapter for", { provider: "stripe", provider_reference: "x" }, []],
+      ["finance_document_provider_reference_check", "a provider reference that names nothing", { provider: "tap", provider_reference: " " }, []],
+      ["finance_document_detail_check", "detail that is not an object", { detail: [] }, []],
+      ["finance_document_related_check", "an invoice that relates to another document", { related_document_id: randomUUID() }, []],
+      ["finance_document_unwind_check", "an invoice in a payment's unwind chain", { follows_document_id: randomUUID(), unwound_minor: 100n }, []],
+      ["finance_document_resolution_check", "an invoice that resolves a dispute", { resolves_document_id: randomUUID() }, []],
+      ["finance_document_journal_check", "an invoice that moved money", { journal_id: randomUUID() }, []],
+      ["finance_document_provider_pair_check", "a provider without the object it names", { provider: "tap", provider_reference: null }, []],
+    ] as const
+  ).map(([constraint, what, change, also]): CheckCase => ({
+    constraint,
+    what,
+    alsoViolates: also,
+    async probe(store) {
+      return refuse(() => insertDocument(store, broken(financeDocument(), change)));
+    },
+  })),
+  ...(
+    [
+      ["finance_provider_event_book_check", "an event for a book ADR 0029 does not define", { book: "ledger" }],
+      ["finance_provider_event_provider_check", "an event from a provider CORE has no adapter for", { provider: "stripe" }],
+      ["finance_provider_event_provider_event_id_check", "an event no redelivery can be matched to", { provider_event_id: " " }],
+      ["finance_provider_event_payload_sha256_check", "a payload digest that is not a SHA-256", { payload_sha256: "XYZ" }],
+      ["finance_provider_event_provider_reference_check", "a provider reference that names nothing", { provider_reference: " " }],
+      ["finance_provider_event_verified_status_check", "a blank verified status", { verified_status: " " }],
+      ["finance_provider_event_outcome_check", "an outcome that is neither applied nor ignored", { outcome: "maybe" }],
+    ] as const
+  ).map(([constraint, what, change]): CheckCase => ({
+    constraint,
+    what,
+    async probe(store) {
+      return refuse(() => insertProviderEvent(store, broken(financeProviderEvent(), change)));
+    },
+  })),
   // ---- audit -------------------------------------------------------------
   {
     constraint: "audit_entry_actor_type_check",

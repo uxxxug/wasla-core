@@ -422,7 +422,9 @@ describe.skipIf(!url)("delete-path parity against the live schema", () => {
     // deleted, so nothing cascades from it.
     // 61 since 0031: the city's governorate, and the governorate's region,
     // country and import (ADR 0033). All NO ACTION, like all reference geography.
-    expect(keys.length, "no keys read: the gate would pass vacuously").toBe(61);
+    // 62 since 0032: four keys on `finance_document`, one on `finance_provider_event`.
+    // Both together: 66.
+    expect(keys.length, "no keys read: the gate would pass vacuously").toBe(66);
     const mismatches: string[] = [];
     for (const key of keys) {
       const declared = REFERENTIAL_ACTIONS[key.conname];

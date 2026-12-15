@@ -99,11 +99,16 @@ import {
   financeJournal,
   postJournal,
   seedBooks,
+  financeDocument,
+  financeProviderEvent,
+  insertDocument,
+  insertProviderEvent,
+  seedPayment,
 } from "./support/rows.js";
 
 const url = process.env.DATABASE_URL;
 
-const TABLES = `finance_journal_line, finance_journal, finance_account, reputation_signal, notification, notification_recipient, membership,
+const TABLES = `finance_provider_event, finance_document, finance_journal_line, finance_journal, finance_account, reputation_signal, notification, notification_recipient, membership,
   session, principal, account_link_review_case, account_link, identity_link, identity_public_handle, identity, fulfillment, ledger_entry,
   ledger_transaction, payment_authorization, wallet, usage_record,
   subscription_period, subscription, plan_grant, plan, event_delivery,
@@ -178,6 +183,70 @@ const CASES: readonly KeyCase[] = [
         reason: "parity",
       });
       return refuse(() => postJournal(store, posted));
+    },
+  },
+  // ---- finance documents (migration 0032) --------------------------------
+  {
+    constraint: "finance_document_journal_id_fkey",
+    what: "a payment whose money moved in a journal that does not exist",
+    async probe(store) {
+      return refuse(() => insertDocument(store, financeDocument({ kind: "payment", journal_id: absent() })));
+    },
+  },
+  {
+    constraint: "finance_document_related_document_id_fkey",
+    what: "a payment of an invoice that was never issued",
+    async probe(store) {
+      const { journal } = await seedPayment(store);
+      return refuse(async () =>
+        insertDocument(store, financeDocument({ kind: "payment", related_document_id: absent(), journal_id: await journal() })),
+      );
+    },
+  },
+  {
+    constraint: "finance_document_follows_document_id_fkey",
+    what: "a refund that follows nothing in its payment's chain",
+    async probe(store) {
+      const { payment, journal } = await seedPayment(store);
+      return refuse(async () =>
+        insertDocument(
+          store,
+          financeDocument({
+            kind: "refund",
+            amount_minor: 100n,
+            related_document_id: payment.document_id,
+            follows_document_id: absent(),
+            unwound_minor: 100n,
+            journal_id: await journal(),
+          }),
+        ),
+      );
+    },
+  },
+  {
+    constraint: "finance_document_resolves_document_id_fkey",
+    what: "a dispute won that was never opened",
+    async probe(store) {
+      const { payment, journal } = await seedPayment(store);
+      return refuse(async () =>
+        insertDocument(
+          store,
+          financeDocument({
+            kind: "dispute_won",
+            amount_minor: 100n,
+            related_document_id: payment.document_id,
+            resolves_document_id: absent(),
+            journal_id: await journal(),
+          }),
+        ),
+      );
+    },
+  },
+  {
+    constraint: "finance_provider_event_document_id_fkey",
+    what: "a provider event applied to a document that does not exist",
+    async probe(store) {
+      return refuse(() => insertProviderEvent(store, financeProviderEvent({ outcome: "applied", document_id: absent() })));
     },
   },
   {

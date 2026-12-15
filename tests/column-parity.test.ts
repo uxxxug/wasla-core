@@ -307,7 +307,9 @@ describe.skipIf(!url)("column parity against the live schema", () => {
     // 416 since 0031 (governorate tier, ADR 0033): 8 on `governorate`, 1 on
     // `city` (`governorate_id`), 3 on `district` (`latitude`, `longitude`,
     // `coordinate_source`).
-    expect(columns.length, "no columns read: the gate would pass vacuously").toBe(416);
+    // 431 since 0032 (finance documents, ADR 0029): 17 on `finance_document`,
+    // 10 on `finance_provider_event`. Both together: 443.
+    expect(columns.length, "no columns read: the gate would pass vacuously").toBe(443);
     const problems: string[] = [];
     for (const column of columns) {
       const shapes = COLUMN_SHAPES[column.table] ?? [];
@@ -407,7 +409,9 @@ describe.skipIf(!url)("column parity against the live schema", () => {
     // 311 since 0031: six of `governorate`'s eight (all but `name_en` and
     // `source_import_id`); the city's governorate and the district point are
     // nullable because "no source has said" is a real state.
-    expect(live).toBe(311);
+    // 322 since 0032: 11 not-null on `finance_document`, 6 on `finance_provider_event`.
+    // Both together: 328.
+    expect(live).toBe(328);
   });
 
   it("raises the same message the database raises for the same bad value", async () => {
