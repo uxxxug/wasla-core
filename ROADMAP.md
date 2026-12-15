@@ -5,6 +5,23 @@
 > `docs/governance/DOCUMENTATION_RULE.md`. This file is the Core ledger the gate requires for every
 > implementation change.
 
+## 2026-12-15 — Rate limiting: socket address and per-address ceiling (audit F-RL-1)
+
+**Why:** measured on `main` `ebfad787`: 500 distinct garbage bearer tokens got 500 of 500 writes,
+and so did 500 rotating `x-forwarded-for` values, against a limit of 120 (`rate-limit.ts:128-134`).
+**Change:**
+- `clientAddress()` uses the socket peer unless the peer is in `CORE_TRUSTED_PROXIES`. A trusted
+  chain is read right to left.
+- Every credential request is also counted against a per-address ceiling, the class limit ×
+  `networkCeilingFactor` (default 10). It uses its own `ceiling:` hash namespace and needs no
+  schema change.
+- `Router.handle()` takes `peer`, and `nodeListener` passes `req.socket.remoteAddress`.
+- Details are in `docs/observability.md`.
+
+**Measured after:** 2,000 garbage tokens from one peer: 1,200 not limited, 800 limited. 500
+rotating XFF from one direct peer: 120 not limited, 380 limited. `tests/rate-limit.test.ts`
+33/33 (memory and PostgreSQL 18.7). Full suite: 0 failed.
+
 ## 2026-12-15 — Registry: retire the Move Pro vendored-copy waiver
 
 **Why:** Move Pro #69 (merged `a28d680b`) re-copied `docs/contracts/core/transport/core-v1.yaml`

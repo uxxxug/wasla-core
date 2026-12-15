@@ -245,7 +245,37 @@ refusing.
 | Kind | Key | When |
 | --- | --- | --- |
 | `credential` | sha256 of the presented bearer token | whenever an `Authorization: Bearer` header is present |
-| `network` | sha256 of the first hop of `x-forwarded-for` / `x-real-ip` / `x-client-ip`, else the constant `unattributed` | only when there is no bearer token at all |
+| `network` | sha256 of the client address (below), else the constant `unattributed` | only when there is no bearer token at all |
+| `network` (ceiling) | sha256 of `ceiling:` + the client address | **every** bearer request too, at the class limit × `networkCeilingFactor` (default 10) |
+
+**The client address (F-RL-1, 2026-12-15).** Before this, the first
+`x-forwarded-for` entry was believed from anyone. The audit measured that a
+caller rotating the header got 500 of 500 writes against a limit of 120, and
+that 500 distinct garbage tokens got 500 of 500 too, because each token was a
+fresh `credential` budget and each still cost a session lookup. Now:
+
+- The socket peer is the client unless it is listed in `CORE_TRUSTED_PROXIES`, a
+  comma-separated list of exact addresses read by `src/platform/runtime/http.ts`.
+  If the peer is not listed, its forwarding headers are ignored.
+- A trusted proxy's `x-forwarded-for` is read right to left, skipping trusted
+  proxies, and the first untrusted entry is the client.
+- An in-process caller of `Router.handle()` has no socket and keeps the
+  reported-header reading. Only tests do this; production never does.
+- Every credential request is also counted against a per-address ceiling under
+  its own `ceiling:` namespace, so the ceiling never consumes the anonymous
+  budget of the same address. The ceiling is counted only when the credential
+  bucket admitted the request.
+
+Measured after the change (`createCoreApp` defaults, in-memory, one window):
+
+| Scenario | Attempts | Not limited | Limited |
+| --- | --- | --- | --- |
+| Distinct garbage tokens from one peer | 2,000 | 1,200 | 800 |
+| Rotating `x-forwarded-for` from one direct peer | 500 | 120 | 380 |
+
+**Deployment note:** behind a reverse proxy, `CORE_TRUSTED_PROXIES` must name
+the proxy's address. If it is unset, every client shares the proxy's address and
+budget, which is safe but tight.
 
 The credential is the caller's logical identity: MARKET's credential and MOVE's
 credential are different subjects, and two callers behind one NAT are still two

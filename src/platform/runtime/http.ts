@@ -31,7 +31,17 @@ export async function startHttp(env: NodeJS.ProcessEnv = process.env): Promise<R
     await opened.close();
     throw error;
   }
-  const app = createCoreApp({ persistence: opened.persistence, payments });
+  // CORE_TRUSTED_PROXIES: comma-separated exact addresses of the reverse
+  // proxies in front of this process (F-RL-1). Unset means none: every peer is
+  // limited by its own socket address and its forwarding headers are ignored.
+  const trustedProxies = (env["CORE_TRUSTED_PROXIES"] ?? "")
+    .split(",")
+    .map((entry) => entry.trim())
+    .filter((entry) => entry.length > 0);
+  const app = createCoreApp({ persistence: opened.persistence, payments, trustedProxies });
+  if (trustedProxies.length > 0) {
+    log("http", "forwarding headers trusted from configured proxies", { trusted_proxies: trustedProxies.length });
+  }
   const port = Number(env["PORT"] ?? 8080);
   const sampleIntervalMs = Number(env["SAMPLE_INTERVAL_MS"] ?? 15_000);
   const server: Server = createServer(app.router.nodeListener());

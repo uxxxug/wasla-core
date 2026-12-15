@@ -72,7 +72,25 @@ export interface RateLimitPolicy {
   windowMs: number;
   /** Requests allowed per subject per class per window. */
   limits: Readonly<Record<RateClass, number>>;
+  /**
+   * The per-address ceiling on credential traffic, as a multiple of the class
+   * limit (F-RL-1). A credential bucket alone let one address present a new
+   * garbage token on every request and get a fresh budget each time — 500 of
+   * 500 allowed in the audit's measurement — and every one of those requests
+   * still cost a session lookup. The ceiling is counted under its own key
+   * namespace, so it never consumes the anonymous budget of the same address.
+   * Optional so existing policies keep compiling; absent means
+   * `DEFAULT_NETWORK_CEILING_FACTOR`.
+   */
+  networkCeilingFactor?: number;
 }
+
+/**
+ * Ten callers' worth per address. Generous for the real topology (MARKET and
+ * MOVE each call from a handful of addresses with one credential) and finite for
+ * a token-rotation flood.
+ */
+export const DEFAULT_NETWORK_CEILING_FACTOR = 10;
 
 /**
  * Defaults sized to be generous for the callers CORE actually has (two systems
@@ -111,15 +129,70 @@ const sha256 = (value: string): string => createHash("sha256").update(value).dig
 
 
 /**
+ * Where the request came from, as the transport saw it.
+ *
+ * `peer` is the socket's remote address. `undefined` means an in-process caller
+ * of `Router.handle()` (the tests, and nothing in production): there is no
+ * socket, so the reported headers are the only address there is.
+ * `trustedProxies` are exact addresses whose forwarding headers CORE believes.
+ */
+export interface ClientOrigin {
+  readonly peer?: string;
+  readonly trustedProxies?: readonly string[];
+}
+
+/** `::ffff:203.0.113.7` and `203.0.113.7` are one IPv4 caller. */
+export function normalizeAddress(address: string): string {
+  const trimmed = address.trim();
+  return trimmed.toLowerCase().startsWith("::ffff:") && trimmed.includes(".")
+    ? trimmed.slice(7)
+    : trimmed;
+}
+
+/**
+ * The client address the limiter attributes to (F-RL-1).
+ *
+ * Before this, the first `x-forwarded-for` entry was believed from anyone, so
+ * a caller that rotated the header got a fresh anonymous budget per request
+ * (500 of 500 allowed in the audit's measurement). Now:
+ *
+ * - a socket peer that is not a trusted proxy *is* the client, and every
+ *   forwarding header it sent is ignored;
+ * - a trusted proxy's chain is read right to left, skipping trusted proxies,
+ *   and the first untrusted entry is the client — entries further left are
+ *   whatever the client chose to send;
+ * - an in-process caller (no socket) keeps the old reading, because it has no
+ *   other address and is CORE's own code.
+ */
+export function clientAddress(headers: RequestHeaders, origin: ClientOrigin = {}): string | undefined {
+  const reported = (): string | undefined =>
+    headers.firstForwarded("x-forwarded-for") ??
+    headers.firstForwarded("x-real-ip") ??
+    headers.firstForwarded("x-client-ip");
+  if (origin.peer === undefined) return reported();
+  const peer = normalizeAddress(origin.peer);
+  const trusted = new Set((origin.trustedProxies ?? []).map(normalizeAddress));
+  if (!trusted.has(peer)) return peer;
+  const chain = headers.forwardedChain("x-forwarded-for").map(normalizeAddress);
+  for (let i = chain.length - 1; i >= 0; i -= 1) {
+    const entry = chain[i] as string;
+    if (!trusted.has(entry)) return entry;
+  }
+  const real = headers.firstForwarded("x-real-ip");
+  return real ? normalizeAddress(real) : peer;
+}
+
+/**
  * Derives the subject without touching the database.
  *
  * A malformed or expired token still produces a `credential` subject: the
  * limiter's job is to bound how much work a caller can ask for, and finding out
  * that a token is invalid is itself work. Attributing invalid tokens to the
  * network subject would let a flood of garbage tokens share one budget with
- * every other anonymous caller.
+ * every other anonymous caller. The flood is bounded instead by the per-address
+ * ceiling, `ceilingSubjectFor` (F-RL-1).
  */
-export function subjectFor(headers: RequestHeaders): RateLimitSubject {
+export function subjectFor(headers: RequestHeaders, origin: ClientOrigin = {}): RateLimitSubject {
   // Every read here goes through `RequestHeaders`, so the value has already been
   // checked as single and bounded: before milestone 26 this function narrowed a
   // repeated `authorization` to `[0]`, which meant the limiter could attribute a
@@ -128,14 +201,20 @@ export function subjectFor(headers: RequestHeaders): RateLimitSubject {
   if (authorization && /^bearer\s+\S/i.test(authorization)) {
     return { kind: "credential", hash: sha256(authorization.replace(/^bearer\s+/i, "")) };
   }
-  const address =
-    headers.firstForwarded("x-forwarded-for") ??
-    headers.firstForwarded("x-real-ip") ??
-    headers.firstForwarded("x-client-ip");
-  // A caller with neither a credential nor a reported address shares one
+  // A caller with neither a credential nor an attributable address shares one
   // bucket. That is the correct default: unattributable traffic is limited
   // together rather than being exempt.
-  return { kind: "network", hash: sha256(address ?? "unattributed") };
+  return { kind: "network", hash: sha256(clientAddress(headers, origin) ?? "unattributed") };
+}
+
+/**
+ * The per-address ceiling every credential request is also counted against
+ * (F-RL-1). A `network` subject under a `ceiling:` namespace, so it shares no
+ * counter with the anonymous budget of the same address and needs no new
+ * `subject_kind` in `rate_limit_counter`.
+ */
+export function ceilingSubjectFor(headers: RequestHeaders, origin: ClientOrigin = {}): RateLimitSubject {
+  return { kind: "network", hash: sha256(`ceiling:${clientAddress(headers, origin) ?? "unattributed"}`) };
 }
 
 export type RateLimitDecision =
@@ -247,8 +326,17 @@ export class RateLimiter {
     return new Date(Math.floor(now.getTime() / this.policy.windowMs) * this.policy.windowMs);
   }
 
-  async check(subject: RateLimitSubject, rateClass: RateClass): Promise<RateLimitDecision> {
-    const limit = this.policy.limits[rateClass];
+  /** The ceiling's limit for a class: the class limit times the policy factor. */
+  ceilingLimit(rateClass: RateClass): number {
+    return this.policy.limits[rateClass] * (this.policy.networkCeilingFactor ?? DEFAULT_NETWORK_CEILING_FACTOR);
+  }
+
+  async check(
+    subject: RateLimitSubject,
+    rateClass: RateClass,
+    limitOverride?: number,
+  ): Promise<RateLimitDecision> {
+    const limit = limitOverride ?? this.policy.limits[rateClass];
     const now = this.clock.now();
     const windowStart = this.windowStart(now);
     const resetAt = new Date(windowStart.getTime() + this.policy.windowMs);

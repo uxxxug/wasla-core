@@ -36,6 +36,9 @@ import {
   type Persistence,
 } from "../src/platform/persistence/backends.js";
 import {
+  ceilingSubjectFor,
+  clientAddress,
+  DEFAULT_NETWORK_CEILING_FACTOR,
   DEFAULT_RATE_LIMIT_POLICY,
   rateClassFor,
   subjectFor,
@@ -135,6 +138,44 @@ describe("rate limit policy", () => {
     expect(network.hash).toBe(subjectFor(parseHeaders({ "x-real-ip": "203.0.113.9" })).hash);
     // Nothing to attribute at all is still a subject, not an exemption.
     expect(subjectFor(parseHeaders({})).kind).toBe("network");
+  });
+
+  it("ignores forwarding headers from a peer that is not a trusted proxy (F-RL-1)", () => {
+    const headers = parseHeaders({ "x-forwarded-for": "10.9.9.9", "x-real-ip": "10.8.8.8" });
+    expect(clientAddress(headers, { peer: "203.0.113.5" })).toBe("203.0.113.5");
+    expect(clientAddress(headers, { peer: "::ffff:203.0.113.5" })).toBe("203.0.113.5");
+    // Rotating the header from one peer is one subject, not one per value.
+    const subjects = new Set(
+      Array.from({ length: 50 }, (_, i) =>
+        subjectFor(parseHeaders({ "x-forwarded-for": `10.0.0.${i}` }), { peer: "203.0.113.5" }).hash,
+      ),
+    );
+    expect(subjects.size).toBe(1);
+  });
+
+  it("reads a trusted proxy's chain right to left and stops at the first untrusted entry", () => {
+    const trustedProxies = ["10.0.0.1", "10.0.0.2"];
+    const headers = parseHeaders({ "x-forwarded-for": "6.6.6.6, 198.51.100.9, 10.0.0.2" });
+    // 6.6.6.6 is whatever the client wrote; 198.51.100.9 is what the trusted hop saw.
+    expect(clientAddress(headers, { peer: "10.0.0.1", trustedProxies })).toBe("198.51.100.9");
+    expect(clientAddress(parseHeaders({}), { peer: "10.0.0.1", trustedProxies })).toBe("10.0.0.1");
+    expect(
+      clientAddress(parseHeaders({ "x-real-ip": "198.51.100.4" }), { peer: "10.0.0.1", trustedProxies }),
+    ).toBe("198.51.100.4");
+  });
+
+  it("keeps the reported address for an in-process caller with no socket", () => {
+    expect(clientAddress(parseHeaders({ "x-forwarded-for": "198.51.100.7, 10.0.0.1" }))).toBe("198.51.100.7");
+  });
+
+  it("puts the ceiling in its own namespace, apart from the anonymous budget", () => {
+    const headers = parseHeaders({ authorization: "Bearer t" });
+    const origin = { peer: "203.0.113.5" };
+    const ceiling = ceilingSubjectFor(headers, origin);
+    const anonymous = subjectFor(parseHeaders({}), origin);
+    expect(ceiling.kind).toBe("network");
+    expect(ceiling.hash).not.toBe(anonymous.hash);
+    expect(DEFAULT_NETWORK_CEILING_FACTOR).toBeGreaterThan(1);
   });
 
   it("ships defaults that are finite and tightest where the path is unknown", () => {
@@ -420,6 +461,67 @@ describe.each(backends)("ingress rate limiting on $name", (backend) => {
     expect(exposition).not.toMatch(/[0-9a-f]{64}/);
   });
 
+  it("bounds a garbage-token flood from one address by the ceiling (F-RL-1)", async () => {
+    // Before the ceiling every distinct token was a fresh budget: 500 of 500
+    // allowed in the audit's measurement. Now one address gets at most the
+    // class limit times the factor, however many tokens it invents.
+    const ceiling = TIGHT.limits.read * DEFAULT_NETWORK_CEILING_FACTOR;
+    const statuses: number[] = [];
+    for (let i = 0; i < ceiling + 5; i++) {
+      const res = await core.router.handle({
+        method: "GET",
+        url: "/v1/event-deliveries/undelivered",
+        headers: { authorization: `Bearer garbage-${i}` },
+        peer: "203.0.113.50",
+      });
+      statuses.push(res.status);
+    }
+    expect(statuses.filter((s) => s === 429)).toHaveLength(5);
+    expect(statuses.slice(0, ceiling).every((s) => s === 401)).toBe(true);
+    expect(
+      core.metrics.counterValue("core_http_rate_limited_total", {
+        rate_class: "read",
+        subject_kind: "network",
+      }),
+    ).toBe(5);
+    // Another address is not affected by the first one's flood.
+    const other = await core.router.handle({
+      method: "GET",
+      url: "/v1/event-deliveries/undelivered",
+      headers: { authorization: "Bearer garbage-other" },
+      peer: "203.0.113.51",
+    });
+    expect(other.status).toBe(401);
+  });
+
+  it("does not let a direct caller choose its budget with x-forwarded-for (F-RL-1)", async () => {
+    const statuses: number[] = [];
+    for (let i = 0; i < TIGHT.limits.read + 3; i++) {
+      const res = await core.router.handle({
+        method: "GET",
+        url: "/v1/event-deliveries/undelivered",
+        headers: { "x-forwarded-for": `10.0.0.${i}` },
+        peer: "203.0.113.60",
+      });
+      statuses.push(res.status);
+    }
+    expect(statuses.filter((s) => s === 429)).toHaveLength(3);
+  });
+
+  it("a valid credential is unaffected by the ceiling below its own limit", async () => {
+    const token = await serviceToken();
+    for (let i = 1; i <= TIGHT.limits.ingress_events; i++) {
+      const res = await core.router.handle({
+        method: "POST",
+        url: "/v1/events",
+        body: orderEvent(`mkt-${randomUUID()}`),
+        headers: { authorization: `Bearer ${token}` },
+        peer: "203.0.113.70",
+      });
+      expect(res.status).not.toBe(429);
+    }
+  });
+
   it("counts a probe of paths that do not exist", async () => {
     for (let i = 0; i < TIGHT.limits.unmatched; i++) {
       const res = await core.router.handle({ method: "GET", url: `/v1/does-not-exist-${i}` });
@@ -467,10 +569,17 @@ describe.runIf(url)("rate limiting under real concurrency", () => {
       expect(refused).toBe(attempts - limit);
       // The counter agrees with the responses.
       const { rows } = await pool.query<{ hits: string }>(
-        `select hits from rate_limit_counter where rate_class = 'read'`,
+        `select hits from rate_limit_counter where rate_class = 'read' and subject_kind = 'credential'`,
       );
       expect(rows).toHaveLength(1);
       expect(Number(rows[0]!.hits)).toBe(attempts);
+      // The per-address ceiling (F-RL-1) is counted only for requests the
+      // credential bucket admitted, so it holds exactly the admitted count.
+      const ceiling = await pool.query<{ hits: string }>(
+        `select hits from rate_limit_counter where rate_class = 'read' and subject_kind = 'network'`,
+      );
+      expect(ceiling.rows).toHaveLength(1);
+      expect(Number(ceiling.rows[0]!.hits)).toBe(limit);
       expect(
         core.metrics.counterValue("core_http_rate_limited_total", {
           rate_class: "read",
