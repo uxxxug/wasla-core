@@ -1741,7 +1741,18 @@
       "owner": "wasla-core",
       "version": "v1",
       "compatibility": "OpenAPI v1: additive changes only (new optional request fields, new response fields, new operations); breaking changes require /v2 (R-2).",
-      "parties": []
+      "parties": [
+        {
+          "repo": "wasla-move-pro",
+          "role": "consumer",
+          "status": "planned",
+          "evidence": [
+            "packages/domain/geo/core-geography-link.ts"
+          ],
+          "tests": [],
+          "note": "Move Pro WR-88 (PR #62, c4d3ca1b): packages/domain/geo/core-geography-link.ts checks stored city links against the Region list this operation returns; pure logic, the HTTP call to Core is not wired yet."
+        }
+      ]
     },
     {
       "id": "GET /v1/geography/regions/{region_id}/cities",
