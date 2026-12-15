@@ -5,6 +5,30 @@
 > `docs/governance/DOCUMENTATION_RULE.md`. This file is the Core ledger the gate requires for every
 > implementation change.
 
+## 2026-12-13 — Finance wired into the composition root (directive §6.2)
+
+**Why:** #134 added `FinanceDocumentsService` and the Tap/Moyasar gateway, and migration 0030's
+`FinanceBooksService` was already on main, but `src/app.ts` constructed none of them: the finance
+layer existed only in tests. Nothing decided which book a caller may use, which pricing mode
+applies, or what happens with no provider configured.
+
+**What:** `createCoreApp` builds the books, documents and gateway on the shared bundle and exposes
+`app.finance` (`FinanceAccess`, `src/modules/payments/finance-access.ts`): the book is derived from
+the caller's service credential (ADR 0029 §2), anything else is `forbidden`; another book's document
+is `not_found`; only documents are writable (no raw journals); invoices are priced in the
+deployment's `chargeMode` (`production` by default); payments come from `parsePaymentsConfig(env)`
+in `startHttp` and default to `disabled`; provider operations answer `unavailable` before any call
+when disabled or unconfigured while the books keep working; a provider payment cannot be refunded
+by hand. Domain refusals map to the platform vocabulary with `details.reason`. The legacy wallet
+ledger is untouched and the new surface does not consume `move.payment.provider_*`.
+
+**Not done (deliberately):** no HTTP route or OpenAPI operation yet (needs a contract change and
+consumer waivers); no production payments (no setting enables them); same-key concurrent provider
+refunds remain the documented limit.
+
+**Verification:** `tests/finance-composition-root.test.ts` (10 cases × memory + PostgreSQL, plus
+start-up refusal).
+
 ## 2026-12-13 — Reconciliation cannot report a false `balanced` (directive §6.3)
 
 **Why:** `FinanceDocumentsService.reconcile` pushed a provider reference listed twice in one report
