@@ -2399,14 +2399,6 @@
   ],
   "waivers": [
     {
-      "kind": "vendored",
-      "repo": "wasla-move-pro",
-      "path": "docs/contracts/core/transport/core-v1.yaml",
-      "coreSha": "1e817af5a20522db7c1bfbcfea4ae5f007a58899",
-      "reason": "ADR 0035 adds the operation POST /v1/account-links/erase (additive). Move Pro can only re-vendor after this merges, because its freshness step reads Core main; this covers the window between the two merges and is removed in the follow-up once Move Pro refreshes.",
-      "expires": "2026-12-30"
-    },
-    {
       "kind": "pin",
       "repo": "wasla-trust",
       "coreSha": "0453cb3384730d8b45a03293c62b9810d384e7f1",
