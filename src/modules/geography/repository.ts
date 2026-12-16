@@ -3,7 +3,7 @@ import {
   journalMapWrite,
   type TransactionScope,
 } from "../../platform/persistence/transaction.js";
-import type { City, Country, District, GeographyImport, Region, ServiceArea } from "./domain.js";
+import type { City, Country, District, GeographyImport, Governorate, Region, ServiceArea } from "./domain.js";
 import { putRow } from "../../platform/persistence/row-rules.js";
 import { orderedBy } from "../../platform/persistence/list-order.js";
 
@@ -18,6 +18,15 @@ export interface CityFill {
   coordinate_source?: string;
   /** Appended to `legacy_codes`; codes already present are left alone. */
   legacy_codes?: readonly string[];
+  /** Set only where `governorate_id` is still `null` (migration 0031). */
+  governorate_id?: string;
+}
+
+/** A district's reference point; written only where none is stored. */
+export interface DistrictPoint {
+  latitude: number;
+  longitude: number;
+  coordinate_source: string;
 }
 
 export interface GeographyRepository {
@@ -34,6 +43,13 @@ export interface GeographyRepository {
   fillCity(cityId: string, fill: CityFill, importId: string, scope: TransactionScope): Promise<boolean>;
   listCountryCities(countryCode: string): Promise<readonly City[]>;
   insertDistrict(district: District, scope: TransactionScope): Promise<void>;
+  /** Compare-and-set on `latitude IS NULL`; `false` when a point is already stored. */
+  fillDistrict(districtId: string, point: DistrictPoint, importId: string, scope: TransactionScope): Promise<boolean>;
+  /** Strict insert; `governorate_country_code_code_key` refuses a second row for a code. */
+  insertGovernorate(governorate: Governorate, scope: TransactionScope): Promise<void>;
+  fillGovernorate(governorateId: string, nameEn: string, importId: string, scope: TransactionScope): Promise<boolean>;
+  /** By code, unique inside the country. */
+  listGovernorates(countryCode: string): Promise<readonly Governorate[]>;
   listDistricts(cityId: string): Promise<readonly District[]>;
   insertImport(record: GeographyImport, scope: TransactionScope): Promise<void>;
   getImport(importId: string): Promise<GeographyImport | undefined>;
@@ -59,6 +75,7 @@ export class InMemoryGeographyRepository implements GeographyRepository {
   private cities = new Map<string, City>();
   private areas = new Map<string, ServiceArea>();
   private districts = new Map<string, District>();
+  private governorates = new Map<string, Governorate>();
   private imports = new Map<string, GeographyImport>();
 
   /**
@@ -72,6 +89,7 @@ export class InMemoryGeographyRepository implements GeographyRepository {
     keys?.attach("city", this.cities);
     keys?.attach("service_area", this.areas);
     keys?.attach("district", this.districts);
+    keys?.attach("governorate", this.governorates);
     keys?.attach("geography_import", this.imports);
   }
 
@@ -111,11 +129,13 @@ export class InMemoryGeographyRepository implements GeographyRepository {
     if (!current) return false;
     if (fill.name_en !== undefined && current.name_en !== null) return false;
     if (fill.coordinate_source !== undefined && current.coordinate_source !== null) return false;
+    if (fill.governorate_id !== undefined && current.governorate_id !== null) return false;
     const added = (fill.legacy_codes ?? []).filter((code) => !current.legacy_codes.includes(code));
     const next: City = {
       ...current,
       ...(fill.name_en !== undefined ? { name_en: fill.name_en } : {}),
       ...(fill.coordinate_source !== undefined ? { coordinate_source: fill.coordinate_source } : {}),
+      ...(fill.governorate_id !== undefined ? { governorate_id: fill.governorate_id } : {}),
       legacy_codes: [...current.legacy_codes, ...added],
       source_import_id: importId,
     };
@@ -142,6 +162,41 @@ export class InMemoryGeographyRepository implements GeographyRepository {
     }
     journalMapWrite(_scope, this.districts, district.district_id);
     putRow("district", this.districts, district.district_id, district);
+  }
+
+  async fillDistrict(districtId: string, point: DistrictPoint, importId: string, _scope?: TransactionScope): Promise<boolean> {
+    const current = this.districts.get(districtId);
+    if (!current || current.latitude !== null) return false;
+    journalMapWrite(_scope, this.districts, districtId);
+    putRow("district", this.districts, districtId, { ...current, ...point, source_import_id: importId });
+    return true;
+  }
+
+  /** `governorate_country_code_code_key`: a governorate code means one governorate per country. */
+  async insertGovernorate(governorate: Governorate, _scope?: TransactionScope): Promise<void> {
+    for (const existing of this.governorates.values()) {
+      if (existing.governorate_id === governorate.governorate_id) continue;
+      if (existing.country_code === governorate.country_code && existing.code === governorate.code) {
+        throw new Error('duplicate key value violates unique constraint "governorate_country_code_code_key"');
+      }
+    }
+    journalMapWrite(_scope, this.governorates, governorate.governorate_id);
+    putRow("governorate", this.governorates, governorate.governorate_id, governorate);
+  }
+
+  async fillGovernorate(governorateId: string, nameEn: string, importId: string, _scope?: TransactionScope): Promise<boolean> {
+    const current = this.governorates.get(governorateId);
+    if (!current || current.name_en !== null) return false;
+    journalMapWrite(_scope, this.governorates, governorateId);
+    putRow("governorate", this.governorates, governorateId, { ...current, name_en: nameEn, source_import_id: importId });
+    return true;
+  }
+
+  async listGovernorates(countryCode: string): Promise<readonly Governorate[]> {
+    return orderedBy(
+      [...this.governorates.values()].filter((row) => row.country_code === countryCode),
+      (row) => row.code,
+    );
   }
 
   /** By code, unique inside the city, so the order is total. */

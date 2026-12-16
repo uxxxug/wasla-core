@@ -71,7 +71,7 @@ Supabase الموسومِ بالإنتاج (انظر G-25) — وهذا سببٌ
 | إشعار | `notification`, `notification_recipient` | Core (مُعلَن) + Move (واقعاً) + Market `notifications` | **تعارضٌ ثلاثيّ** |
 | ثقة | `trust_relationship`, `trust_circle`, `trust_circle_member`, `trust_consent_log`, `trust_endorsement` | Core (مُعلَن) + Move (واقعاً) + `wasla-trust` (ثالثاً) | **تعارضٌ ثلاثيّ** |
 | سمعة | `reputation_signal` | Core | سليمُ التصميم |
-| مرجعٌ جغرافيّ | `country`, `region`, `city`, `district`, `service_area`, `geography_import` (سجلُّ الاستيرادِ ومصدرُه، ADR 0032) | Core | سليم |
+| مرجعٌ جغرافيّ | `country`, `region`, `governorate` (المستوى الإداريُّ الثاني، ADR 0034), `city`, `district`, `service_area`, `geography_import` (سجلُّ الاستيرادِ ومصدرُه، ADR 0032) | Core | سليم؛ Move Pro يربطُ `cities` برموزِ Core ولا يحملُ سجلًّا وطنيًّا (WR-88) |
 | تنظيم | `organization` | Core | سليم |
 | ناقلُ أحداث | `outbox`, `inbox`, `inbound_event`, `event_subscription`, `event_delivery` | Core | سليمٌ ومُختبَر |
 | تدقيق | `audit_entry`, `schema_migrations` | Core | سليم |
