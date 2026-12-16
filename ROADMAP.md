@@ -20,6 +20,18 @@ its freshness step reads Core `main`, so it can only re-vendor after this merges
 (pinned to `1e817af`, expires 2026-12-30) covers that window in `contracts/registry.json`, and a
 follow-up removes it once Move Pro refreshes.
 
+**Review on `6045078` (scope per product):**
+- The check refused every caller from another system (MOVE `M-1`, then MARKET `K-1` on one channel → `409`).
+- Conflicts are now judged only inside the caller's `source_system`. The same system with a different
+  key → `409`. The caller's key already owned by another identity → `409`, including when the
+  identity carries another system's key or none.
+- Otherwise the answer is `200`, the key is **never** adopted on this path, and no key is echoed.
+- Seven new cases (×2 backends), committed failing first. They cover MOVE→MARKET, MARKET→MOVE, all
+  three systems, eight concurrent cross-system requests, and no identity/audit/outbox row added.
+- `npm run verify` on PG 17.12: 2385 passed. PG 18.7: 30/30 three times. Mutations: 5, 2 and 2 failures.
+- **Open:** the event path `applyMoveIdentityLink` does not take the `legacy:` lock. A race with first
+  contact can still give a `500` on `identity_legacy_idx`, but never wrong data.
+
 ## 2026-12-16 — Identity: concurrent first contact answers 200, not 500
 
 **Why:** Core `main` `9c6ae5f` failed *Consumer compatibility (wasla-market core-e2e)* in run
