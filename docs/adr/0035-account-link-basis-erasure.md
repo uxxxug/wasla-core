@@ -90,19 +90,48 @@ keeps its basis, and the row cannot be deleted (`account_link_no_delete`).
 
 ## `legacy_id` and the raw channel
 
-`legacy_id` is the identifier MOVE resolves the identity by. It is kept on the
-identity and is never erased by this route: it is MOVE's link, not a contact.
-It is a reason to keep a channel link only while MOVE depends on it. CORE does
-not record which of an identity's channels MOVE linked
-(`identity_link` has no source column), so today it keeps every channel of a
-legacy identity and reports `legacy_id` for each.
+`legacy_id` is the identifier MOVE resolves the identity by. It is MOVE's
+key, not a contact, and `POST /v1/account-links/erase` never touches it: a
+product may not erase another product's data. It is a reason to keep a channel
+link only while MOVE depends on it. CORE does not record which of an
+identity's channels MOVE linked (`identity_link` has no source column), so
+while the key is held it keeps every channel of a legacy identity and reports
+`legacy_id` for each.
 
-The retention is pending, not permanent. The marked link is re-checked on every
-later erasure. The track that ends it is MOVE's own erase path through a CORE
-contract (separate PR). When MOVE erases its person, the dependency ends, and
-the next erasure of any account on that identity removes the channels.
-Narrowing `legacy_id` to the one channel MOVE linked needs that source recorded
-at link time. This is listed as open below.
+### MOVE's independent erase path (review on #153)
+
+`POST /v1/legacy-identities/erase { legacy_id, reason }` ends that dependency.
+It is MOVE's call only: the credential must be a `wasla-move` service
+credential (`403` otherwise, `401` anonymous). In one transaction, under the
+lock `legacy:wasla-move:<key>` and then the sorted `channel:` locks:
+
+1. `identity.legacy_id` becomes `erased:<identity_id>`. The audit entry
+   `identity.legacy_released` carries the identity id and reason, never the
+   key. A held `erased:` marker is not a held key: `legacyHeld()` ignores it,
+   and a later `move.identity.linked` for that channel adopts a new key
+   instead of answering `409` (the person returned to MOVE as a new user).
+2. Every raw channel link of the identity that no product still actively
+   links is erased like any other (`identity_link.erased`, `via: legacy`).
+   A channel another product actively links is kept, marked, and listed in
+   `retained_identity_links` with `active_link:<system>`.
+3. The answer is `{ legacy_released, erasure_complete, erased_identity_links,
+   retained_identity_links }`: no key, no value. A repeat or an unknown key
+   answers `200` with `legacy_released: false`, `erasure_complete: true`, and
+   writes nothing, so the call does not reveal whether CORE knew the key.
+
+### Unlink re-checks (review on #153)
+
+`POST /v1/account-links/unlink` now runs in one transaction under the account
+lock, re-reads the active link under that scope, and then re-checks the marked
+(`erasure_requested_at`) channel links of that identity under the sorted
+channel locks (`via: release`). So a channel retained only because of the
+unlinked product is erased at the unlink itself; the raw value does not wait
+for a later erasure call. The product's own unlinked history row still holds
+its basis until that product erases the account.
+
+Lock order everywhere is `account:` or `legacy:` first, then `channel:`
+sorted. No path takes `account:` or `legacy:` after `channel:`, so the orders
+cannot cross (driven by the racing tests in `tests/account-link-erasure.test.ts`).
 
 ## Rejected alternatives
 
@@ -122,13 +151,12 @@ at link time. This is listed as open below.
 
 - `identity_link` rows registered through `POST /v1/identities` with no
   account link. No product has an erase call for them yet.
-- MOVE's erase path: ending the `legacy_id` dependency is a separate CORE
-  contract and MOVE Pro change. Until then, `legacy_id` keeps a legacy
-  identity's channels marked and retained, and reported as such.
+- MOVE Pro adopting `POST /v1/legacy-identities/erase`. Until it does, a
+  legacy identity's channels stay marked and retained, and reported as such.
+- A Move replay: a `move.identity.linked` event re-delivered after the release
+  re-creates the channel link with a new key. CORE cannot tell a replay from a
+  return; MOVE must not replay events for a person it erased.
 - Recording which channel MOVE linked, so that `legacy_id` holds only that one.
-- A marked link is re-checked when an account on it is erased again, not when
-  the holder lets go (for example, the other product's unlink). Re-checking on
-  unlink is possible, but it is not done here.
 - Payloads CORE stored from other systems (for example Move's
   `core.identity.linked` in `inbound_event`, which carries Telegram ids). These
   are governed by the events ADRs and are not touched here.
@@ -136,12 +164,14 @@ at link time. This is listed as open below.
   wrote. They are not rewritten.
 - The retention of the marked rows. A final retention period or automatic
   deletion is an owner decision and is not set here.
-- Product adoption. No product calls the route yet. Each product becomes a
-  party in `contracts/registry.json` when it adopts the route with a Core pin
-  that includes it. Trust first.
+- Product adoption. No product calls the routes on its main yet. Trust
+  (branch `feat/core-erasure-party`) and Move Pro are registered as `planned`
+  parties in `contracts/registry.json`, and are re-marked `implemented` with
+  evidence once their change is on their main with a Core pin that includes
+  the routes.
 
 ## Consequences
 
-- One new authenticated write route, additive to v1 (ADR 0030).
+- Two new authenticated write routes, additive to v1 (ADR 0030).
 - Move Pro vendors `core-v1.yaml`. A time-boxed vendored waiver covers the
   window until it re-vendors after this merges.

@@ -439,11 +439,16 @@ export class AccountLinkService {
     if (trimmedReason === "" || trimmedReason.length > 500) {
       throw invalid("an unlink needs a stated reason of at most 500 characters");
     }
-    const link = await this.repo.findActiveAccountLink(system, this.accountId(accountId));
-    if (!link) throw notFound("no active link for this account");
-    const unlinked: AccountLink = { ...link, status: "unlinked", unlinked_at: this.clock.now().toISOString() };
-    await withTransaction(this.tx, (uow) => {
-      uow.stage((scope) => this.repo.updateAccountLink(unlinked, scope));
+    const account = this.accountId(accountId);
+    if (!(await this.repo.findActiveAccountLink(system, account))) throw notFound("no active link for this account");
+    const nowIso = this.clock.now().toISOString();
+    const unlinked = await withTransaction(this.tx, async (uow, scope) => {
+      // Same lock order as a link and an erasure: the account, then channels.
+      await this.repo.lockAccountLinkKeys(scope, [`account:${system}:${account}`]);
+      const link = await this.repo.findActiveAccountLink(system, account, scope);
+      if (!link) throw notFound("no active link for this account");
+      const ended: AccountLink = { ...link, status: "unlinked", unlinked_at: nowIso };
+      await this.repo.updateAccountLink(ended, scope);
       uow.audit({
         actor_type: "service",
         actor_id: actor.principal_id,
@@ -453,6 +458,17 @@ export class AccountLinkService {
         correlation_id: correlationId,
         metadata: { system, identity_id: link.identity_id, reason: trimmedReason },
       });
+      // ADR 0035 §7 (directive §12.15): this link may have been what kept
+      // another product's erased contact raw. Re-check the identity's marked
+      // channel links now, so the value does not wait for a later erasure.
+      const awaiting = await this.repo.listIdentityLinksAwaitingErasure([link.identity_id], scope);
+      if (awaiting.length > 0) {
+        const candidates = new Map<string, { channel: ChannelType; externalId: string }>();
+        for (const l of awaiting) candidates.set(`${l.channel_type}:${l.external_id}`, { channel: l.channel_type, externalId: l.external_id });
+        await this.repo.lockAccountLinkKeys(scope, [...candidates.keys()].sort().map((key) => `channel:${key}`));
+        await this.settleChannelLinks(candidates, { uow, scope, actor, system, nowIso, correlationId, via: "release" });
+      }
+      return ended;
     });
     return unlinked;
   }
@@ -477,8 +493,70 @@ export class AccountLinkService {
     }
     const identity = await this.repo.getIdentity(link.identity_id, scope);
     if (!identity) throw new Error("identity_link without its identity");
-    if (identity.legacy_id !== null) return "legacy_id";
+    if (legacyHeld(identity)) return "legacy_id";
     return null;
+  }
+
+  /**
+   * Erases or retains each channel link in `candidates`, under channel locks the
+   * caller already holds. Shared by the account erasure, the MOVE legacy
+   * erasure and the re-check an unlink triggers, so the three cannot disagree
+   * on when a raw value may go. Re-reads every link under the lock.
+   */
+  private async settleChannelLinks(
+    candidates: ReadonlyMap<string, { channel: ChannelType; externalId: string }>,
+    ctx: {
+      uow: { audit(entry: Parameters<AuditLog["record"]>[0]): void };
+      scope: TransactionScope;
+      actor: AuthenticatedPrincipal;
+      system: AccountSystem;
+      nowIso: string;
+      correlationId: string;
+      via: "erasure" | "legacy_erasure" | "release";
+    },
+  ): Promise<{ erased: ErasedIdentityLink[]; retained: RetainedIdentityLink[] }> {
+    const erased: ErasedIdentityLink[] = [];
+    const retained: RetainedIdentityLink[] = [];
+    for (const key of [...candidates.keys()].sort()) {
+      const { channel, externalId } = candidates.get(key)!;
+      // Re-read under the channel lock: the link may have been erased by now.
+      const identityLink = await this.repo.findLink(channel, externalId, ctx.scope);
+      if (!identityLink) continue;
+      const reason = await this.retentionReason(identityLink, ctx.scope);
+      if (reason !== null) {
+        if (await this.repo.requestIdentityLinkErasure(identityLink.identity_link_id, ctx.nowIso, ctx.scope)) {
+          ctx.uow.audit({
+            actor_type: "service",
+            actor_id: ctx.actor.principal_id,
+            action: "identity_link.erasure_requested",
+            entity_type: "identity",
+            entity_id: identityLink.identity_id,
+            correlation_id: ctx.correlationId,
+            metadata: {
+              system: ctx.system,
+              channel_type: channel,
+              identity_link_id: identityLink.identity_link_id,
+              retained_because: reason,
+              via: ctx.via,
+            },
+          });
+        }
+        retained.push({ identity_link_id: identityLink.identity_link_id, channel_type: channel, reason });
+        continue;
+      }
+      await this.repo.eraseIdentityLink(identityLink, ctx.scope);
+      ctx.uow.audit({
+        actor_type: "service",
+        actor_id: ctx.actor.principal_id,
+        action: "identity_link.erased",
+        entity_type: "identity",
+        entity_id: identityLink.identity_id,
+        correlation_id: ctx.correlationId,
+        metadata: { system: ctx.system, channel_type: channel, identity_link_id: identityLink.identity_link_id, via: ctx.via },
+      });
+      erased.push({ identity_link_id: identityLink.identity_link_id, channel_type: channel });
+    }
+    return { erased, retained };
   }
 
   /**
@@ -617,41 +695,10 @@ export class AccountLinkService {
       const candidates = new Map<string, { channel: ChannelType; externalId: string }>();
       for (const { channel, externalId } of bases.values()) candidates.set(`${channel}:${externalId}`, { channel, externalId });
       for (const l of awaiting) candidates.set(`${l.channel_type}:${l.external_id}`, { channel: l.channel_type, externalId: l.external_id });
-      const erasedIdentityLinks: ErasedIdentityLink[] = [];
-      const retainedIdentityLinks: RetainedIdentityLink[] = [];
-      for (const key of [...candidates.keys()].sort()) {
-        const { channel, externalId } = candidates.get(key)!;
-        // Re-read under the channel lock: the link may have been erased by now.
-        const identityLink = await this.repo.findLink(channel, externalId, scope);
-        if (!identityLink) continue;
-        const reason = await this.retentionReason(identityLink, scope);
-        if (reason !== null) {
-          if (await this.repo.requestIdentityLinkErasure(identityLink.identity_link_id, nowIso, scope)) {
-            uow.audit({
-              actor_type: "service",
-              actor_id: actor.principal_id,
-              action: "identity_link.erasure_requested",
-              entity_type: "identity",
-              entity_id: identityLink.identity_id,
-              correlation_id: correlationId,
-              metadata: { system, channel_type: channel, identity_link_id: identityLink.identity_link_id, retained_because: reason },
-            });
-          }
-          retainedIdentityLinks.push({ identity_link_id: identityLink.identity_link_id, channel_type: channel, reason });
-          continue;
-        }
-        await this.repo.eraseIdentityLink(identityLink, scope);
-        uow.audit({
-          actor_type: "service",
-          actor_id: actor.principal_id,
-          action: "identity_link.erased",
-          entity_type: "identity",
-          entity_id: identityLink.identity_id,
-          correlation_id: correlationId,
-          metadata: { system, channel_type: channel, identity_link_id: identityLink.identity_link_id },
-        });
-        erasedIdentityLinks.push({ identity_link_id: identityLink.identity_link_id, channel_type: channel });
-      }
+      const { erased: erasedIdentityLinks, retained: retainedIdentityLinks } = await this.settleChannelLinks(
+        candidates,
+        { uow, scope, actor, system, nowIso, correlationId, via: "erasure" },
+      );
       return {
         account_id: account,
         system,
@@ -661,6 +708,90 @@ export class AccountLinkService {
         erasure_complete: retainedIdentityLinks.length === 0,
         erased_identity_links: erasedIdentityLinks,
         retained_identity_links: retainedIdentityLinks,
+      };
+    });
+  }
+
+  /**
+   * MOVE's own erase path (directive §12, ADR 0035 §MOVE): MOVE erased the
+   * person it knows by `legacy_id`, so CORE's dependency on that key ends.
+   *
+   * Called with MOVE's service credential only. In one transaction, under the
+   * `legacy:` lock and then the sorted `channel:` locks of the identity's raw
+   * channel links:
+   *
+   *   1. the identity's `legacy_id` is replaced by `erased:<identity_id>`, so
+   *      nothing resolves the identity by MOVE's key any more and the key does
+   *      not survive in CORE; the identity row, its id and its history stay;
+   *   2. every raw channel link of the identity is settled like an account
+   *      erasure: erased when no active account link of any product rests on it
+   *      or on the identity, otherwise marked and reported as retained, and
+   *      re-checked when that product unlinks or erases.
+   *
+   * Works whether or not a MOVE account link ever existed, and after one was
+   * unlinked. Idempotent: an unknown or already released key answers `200`
+   * with `legacy_released: false` and nothing written, and does not reveal
+   * whether CORE ever knew the key.
+   */
+  async eraseLegacyIdentity(
+    actor: AuthenticatedPrincipal,
+    legacyId: string,
+    reason: string,
+    correlationId: string,
+  ): Promise<EraseLegacyIdentityResult> {
+    const system = this.systemOf(actor);
+    if (system !== "wasla-move") {
+      throw forbidden("only MOVE's own service credential may release a MOVE legacy key");
+    }
+    const key = this.accountId(legacyId);
+    if (key.startsWith(ERASED_PREFIX)) throw invalid("legacy_id must not start with erased:");
+    const trimmedReason = reason.trim();
+    if (trimmedReason === "" || trimmedReason.length > 500) {
+      throw invalid("an erasure needs a stated reason of at most 500 characters");
+    }
+    const nowIso = this.clock.now().toISOString();
+    return withTransaction(this.tx, async (uow, scope) => {
+      await this.repo.lockAccountLinkKeys(scope, [`legacy:${system}:${key}`]);
+      const identity = await this.repo.findIdentityByLegacyId(system, key, scope);
+      if (!identity) {
+        return { legacy_released: false, erasure_complete: true, erased_identity_links: [], retained_identity_links: [] };
+      }
+      const rawLinks = (await this.repo.listLinksForIdentity(identity.identity_id, scope)).filter(
+        (l) => !l.external_id.startsWith(ERASED_PREFIX),
+      );
+      const candidates = new Map<string, { channel: ChannelType; externalId: string }>();
+      for (const l of rawLinks) candidates.set(`${l.channel_type}:${l.external_id}`, { channel: l.channel_type, externalId: l.external_id });
+      // Order: the legacy key first, then channels sorted. No path takes a
+      // "legacy:" lock after a "channel:" lock, so the two orders cannot cross.
+      await this.repo.lockAccountLinkKeys(scope, [...candidates.keys()].sort().map((k) => `channel:${k}`));
+      await this.repo.updateIdentity(
+        { ...identity, legacy_id: `${ERASED_PREFIX}${identity.identity_id}`, updated_at: nowIso },
+        scope,
+      );
+      uow.audit({
+        actor_type: "service",
+        actor_id: actor.principal_id,
+        action: "identity.legacy_released",
+        entity_type: "identity",
+        entity_id: identity.identity_id,
+        correlation_id: correlationId,
+        // The key itself is MOVE's identifier for a person: never recorded here.
+        metadata: { system, reason: trimmedReason },
+      });
+      const { erased, retained } = await this.settleChannelLinks(candidates, {
+        uow,
+        scope,
+        actor,
+        system,
+        nowIso,
+        correlationId,
+        via: "legacy_erasure",
+      });
+      return {
+        legacy_released: true,
+        erasure_complete: retained.length === 0,
+        erased_identity_links: erased,
+        retained_identity_links: retained,
       };
     });
   }
@@ -679,6 +810,21 @@ export interface EraseAccountBasisResult {
   erased_identity_links: ErasedIdentityLink[];
   /** Channel links that keep their raw value for now, each with why (never the value). */
   retained_identity_links: RetainedIdentityLink[];
+}
+
+/** What MOVE's legacy erasure did (directive §12): ids and reasons only, never a value or the key. */
+export interface EraseLegacyIdentityResult {
+  /** True when this call released MOVE's key; false for an unknown or already released key. */
+  legacy_released: boolean;
+  /** False while any channel link of the identity is still retained. */
+  erasure_complete: boolean;
+  erased_identity_links: ErasedIdentityLink[];
+  retained_identity_links: RetainedIdentityLink[];
+}
+
+/** MOVE still resolves this identity by its key: set, and not released (`erased:`). */
+export function legacyHeld(identity: Identity): boolean {
+  return identity.legacy_id !== null && !identity.legacy_id.startsWith(ERASED_PREFIX);
 }
 
 /** `active_link:<system>` names the product still holding the channel; `legacy_id` is MOVE's legacy key. */

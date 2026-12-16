@@ -479,6 +479,7 @@ export class IdentityService {
       !created &&
       identity.source_system === "wasla-move" &&
       identity.legacy_id !== null &&
+      !identity.legacy_id.startsWith("erased:") &&
       identity.legacy_id !== payload.legacy_id
     ) {
       // This channel already answers to a different MOVE user. Answering the
@@ -518,7 +519,10 @@ export class IdentityService {
     }
 
     // Adopt MOVE's key when CORE met this person first without one.
-    const adopt = !created && identity.legacy_id === null;
+    // A key MOVE released (`erased:<identity_id>`, ADR 0035) counts as none: the
+    // person MOVE erased is gone from MOVE, and a new MOVE user verified on a
+    // channel another product still holds may carry its own key.
+    const adopt = !created && (identity.legacy_id === null || identity.legacy_id.startsWith("erased:"));
     const linkedIdentity: Identity = adopt
       ? { ...identity, source_system: "wasla-move", legacy_id: payload.legacy_id, updated_at: nowIso }
       : identity;

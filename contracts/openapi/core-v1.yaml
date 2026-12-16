@@ -340,6 +340,51 @@ paths:
         "429": { $ref: "#/components/responses/RateLimited" }
         "500": { $ref: "#/components/responses/Error" }
         "503": { $ref: "#/components/responses/Error" }
+  /v1/legacy-identities/erase:
+    post:
+      parameters:
+        - $ref: "#/components/parameters/CorrelationId"
+      summary: MOVE erases the person it knows by legacy_id (ADR 0035, MOVE path)
+      description: >
+        MOVE's own erasure path, independent of account links. Only a
+        `wasla-move` service credential may call it (`403` otherwise).
+        Replaces MOVE's `legacy_id` on the identity with a marker that reveals
+        nothing (audited as `identity.legacy_released` without the key), then
+        erases each raw channel link of that identity that no product still
+        actively links. A channel another product still links is kept and
+        listed in `retained_identity_links` with `active_link:<system>`, never
+        its value; it is erased when that product unlinks or erases.
+        Idempotent: a repeat, or a key CORE never saw, answers `200` with
+        `legacy_released: false`, `erasure_complete: true`, and nothing
+        written. The answer never carries the key, a channel value, or any
+        contact data.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [legacy_id, reason]
+              properties:
+                legacy_id: { type: string, minLength: 1, maxLength: 200 }
+                reason: { type: string, minLength: 1, maxLength: 500 }
+      responses:
+        "200":
+          headers:
+            x-correlation-id: { $ref: "#/components/headers/CorrelationId" }
+            x-ratelimit-limit: { $ref: "#/components/headers/RateLimitLimit" }
+            x-ratelimit-remaining: { $ref: "#/components/headers/RateLimitRemaining" }
+            x-ratelimit-reset: { $ref: "#/components/headers/RateLimitReset" }
+          description: Released, or nothing left to release
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LegacyIdentityErasure" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Error" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "500": { $ref: "#/components/responses/Error" }
+        "503": { $ref: "#/components/responses/Error" }
   /v1/account-links/{account_id}:
     get:
       parameters:
@@ -3646,6 +3691,31 @@ components:
               reason:
                 type: string
                 enum: [active_link:wasla-market, active_link:wasla-move, active_link:wasla-trust, legacy_id]
+    LegacyIdentityErasure:
+      type: object
+      required: [legacy_released, erasure_complete, erased_identity_links, retained_identity_links]
+      properties:
+        legacy_released: { type: boolean }
+        erasure_complete: { type: boolean }
+        erased_identity_links:
+          type: array
+          items:
+            type: object
+            required: [identity_link_id, channel_type]
+            properties:
+              identity_link_id: { type: string, format: uuid }
+              channel_type: { $ref: "#/components/schemas/ChannelType" }
+        retained_identity_links:
+          type: array
+          items:
+            type: object
+            required: [identity_link_id, channel_type, reason]
+            properties:
+              identity_link_id: { type: string, format: uuid }
+              channel_type: { $ref: "#/components/schemas/ChannelType" }
+              reason:
+                type: string
+                enum: [active_link:wasla-market, active_link:wasla-move, active_link:wasla-trust]
     AccountLink:
       type: object
       required: [account_link_id, identity_id, system, account_id, basis_channel_type, basis_verified_at, status, linked_at, unlinked_at]

@@ -1298,7 +1298,42 @@
       "owner": "wasla-core",
       "version": "v1",
       "compatibility": "OpenAPI v1: additive changes only (new optional request fields, new response fields, new operations); breaking changes require /v2 (R-2).",
-      "parties": []
+      "parties": [
+        {
+          "repo": "wasla-trust",
+          "role": "consumer",
+          "status": "planned",
+          "evidence": [],
+          "tests": [],
+          "note": "ADR 0035 §12: Trust calls this when it erases a verified account (src/verification/core-erasure.ts, ledger migrations/0011_core_erasure_ledger.sql, states pending|retained|complete|failed_contract; tests tests/core-erasure.test.ts, tests/pg/core-erasure.test.ts). Work is on waslah-app/trust branch feat/core-erasure-party and not merged; re-mark implemented with evidence once on Trust main."
+        },
+        {
+          "repo": "wasla-move-pro",
+          "role": "consumer",
+          "status": "planned",
+          "evidence": [],
+          "tests": [],
+          "note": "ADR 0035 §12: Move Pro calls this for accounts it linked through POST /v1/account-links, as part of its own erasure. Producer PR owned by the Move Pro agent, not merged; re-mark implemented with evidence once on Move Pro main."
+        }
+      ]
+    },
+    {
+      "id": "POST /v1/legacy-identities/erase",
+      "kind": "http",
+      "file": "contracts/openapi/core-v1.yaml",
+      "owner": "wasla-core",
+      "version": "v1",
+      "compatibility": "OpenAPI v1: additive changes only (new optional request fields, new response fields, new operations); breaking changes require /v2 (R-2).",
+      "parties": [
+        {
+          "repo": "wasla-move-pro",
+          "role": "consumer",
+          "status": "planned",
+          "evidence": [],
+          "tests": [],
+          "note": "ADR 0035 MOVE path: Move Pro's independent erase path for a person Core knows only by MOVE's legacy_id (no account link). Only a wasla-move service credential may call it. Not merged in Move Pro; re-mark implemented with evidence once on Move Pro main."
+        }
+      ]
     },
     {
       "id": "GET /v1/sessions/current",

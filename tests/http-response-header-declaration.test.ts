@@ -118,8 +118,8 @@ describe("declared response headers", () => {
     const scenario = await runScenario();
     // 60 since ADR 0027 added the three account-link operations.
     // 68 since POST /v1/tools/access/check;
-    // 69 since POST /v1/account-links/erase (ADR 0035).
-    expect(scenario.answers.size).toBe(69);
+    // 70 since POST /v1/account-links/erase and POST /v1/legacy-identities/erase (ADR 0035).
+    expect(scenario.answers.size).toBe(70);
     const shape = declaredResponseHeader("x-correlation-id")!.shape;
     const missing: string[] = [];
     for (const [label, answer] of scenario.answers) {

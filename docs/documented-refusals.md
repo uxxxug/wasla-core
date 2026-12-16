@@ -104,6 +104,12 @@ because erasure does not depend on how the case is handled. `POST
 /v1/account-links` gains a `400` for a basis starting with `erased:`, so no
 link can imitate an erased one; it is driven by `tests/account-link-erasure.test.ts`.
 
+`POST /v1/legacy-identities/erase` joins the matrix the same way: `400` for an
+undeclared body, a missing `legacy_id`/`reason`, or a key starting with
+`erased:`; `401` anonymous; `403` for any credential that is not `wasla-move`'s
+(driven by `tests/account-link-erasure.test.ts`). Like the account erasure it
+documents `503` and no `409`.
+
 ### What this gate does not claim
 
 The matrix reaches `400`, `401`, `403` and `404`. It does **not** reach `409` or

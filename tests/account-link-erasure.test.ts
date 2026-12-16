@@ -353,11 +353,22 @@ describe.each(backends)("erasing a product account's contact basis (%s)", (_name
     expect(held.body).toMatchObject({ erasure_complete: false, erased_identity_links: [] });
     expect(await audits()).toBe(auditsHeld);
     // Market only unlinks (it keeps its own history row); nothing holds the channel now.
+    // The unlink itself re-checks the marked link and erases it (directive §12.15):
+    // the raw value does not wait for Trust to ask again.
+    const beforeUnlink = await audits();
     expect((await market.unlink("market-acc-1")).status).toBe(200);
+    // account.unlinked + identity_link.erased (via: release)
+    expect(await audits()).toBe(beforeUnlink + 2);
+    if (_name === "postgres") expect(await rawOutsideHistory(world, PHONE)).toEqual([]);
+    // Trust's retry now finds nothing left and reports the erasure complete.
     const second = await trust.erase("trust-acc-1");
     expect(second.status, JSON.stringify(second.body)).toBe(200);
-    expect(second.body).toMatchObject({ erasure_complete: true, retained_identity_links: [], erased_account_links: 0 });
-    expect((second.body as { erased_identity_links: unknown[] }).erased_identity_links).toHaveLength(1);
+    expect(second.body).toMatchObject({
+      erasure_complete: true,
+      retained_identity_links: [],
+      erased_identity_links: [],
+      erased_account_links: 0,
+    });
     // Only Market's own unlinked history row still holds the phone; that is Market's to erase.
     if (_name === "postgres") expect(await rawOutsideHistory(world, PHONE)).toEqual([]);
     // The channel no longer resolves: the phone is a new person to the next product that links it.
@@ -440,5 +451,130 @@ describe.each(backends)("erasing a product account's contact basis (%s)", (_name
       expect(await world.find(phone)).toEqual([]);
     }
   });
-});
 
+  // ---------------------------------------------------------------------------
+  // MOVE's independent erase path (directive §12, ADR 0035 §MOVE): MOVE erases
+  // the person it knows by legacy_id, with no account link involved at all.
+  // ---------------------------------------------------------------------------
+  const TG = "700001234";
+  const LEGACY = "move-user-42";
+  const moveLegacy = (core: CoreApp) =>
+    core.router.handle({
+      method: "POST",
+      url: "/v1/identities",
+      body: { channel_type: "telegram", external_id: TG, source_system: "wasla-move", legacy_id: LEGACY },
+      headers: {},
+    });
+  const eraseLegacy = (core: CoreApp, token: string | null, legacy_id = LEGACY) =>
+    core.router.handle({
+      method: "POST",
+      url: "/v1/legacy-identities/erase",
+      body: { legacy_id, reason: "the person was erased in Move Pro" },
+      headers: token ? { authorization: `Bearer ${token}` } : {},
+    });
+
+  it("MOVE releases its legacy key and the channel goes, with no account link ever made", async () => {
+    const world = await make();
+    const { core, find, audits } = world;
+    expect((await moveLegacy(core)).status).toBe(201);
+    expect(await find(TG)).not.toEqual([]);
+    const move = await serviceToken(core, "wasla-move");
+    const erased = await eraseLegacy(core, move);
+    expect(erased.status, JSON.stringify(erased.body)).toBe(200);
+    expect(erased.body).toMatchObject({ legacy_released: true, erasure_complete: true, retained_identity_links: [] });
+    expect((erased.body as { erased_identity_links: unknown[] }).erased_identity_links).toMatchObject([
+      { channel_type: "telegram" },
+    ]);
+    expect(JSON.stringify(erased.body)).not.toContain(TG);
+    expect(JSON.stringify(erased.body)).not.toContain(LEGACY);
+    // Neither the Telegram id nor MOVE's key is anywhere in Core any more.
+    expect(await find(TG)).toEqual([]);
+    expect(await find(LEGACY)).toEqual([]);
+    // Idempotent and silent: a repeat writes nothing and does not say whether Core knew the key.
+    const before = await audits();
+    const repeat = await eraseLegacy(core, move);
+    expect(repeat.status).toBe(200);
+    expect(repeat.body).toEqual({ legacy_released: false, erasure_complete: true, erased_identity_links: [], retained_identity_links: [] });
+    expect(await audits()).toBe(before);
+    const unknown = await eraseLegacy(core, move, "never-seen");
+    expect(unknown.body).toEqual(repeat.body);
+  });
+
+  it("is MOVE's call only: anonymous is 401, another product's credential is 403, nothing written", async () => {
+    const { core, find, audits } = await make();
+    expect((await moveLegacy(core)).status).toBe(201);
+    const market = await serviceToken(core, "wasla-market");
+    const trust = await serviceToken(core, "wasla-trust");
+    const before = await audits();
+    expect((await eraseLegacy(core, null)).status).toBe(401);
+    expect((await eraseLegacy(core, market)).status).toBe(403);
+    expect((await eraseLegacy(core, trust)).status).toBe(403);
+    expect((await eraseLegacy(core, await serviceToken(core, "wasla-move"), "erased:x")).status).toBe(400);
+    expect(await audits()).toBeGreaterThanOrEqual(before);
+    expect(await find(TG)).not.toEqual([]);
+  });
+
+  it("an earlier account erasure retained for legacy_id completes when MOVE releases the key", async () => {
+    const { core, find } = await make();
+    expect((await moveLegacy(core)).status).toBe(201);
+    const market = product(core, await serviceToken(core, "wasla-market"));
+    expect((await market.link("market-acc-9", "telegram", TG)).status).toBe(201);
+    const partial = await market.erase("market-acc-9");
+    expect((partial.body as { retained_identity_links: unknown[] }).retained_identity_links).toMatchObject([
+      { channel_type: "telegram", reason: "legacy_id" },
+    ]);
+    const released = await eraseLegacy(core, await serviceToken(core, "wasla-move"));
+    expect(released.body).toMatchObject({ legacy_released: true, erasure_complete: true });
+    expect(await find(TG)).toEqual([]);
+    // Market's retry now reports complete.
+    expect((await market.erase("market-acc-9")).body).toMatchObject({ erasure_complete: true, retained_identity_links: [] });
+  });
+
+  it("keeps a channel another product still actively links, and erases it when that product unlinks", async () => {
+    const world = await make();
+    const { core } = world;
+    expect((await moveLegacy(core)).status).toBe(201);
+    const market = product(core, await serviceToken(core, "wasla-market"));
+    expect((await market.link("market-acc-9", "telegram", TG)).status).toBe(201);
+    const held = await eraseLegacy(core, await serviceToken(core, "wasla-move"));
+    expect(held.body).toMatchObject({ legacy_released: true, erasure_complete: false, erased_identity_links: [] });
+    expect((held.body as { retained_identity_links: unknown[] }).retained_identity_links).toMatchObject([
+      { channel_type: "telegram", reason: "active_link:wasla-market" },
+    ]);
+    // MOVE's key is gone even though the channel is held.
+    expect(await world.find(LEGACY)).toEqual([]);
+    expect((await market.unlink("market-acc-9")).status).toBe(200);
+    // Only Market's own unlinked history row still holds the Telegram id: Market's to erase.
+    if (_name === "postgres") expect(await rawOutsideHistory(world, TG)).toEqual([]);
+    expect((await market.erase("market-acc-9")).body).toMatchObject({ erasure_complete: true });
+    expect(await world.find(TG)).toEqual([]);
+  });
+
+  it("MOVE's release and another product's erasure racing on one channel both succeed and leave nothing raw", async () => {
+    for (let round = 0; round < 5; round += 1) {
+      const world = await make();
+      const { core } = world;
+      const tg = `70000${round}999`;
+      const legacy = `move-race-${round}`;
+      expect(
+        (
+          await core.router.handle({
+            method: "POST",
+            url: "/v1/identities",
+            body: { channel_type: "telegram", external_id: tg, source_system: "wasla-move", legacy_id: legacy },
+            headers: {},
+          })
+        ).status,
+      ).toBe(201);
+      const market = product(core, await serviceToken(core, "wasla-market"));
+      expect((await market.link("market-acc-1", "telegram", tg)).status).toBe(201);
+      const move = await serviceToken(core, "wasla-move");
+      const answers = await Promise.all([market.erase("market-acc-1"), eraseLegacy(core, move, legacy)]);
+      expect(answers.map((a) => a.status), JSON.stringify(answers.map((a) => a.body))).toEqual([200, 200]);
+      // Whichever ran second sees nothing holding the channel; a retry of the first then reports complete.
+      expect((await market.erase("market-acc-1")).body).toMatchObject({ erasure_complete: true });
+      expect(await world.find(tg)).toEqual([]);
+      expect(await world.find(legacy)).toEqual([]);
+    }
+  });
+});

@@ -5,6 +5,24 @@
 > `docs/governance/DOCUMENTATION_RULE.md`. This file is the Core ledger the gate requires for every
 > implementation change.
 
+## 2026-12-16 — MOVE's legacy erase path and unlink re-check (ADR 0035, review on #153)
+
+**Why:** directive §12: the `legacy_id` retention had no end (MOVE had no erase call), a channel
+retained for another product's active link waited for a later erasure call after that product
+unlinked, and Trust and Move Pro were not registered parties.
+**Change:** `POST /v1/legacy-identities/erase { legacy_id, reason }` (wasla-move credential only):
+replaces MOVE's key with `erased:<identity_id>` (audit `identity.legacy_released`, no key) and
+erases every raw channel link of the identity no product actively links; answer
+`{ legacy_released, erasure_complete, erased_identity_links, retained_identity_links }`, no values.
+`POST /v1/account-links/unlink` runs in a transaction and re-checks the identity's marked links.
+New port reads `findIdentityByLegacyId` and scoped `listLinksForIdentity`. An `erased:` legacy marker
+is not a held key (`move.identity.linked` adopts a new key). Registry: Trust and Move Pro `planned`
+parties on `POST /v1/account-links/erase`, Move Pro on the new route. Generated tables regenerated.
+**Measured:** `tests/account-link-erasure.test.ts` 36 passed (18 memory, 18 PostgreSQL 18.7), including
+a five-round race of MOVE's release against a Market erasure. Route counts 65→66 authenticated,
+39→40 writes, 69→70 scenario answers.
+**Open:** Trust/Move Pro adoption on their main; Move replay after release; see ADR 0035 §Not covered.
+
 ## 2026-12-16 — Erasing the contact basis CORE keeps for a product account (ADR 0035, proposed)
 
 **Why:** the owner's priority after approving Trust #94: when Trust erases a person, the phone or

@@ -115,7 +115,13 @@ export class InMemoryIdentityRepository implements IdentityRepository {
     }
     return undefined;
   }
-  async listLinksForIdentity(identityId: string): Promise<IdentityLink[]> {
+  async findIdentityByLegacyId(sourceSystem: string, legacyId: string): Promise<Identity | undefined> {
+    for (const identity of this.identities.values()) {
+      if (identity.source_system === sourceSystem && identity.legacy_id === legacyId) return identity;
+    }
+    return undefined;
+  }
+  async listLinksForIdentity(identityId: string, _scope?: TransactionScope): Promise<IdentityLink[]> {
     return orderedBy(
       [...this.links.values()].filter((l) => l.identity_id === identityId),
       (l) => l.created_at,
