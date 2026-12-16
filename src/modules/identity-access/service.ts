@@ -37,6 +37,18 @@ import {
 
 const PRODUCER = "wasla-core";
 
+/**
+ * Roles a session may be issued for only by a `platform_admin` issuer (B-42a).
+ *
+ * `platform_admin` and `service` reach every tenant (a `service` credential
+ * also holds `session.issue` itself, and some routes accept only one named
+ * product's credential); `support_agent` reviews every account-link case on
+ * the platform. A credential below `platform_admin` that could mint a session
+ * for one of them would become it. Same set as the membership grant ceiling
+ * (audit F-AUTHZ-1/3, PR #154).
+ */
+const SESSION_CEILING_ROLES: readonly Role[] = ["platform_admin", "service", "support_agent"];
+
 /** Whether `error` is a refusal by the named unique constraint, on either backend. */
 export function violates(error: unknown, constraint: string): boolean {
   if (typeof error !== "object" || error === null) return false;
@@ -648,7 +660,11 @@ export class IdentityService {
     principal_id: string;
     channel_type: ChannelType;
     correlation_id: string;
-    issued_by?: { actor_type: "principal"; actor_id: string };
+    /**
+     * The caller, with its roles. Required by type whenever a caller exists, so
+     * a new HTTP path cannot skip the ceiling below by forgetting a field.
+     */
+    issued_by?: { actor_type: "principal"; actor_id: string; roles: readonly Role[] };
   }): Promise<{ session: Session; token: string }> {
     assertId("principal_id", input.principal_id);
     const principal = await this.repo.getPrincipal(input.principal_id);
@@ -656,6 +672,20 @@ export class IdentityService {
     const identity = await this.repo.getIdentity(principal.identity_id);
     if (!identity) throw notFound("identity not found");
     if (identity.status !== "active") throw forbidden("identity is not active");
+    // B-42a: below `platform_admin`, an issuer may not mint a session for a
+    // principal holding a platform-wide role in ANY of its memberships, because
+    // `authenticate` unions roles across memberships. Who an adapter may issue
+    // for otherwise (B-42) is still an owner decision; this is the part every
+    // option of it keeps. The bootstrap CLI has no caller and is the system.
+    if (input.issued_by !== undefined && !input.issued_by.roles.includes("platform_admin")) {
+      const held = new Set((await this.repo.listMemberships(principal.principal_id)).flatMap((m) => m.roles));
+      const platformWide = SESSION_CEILING_ROLES.filter((role) => held.has(role));
+      if (platformWide.length > 0) {
+        throw forbidden("only a platform_admin may issue a session for a platform-wide role", {
+          roles: platformWide,
+        });
+      }
+    }
 
     const now = this.clock.now();
     const token = newToken();

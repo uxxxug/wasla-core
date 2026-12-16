@@ -167,6 +167,23 @@ in-process issuance with no caller — `bootstrap:credential` — is the `system
 deciding what a channel adapter is allowed to speak for, which is the same
 ownership question B-39 raised and one direction deeper.
 
+**B-42a, closed 2026-12-16 (the part every B-42 option keeps).** Measured on
+`main` `1e1575d`: a principal holding only `service` got `201` for the
+`principal_id` of a `platform_admin`, of another `service` principal (another
+product's credential) and of a `support_agent`; the platform_admin token read
+`GET /v1/sessions/current` as `platform_admin`. Now `issueSession` refuses
+(`403 only a platform_admin may issue a session for a platform-wide role`,
+`details.roles`, nothing written) when the issuer is not a `platform_admin` and
+the subject holds `platform_admin`, `service` or `support_agent` in **any**
+membership — the same set the membership grant ceiling uses (PR #154).
+`issued_by` now carries the issuer's roles and is required by type whenever a
+caller exists, so a new HTTP path cannot skip the check. An issuance with no
+caller (`bootstrap:credential`) is still the system. People, `org_member` and
+`org_admin` subjects are unchanged (`201`). Tests:
+`tests/session-issue-role-ceiling.test.ts` (11 cases; 4 fail on `1e1575d`).
+What stays open as **B-42** is the general scope: whether MARKET's adapter may
+issue for a MOVE courier or for a tenant's `org_admin`.
+
 It does not add a proof-of-possession flow: CORE still never verifies that a
 person controls a channel account. It moves that verification to the adapter,
 explicitly, and says so.
