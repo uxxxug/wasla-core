@@ -178,7 +178,8 @@ describe("every route declares whether it needs a credential", () => {
     // 63 since ADR 0031 added the seven account-link review routes, all
     // authenticated: a review case is reviewer-facing, not a public read.
     // 64 since POST /v1/tools/access/check (the Tool Plane's probe), authenticated.
-    expect(registrations.filter((route) => route.authentication.required).length).toBe(64);
+    // 66 since ADR 0035: POST /v1/account-links/erase and POST /v1/legacy-identities/erase.
+    expect(registrations.filter((route) => route.authentication.required).length).toBe(66);
   });
 
   it("makes every anonymous route say why, in a sentence", () => {
@@ -447,8 +448,9 @@ describe("the contract publishes the refusal", () => {
     // two session routes require a credential.
     expect(missing).toEqual([]);
     expect(spurious).toEqual([]);
-    // 64 since POST /v1/tools/access/check.
-    expect(documented.size).toBe(64);
+    // 64 since POST /v1/tools/access/check;
+    // 66 since POST /v1/account-links/erase and POST /v1/legacy-identities/erase (ADR 0035).
+    expect(documented.size).toBe(66);
   });
 
   it("explains the ordering where a client will read it", () => {

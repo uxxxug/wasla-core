@@ -80,7 +80,13 @@ const url = process.env.DATABASE_URL;
 interface RemovalShapedOperation {
   readonly port: string;
   readonly method: string;
-  readonly kind: "deletes a row" | "releases a lease";
+  /**
+   * `redacts in place` (ADR 0035) is an UPDATE that replaces a raw value with
+   * a marker and keeps the row: nothing is removed, so it needs no
+   * `DELETE_PATHS` entry, and the source scan above still fails if its
+   * implementation reaches for `.delete(` or `delete from`.
+   */
+  readonly kind: "deletes a row" | "releases a lease" | "redacts in place";
   readonly note: string;
   /**
    * The table the operation removes from, when it is not the port's own name.
@@ -163,6 +169,13 @@ const REMOVAL_SHAPED: readonly RemovalShapedOperation[] = [
     kind: "deletes a row",
     table: "trust_endorsement",
     note: "withdraws an endorsement, or clears both consents when a block severs the pair. Hiding is a column, not a delete; a row with no standing consent on either side has nothing left to read.",
+  },
+  {
+    port: "identity",
+    method: "eraseIdentityLink",
+    kind: "redacts in place",
+    table: "identity_link",
+    note: "replaces the raw channel identifier of a link no product still resolves through with `erased:<identity_link_id>` (ADR 0035). An UPDATE: the row, its id and its identity stay, so the link's history and every reference to the identity survive the erasure of the contact value.",
   },
 ];
 

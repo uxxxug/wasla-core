@@ -177,6 +177,15 @@ and by every stepped scenario finishing, with no lock left behind.
 The memory lock is a per-key FIFO promise queue, keys de-duplicated (it is not
 re-entrant, unlike the advisory lock) and taken in the same order.
 
+The same rule holds for the paths added later (ADR 0035, `#152`): every path
+takes all its account-link keys in **one** `lockAccountLinkKeys` call, so the
+total order is `account:` < `channel:` < `legacy:`, and none locks a key that
+sorts before one it holds. MOVE's legacy erasure broke this on `adc5064`
+(`legacy:` first, then `channel:` in a second call) and crossed
+`registerIdentity`'s `[channel, legacy]`; it now reads first, locks once and
+re-reads under the lock. `tests/account-link-lock-order.test.ts` drives the
+crossing and records every path's lock sequence.
+
 ## 6. Stability record
 
 | What | Code | Runs | Result |
