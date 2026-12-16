@@ -207,3 +207,13 @@ loop exhausted its cap before reaching 0011 and the cluster pass failed even tho
 the rollback was wrong. The cap is now 200. No assertion changed: the test still
 requires reaching exactly 0011 and still checks every refusal it checked before.
 The cap is a safety valve, not a measurement, so raising it weakens nothing.
+
+## Platform operator surfaces run on the memory backend only
+
+`tests/platform-operator-surfaces.test.ts` (F-AUTHZ-4) drives the HTTP router on
+the memory backend. What it tests is the authorization decision in
+`requirePlatformOperator`, which runs before any repository call and is the same
+code on both backends, so a PostgreSQL pass would measure nothing more. The
+"writes none" assertions read back through the operator route, not through a
+backend-specific query.
+
