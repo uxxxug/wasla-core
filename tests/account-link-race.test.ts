@@ -282,6 +282,19 @@ function linker(core: CoreApp, token: string) {
     );
 }
 
+/** POST /v1/identities — the anonymous first contact a product makes for a new channel account. */
+function firstContact(core: CoreApp) {
+  return (tag: string, externalId: string) =>
+    request.run(tag, () =>
+      core.router.handle({
+        method: "POST",
+        url: "/v1/identities",
+        body: { channel_type: "telegram", external_id: externalId, source_system: "wasla-market" },
+        headers: {},
+      }),
+    );
+}
+
 const field = (response: { body?: unknown }, name: string) =>
   JSON.stringify(response.body).match(new RegExp(`"${name}":"([^"]+)"`))?.[1];
 
@@ -465,6 +478,28 @@ describe.skipIf(!url)("account-link races, stepped (postgres)", () => {
       expect(await count("select count(*)::int as n from account_link_review_case")).toBe(0);
       expect(await heldAdvisoryLocks()).toBe(0);
     }
+  });
+
+  // Market S18 against Core main 9c6ae5f (run 49735968672): eight simultaneous
+  // first contacts for one new channel account answered 500 to the losers of
+  // UNIQUE (channel_type, external_id); measured locally 91 of 320 answers.
+  it("an 8-way first-contact herd on POST /v1/identities: one 201, seven 200, one identity, one event, one audit", async () => {
+    const contact = firstContact(core);
+    for (let i = 0; i < ITERATIONS; i += 1) {
+      const ext = `tg-first-${i}`;
+      const answers = await Promise.all(Array.from({ length: 8 }, (_, n) => contact(`R${n}`, ext)));
+      expect(answers.map((r) => r.status).sort(), JSON.stringify(answers.map((r) => r.body))).toEqual([200, 200, 200, 200, 200, 200, 200, 201]);
+      expect(new Set(answers.map((r) => field(r, "identity_id"))).size).toBe(1);
+      expect(new Set(answers.map((r) => field(r, "principal_id"))).size).toBe(1);
+      const id = field(answers[0]!, "identity_id");
+      expect(await count("select count(*)::int as n from identity_link where external_id = $1", [ext])).toBe(1);
+      expect(await count("select count(*)::int as n from principal where identity_id = $1", [id])).toBe(1);
+      expect(await count("select count(*)::int as n from outbox where event_type = 'core.identity.verified' and entity_id = $1", [id])).toBe(1);
+      expect(await count("select count(*)::int as n from audit_entry where action = 'identity.registered' and entity_id = $1", [id])).toBe(1);
+      expect(await heldAdvisoryLocks()).toBe(0);
+    }
+    // A loser stages nothing: no identity exists without its link.
+    expect(await count("select count(*)::int as n from identity i where not exists (select 1 from identity_link l where l.identity_id = i.identity_id)")).toBe(0);
   });
 
   it("two channels of one person linking two accounts of one product: disjoint keys, the unique index settles it, a real 409", async () => {
@@ -705,6 +740,15 @@ describe("account-link races, stepped (memory)", () => {
       expect(new Set(answers.map((r) => field(r, "account_link_id"))).size).toBe(1);
     }
     expect(await reviewCases()).toBe(0);
+  });
+
+  it("an 8-way first-contact herd on POST /v1/identities: one 201, seven 200 naming one identity", async () => {
+    const contact = firstContact(core);
+    for (let i = 0; i < ITERATIONS; i += 1) {
+      const answers = await Promise.all(Array.from({ length: 8 }, (_, n) => contact(`R${n}`, `tg-first-${i}`)));
+      expect(answers.map((r) => r.status).sort()).toEqual([200, 200, 200, 200, 200, 200, 200, 201]);
+      expect(new Set(answers.map((r) => field(r, "identity_id"))).size).toBe(1);
+    }
   });
 
   it("a failure inside the decision rolls back and releases the keys: the next call is not blocked", async () => {

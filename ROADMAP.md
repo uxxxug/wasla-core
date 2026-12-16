@@ -30,7 +30,37 @@ still-used check → 2 fail; no marker refusal → 2 fail; pre-0034 triggers in 
 **Open:** channels registered through `POST /v1/identities` with no link; payloads stored from
 other systems (`inbound_event`); free-text reasons; retention of the marked rows and production
 activation are owner decisions. No product calls the route yet; Trust is next.
+**Review on `806bd4b` (2026-12-16):**
+- The answer now says whether the erasure is complete: `erasure_complete`, `erased_identity_links`,
+  and `retained_identity_links`, each retained entry with `reason` `active_link:<system>` or
+  `legacy_id` and never a value.
+- A retained channel link is marked `identity_link.erasure_requested_at` (migration 0034, one new
+  nullable column; column census 432). Every later erasure of the account re-checks the marked links
+  through the identities its rows point at, and erases each one once nothing holds it.
+- The review-case re-read passes the transaction scope (`getReviewCase(id, scope)`), and exhaustion
+  answers a retryable `503 unavailable` (contract and `docs/documented-refusals.md`).
+- `legacy_id` keeps the identity's key and is reported as a pending reason, released by MOVE's own erase
+  path (separate track).
+- Five new tests (×2 backends), committed failing first (5/13 fail on `806bd4b` in memory).
+- `npm run verify` on PG 17.12: 2385 passed, 3 skipped. PG 18.7: 109/109 three times.
+- Mutations: 5 of 6 caught. The basis-level active check survives because the identity-level check
+  covers the same cases; it is kept as a second layer.
 
+## 2026-12-16 — Identity: concurrent first contact answers 200, not 500
+
+**Why:** Core `main` `9c6ae5f` failed *Consumer compatibility (wasla-market core-e2e)* in run
+49735968672: Market S18's eight simultaneous `POST /v1/identities` for one new channel account got
+`500 internal` on the losers of `UNIQUE (channel_type, external_id)`, which opened Market's circuit
+breaker. Measured locally: 91 of 320 answers were 500.
+**Change:** `IdentityService.registerIdentity` takes the channel advisory key `AccountLinkService` already
+uses and re-reads the link inside the transaction. A caller that lost the race answers
+`200, created: false` with the winner's identity and writes nothing. Two herd tests (PostgreSQL and memory)
+were added to `tests/account-link-race.test.ts`. They fail on `9c6ae5f` and pass with the fix
+(250 iterations on PostgreSQL 17.12 and 18.7). Record: `docs/governance/ACCOUNT-LINK-CONCURRENCY.md` §7. The anonymous-route
+record `docs/anonymous-privilege-escalation.md` notes the new lock and how it is bounded. Review on #151: the
+fix depends on READ COMMITTED (a plain `begin`, `postgres.ts:98`). A comment at the lock and §7 say so, and
+the herd tests are the alarm if the level is ever raised. No contract, schema or
+migration change.
 ## 2026-12-16 — Registry: retire the Tools pin waiver; GET /v1/plans is an ignored reference (review on #145, #26)
 
 **Why:** Tools #26 merged (`4d7effbd`), moving the Tools pin to `ebfad787`. The `wasla-tools` pin
