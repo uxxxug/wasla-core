@@ -308,8 +308,9 @@ describe.skipIf(!url)("column parity against the live schema", () => {
     // `city` (`governorate_id`), 3 on `district` (`latitude`, `longitude`,
     // `coordinate_source`).
     // 431 since 0032 (finance documents, ADR 0029): 17 on `finance_document`,
-    // 10 on `finance_provider_event`. Both together: 443.
-    expect(columns.length, "no columns read: the gate would pass vacuously").toBe(443);
+    // 10 on `finance_provider_event`. Both together: 443. 444 since 0034
+    // (erasure, ADR 0035, review on #153): `identity_link.erasure_requested_at`.
+    expect(columns.length, "no columns read: the gate would pass vacuously").toBe(444);
     const problems: string[] = [];
     for (const column of columns) {
       const shapes = COLUMN_SHAPES[column.table] ?? [];
