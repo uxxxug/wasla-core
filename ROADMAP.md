@@ -5,6 +5,19 @@
 > `docs/governance/DOCUMENTATION_RULE.md`. This file is the Core ledger the gate requires for every
 > implementation change.
 
+## 2026-12-16 — Merge Queue, step 1: required checks run on `merge_group`; gate v1.3.0 hashes pre-approved
+
+**Why:** owner directive §9 — support GitHub Merge Queue without weakening protection. On a merge group the
+ruleset requires every check on the `gh-readonly-queue/main/pr-<n>-<sha>` commit, delivered by the
+`merge_group` event. No Core workflow listened to it, and doc-gate-integrity 1.2.2 accepts only
+`pull_request` runs, so enabling the queue today would block every merge.
+**Change:** `ci.yml` and `contract-registry.yml` run on `merge_group` (push now skips
+`gh-readonly-queue/**`, which `merge_group` covers with the same job names); the roadmap step judges
+`merge_group.base_sha..head_sha`. `tools/doc-gate/WORKFLOW_PINS.json` pre-approves the step-2 bytes of
+`doc-gate.yml` (`1241bd5e…`), `integrity.mjs` 1.3.0 (`f788cbdd…`), `integrity.test.mjs` (`ffc5a43f…`) and
+`INTEGRITY.sha256` (`d8efaeeb…`) — the two-step gate change. Design: `tools/doc-gate/README.md`
+(الفاحص 1.3.0). The merge-queue rule is NOT enabled in any ruleset by this change.
+
 ## 2026-12-16 — Identity: concurrent first contact answers 200, not 500
 
 **Why:** Core `main` `9c6ae5f` failed *Consumer compatibility (wasla-market core-e2e)* in run
