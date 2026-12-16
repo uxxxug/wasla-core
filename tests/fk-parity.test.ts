@@ -65,6 +65,7 @@ import {
   country,
   district,
   geographyImport,
+  governorate,
   consentEntry,
   delivery,
   endorsement,
@@ -391,6 +392,45 @@ const CASES: readonly KeyCase[] = [
       await store.geography.insertImport(geographyImport(), NO_SCOPE);
       return refuse(() =>
         store.geography.insertDistrict({ ...district(cityId), source_import_id: absent() }, NO_SCOPE),
+      );
+    },
+  },
+  {
+    constraint: "city_governorate_id_fkey",
+    what: "a city placed in a governorate that does not exist",
+    async probe(store) {
+      const { regionId } = await seedGeography(store);
+      return refuse(() =>
+        store.geography.insertCity({ ...city(regionId), governorate_id: absent() }, NO_SCOPE),
+      );
+    },
+  },
+  {
+    constraint: "governorate_region_id_fkey",
+    what: "a governorate of a region that does not exist",
+    async probe(store) {
+      await seedCountry(store);
+      return refuse(() => store.geography.insertGovernorate(governorate(absent()), NO_SCOPE));
+    },
+  },
+  {
+    constraint: "governorate_country_code_fkey",
+    what: "a governorate in a country the platform does not know",
+    async probe(store) {
+      const { regionId } = await seedGeography(store);
+      return refuse(() =>
+        store.geography.insertGovernorate({ ...governorate(regionId), country_code: "ZZ" }, NO_SCOPE),
+      );
+    },
+  },
+  {
+    constraint: "governorate_source_import_id_fkey",
+    what: "a governorate claiming provenance from an import that was never recorded",
+    async probe(store) {
+      const { regionId } = await seedGeography(store);
+      await store.geography.insertImport(geographyImport(), NO_SCOPE);
+      return refuse(() =>
+        store.geography.insertGovernorate({ ...governorate(regionId), source_import_id: absent() }, NO_SCOPE),
       );
     },
   },

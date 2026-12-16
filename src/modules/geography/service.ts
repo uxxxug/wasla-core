@@ -12,6 +12,7 @@ import {
   type Country,
   type District,
   type GeographyImport,
+  type Governorate,
   type ImportOutcome,
   type Point,
   type Region,
@@ -22,6 +23,7 @@ import { systemClock, type Clock } from "../../platform/clock.js";
 import {
   datasetProblems,
   datasetSha256,
+  districtPoint,
   planImport,
   planIsEmpty,
   type GeographyDataset,
@@ -38,7 +40,7 @@ export interface ImportReport {
   test_only: boolean;
   outcome: ImportOutcome;
   dry_run: boolean;
-  created: { country: number; regions: number; cities: number; districts: number };
+  created: { country: number; regions: number; governorates: number; cities: number; districts: number };
   fills: ImportPlan["fills"];
   drift: ImportPlan["drift"];
   absent_from_source: ImportPlan["absent_from_source"];
@@ -151,6 +153,7 @@ export class GeographyService {
     const city: City = {
       city_id: newId(),
       region_id: region.region_id,
+      governorate_id: null,
       country_code: region.country_code,
       name: input.name.trim(),
       name_en: null,
@@ -258,6 +261,7 @@ export class GeographyService {
       created: {
         country: plan.country.create ? 1 : 0,
         regions: plan.regions.create.length,
+        governorates: plan.governorates.create.length,
         cities: plan.cities.create.length,
         districts: plan.districts.create.length,
       },
@@ -317,13 +321,21 @@ export class GeographyService {
     return await this.repo.listDistricts(cityId);
   }
 
+  /** Governorates of a country, by code. Not on the v1 wire (ADR 0034). */
+  async governorates(countryCode: string): Promise<readonly Governorate[]> {
+    const code = this.countryCode(countryCode);
+    await this.requireCountry(code);
+    return await this.repo.listGovernorates(code);
+  }
+
   private async stored(countryCode: string): Promise<StoredGeography> {
     const country = await this.repo.getCountry(countryCode);
     const regions = country ? await this.repo.listRegions(countryCode) : [];
+    const governorates = country ? await this.repo.listGovernorates(countryCode) : [];
     const cities = country ? await this.repo.listCountryCities(countryCode) : [];
     const districts = new Map<string, readonly District[]>();
     for (const city of cities) districts.set(city.city_id, await this.repo.listDistricts(city.city_id));
-    return { country, regions, cities, districts };
+    return { country, regions, governorates, cities, districts };
   }
 
   /**
@@ -380,6 +392,36 @@ export class GeographyService {
         if (!await this.repo.fillRegion(region.region_id, name_en, importId, scope)) lost(`region ${region.code}`);
       });
     }
+    const governorateIds = new Map(stored.governorates.map((g) => [g.code, g.governorate_id]));
+    for (const record of plan.governorates.create) {
+      const regionId = regionIds.get(record.region_code);
+      if (regionId === undefined) throw invalid(`region ${record.region_code} is unknown`);
+      const governorate: Governorate = {
+        governorate_id: newId(),
+        region_id: regionId,
+        country_code: countryCode,
+        code: record.code,
+        name: record.name_ar,
+        name_en: record.name_en,
+        status: "active",
+        source_import_id: importId,
+      };
+      governorateIds.set(record.code, governorate.governorate_id);
+      uow.stage((scope) => this.repo.insertGovernorate(governorate, scope));
+    }
+    for (const { governorate, name_en } of plan.governorates.fill) {
+      uow.stage(async (scope) => {
+        if (!await this.repo.fillGovernorate(governorate.governorate_id, name_en, importId, scope)) {
+          lost(`governorate ${governorate.code}`);
+        }
+      });
+    }
+    const governorateId = (code: string | null | undefined): string | null => {
+      if (code === null || code === undefined) return null;
+      const id = governorateIds.get(code);
+      if (id === undefined) throw invalid(`governorate ${code} is unknown`);
+      return id;
+    };
     const cityIds = new Map<string, string>();
     for (const city of stored.cities) if (city.city_code !== null) cityIds.set(city.city_code, city.city_id);
     for (const record of plan.cities.create) {
@@ -388,6 +430,7 @@ export class GeographyService {
       const city: City = {
         city_id: newId(),
         region_id: regionId,
+        governorate_id: governorateId(record.governorate_code),
         country_code: countryCode,
         name: record.name_ar,
         name_en: record.name_en,
@@ -402,7 +445,9 @@ export class GeographyService {
       cityIds.set(record.city_code, city.city_id);
       uow.stage((scope) => this.repo.insertCity(city, scope));
     }
-    for (const { city, ...fill } of plan.cities.fill) {
+    for (const { city, governorate_code, ...rest } of plan.cities.fill) {
+      const governorate = governorateId(governorate_code);
+      const fill = governorate === null ? rest : { ...rest, governorate_id: governorate };
       uow.stage(async (scope) => {
         if (!await this.repo.fillCity(city.city_id, fill, importId, scope)) lost(`city ${city.city_code ?? city.city_id}`);
       });
@@ -410,6 +455,8 @@ export class GeographyService {
     for (const record of plan.districts.create) {
       const cityId = cityIds.get(record.city_code);
       if (cityId === undefined) throw invalid(`city ${record.city_code} is unknown`);
+      const point = districtPoint(record);
+      if (point === "partial") throw invalid(`district ${record.city_code}/${record.code}: partial coordinates`);
       const district: District = {
         district_id: newId(),
         city_id: cityId,
@@ -417,10 +464,20 @@ export class GeographyService {
         code: record.code,
         name: record.name_ar,
         name_en: record.name_en,
+        latitude: point?.latitude ?? null,
+        longitude: point?.longitude ?? null,
+        coordinate_source: point?.coordinate_source ?? null,
         status: "active",
         source_import_id: importId,
       };
       uow.stage((scope) => this.repo.insertDistrict(district, scope));
+    }
+    for (const { district, city_code, ...point } of plan.districts.fill) {
+      uow.stage(async (scope) => {
+        if (!await this.repo.fillDistrict(district.district_id, point, importId, scope)) {
+          lost(`district ${city_code}/${district.code}`);
+        }
+      });
     }
   }
 
