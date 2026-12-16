@@ -67,6 +67,7 @@ function memoryStrings(root: unknown): string[] {
 
 interface World {
   core: CoreApp;
+  store: Persistence;
   /** Where the raw value still appears: `table.column` on PostgreSQL, a count in memory. */
   find(raw: string): Promise<string[]>;
   /** How many audit entries exist. */
@@ -82,6 +83,7 @@ const backends: Array<[string, () => Promise<World>]> = [
       const core = createCoreApp({ clock, persistence: store, rateLimit: false });
       return {
         core,
+        store,
         audits: async () => (await store.audit.entries()).length,
         async find(raw) {
           const hits = memoryStrings(store).filter((s) => s.includes(raw));
@@ -105,6 +107,7 @@ if (url) {
       const core = createCoreApp({ clock, persistence: store, rateLimit: false });
       return {
         core,
+        store,
         audits: async () => (await store.audit.entries()).length,
         async find(raw) {
           const columns = await pool!.query<{ table_name: string; column_name: string }>(
@@ -164,6 +167,8 @@ function product(core: CoreApp, token: string) {
       }),
     erase: (account_id: string, reason = "the person was erased in the product") =>
       core.router.handle({ method: "POST", url: "/v1/account-links/erase", body: { account_id, reason }, headers }),
+    unlink: (account_id: string, reason = "the person left the product") =>
+      core.router.handle({ method: "POST", url: "/v1/account-links/unlink", body: { account_id, reason }, headers }),
     get: (account_id: string) =>
       core.router.handle({ method: "GET", url: `/v1/account-links/${encodeURIComponent(account_id)}`, headers }),
   };
@@ -303,4 +308,137 @@ describe.each(backends)("erasing a product account's contact basis (%s)", (_name
     });
     expect(anonymous.status).toBe(401);
   });
+
+  // ── Review on #153 (806bd4b): partial vs complete, later erasure, the re-read ──
+
+  /** The raw value's places, minus history rows a product's own unlink keeps (not this erasure's business). */
+  const rawOutsideHistory = async (w: World, raw: string) => {
+    const hits = await w.find(raw);
+    return _name === "postgres" ? hits.filter((h) => h !== "account_link.basis_external_id") : hits;
+  };
+
+  it("says whether the erasure is complete, and why each retained channel is kept, without its value", async () => {
+    const { core } = await make();
+    const trust = product(core, await serviceToken(core, "wasla-trust"));
+    const market = product(core, await serviceToken(core, "wasla-market"));
+    expect((await trust.link("trust-acc-1", "phone", PHONE)).status).toBe(201);
+    expect((await market.link("market-acc-1", "phone", PHONE)).status).toBe(201);
+    const partial = await trust.erase("trust-acc-1");
+    expect(partial.status, JSON.stringify(partial.body)).toBe(200);
+    expect(partial.body).toMatchObject({ erasure_complete: false, erased_identity_links: [] });
+    const retained = (partial.body as { retained_identity_links: Array<Record<string, unknown>> }).retained_identity_links;
+    expect(retained).toHaveLength(1);
+    expect(retained[0]).toMatchObject({ channel_type: "phone", reason: "active_link:wasla-market" });
+    expect(Object.keys(retained[0]!).sort()).toEqual(["channel_type", "identity_link_id", "reason"]);
+    expect(JSON.stringify(partial.body)).not.toContain("4321");
+    const last = await market.erase("market-acc-1");
+    expect(last.body).toMatchObject({ erasure_complete: true, retained_identity_links: [] });
+    expect((last.body as { erased_identity_links: unknown[] }).erased_identity_links).toEqual([
+      { identity_link_id: retained[0]!.identity_link_id, channel_type: "phone" },
+    ]);
+  });
+
+  it("erases later: retained, then the other product unlinks, then a repeat erasure removes the channel", async () => {
+    const world = await make();
+    const { core, audits } = world;
+    const trust = product(core, await serviceToken(core, "wasla-trust"));
+    const market = product(core, await serviceToken(core, "wasla-market"));
+    expect((await trust.link("trust-acc-1", "phone", PHONE)).status).toBe(201);
+    expect((await market.link("market-acc-1", "phone", PHONE)).status).toBe(201);
+    const first = await trust.erase("trust-acc-1");
+    expect(first.body).toMatchObject({ erasure_complete: false });
+    // A repeat while it is still held changes nothing and audits nothing.
+    const auditsHeld = await audits();
+    const held = await trust.erase("trust-acc-1");
+    expect(held.body).toMatchObject({ erasure_complete: false, erased_identity_links: [] });
+    expect(await audits()).toBe(auditsHeld);
+    // Market only unlinks (it keeps its own history row); nothing holds the channel now.
+    expect((await market.unlink("market-acc-1")).status).toBe(200);
+    const second = await trust.erase("trust-acc-1");
+    expect(second.status, JSON.stringify(second.body)).toBe(200);
+    expect(second.body).toMatchObject({ erasure_complete: true, retained_identity_links: [], erased_account_links: 0 });
+    expect((second.body as { erased_identity_links: unknown[] }).erased_identity_links).toHaveLength(1);
+    // Only Market's own unlinked history row still holds the phone; that is Market's to erase.
+    if (_name === "postgres") expect(await rawOutsideHistory(world, PHONE)).toEqual([]);
+    // The channel no longer resolves: the phone is a new person to the next product that links it.
+    const fresh = await product(core, await serviceToken(core, "wasla-move")).link("move-acc-1", "phone", PHONE);
+    expect((fresh.body as { identity_created: boolean }).identity_created).toBe(true);
+  });
+
+  it("names legacy_id as the reason MOVE's channel is kept, and keeps reporting it", async () => {
+    const { core, audits } = await make();
+    const market = product(core, await serviceToken(core, "wasla-market"));
+    const TG = "700009876";
+    const moved = await core.router.handle({
+      method: "POST",
+      url: "/v1/identities",
+      body: { channel_type: "telegram", external_id: TG, source_system: "wasla-move", legacy_id: "move-user-9" },
+      headers: {},
+    });
+    expect(moved.status).toBe(201);
+    expect((await market.link("market-acc-9", "telegram", TG)).status).toBe(201);
+    const erased = await market.erase("market-acc-9");
+    expect(erased.body).toMatchObject({ erasure_complete: false, erased_identity_links: [] });
+    expect((erased.body as { retained_identity_links: unknown[] }).retained_identity_links).toMatchObject([
+      { channel_type: "telegram", reason: "legacy_id" },
+    ]);
+    expect(JSON.stringify(erased.body)).not.toContain(TG);
+    expect(JSON.stringify(erased.body)).not.toContain("move-user-9");
+    const before = await audits();
+    expect((await market.erase("market-acc-9")).body).toMatchObject({ erasure_complete: false });
+    expect(await audits()).toBe(before);
+  });
+
+  it("re-reads a moving review case inside the transaction, and answers a retryable 503 when it never settles", async () => {
+    const { core, store, audits, find } = await make();
+    const trust = product(core, await serviceToken(core, "wasla-trust"));
+    expect((await trust.link("trust-acc-1", "phone", PHONE)).status).toBe(201);
+    expect((await trust.link("trust-acc-2", "phone", PHONE)).status).toBe(409);
+    const repo = store.identity as unknown as {
+      updateReviewCase: (...a: unknown[]) => Promise<boolean>;
+      getReviewCase: (...a: unknown[]) => Promise<unknown>;
+    };
+    const update = repo.updateReviewCase.bind(repo);
+    const get = repo.getReviewCase.bind(repo);
+    const reads: unknown[][] = [];
+    repo.getReviewCase = async (...a: unknown[]) => {
+      reads.push(a);
+      return get(...a);
+    };
+    // Always moved: the loop gives up.
+    repo.updateReviewCase = async () => false;
+    const before = await audits();
+    const refused = await trust.erase("trust-acc-2");
+    expect(refused.status, JSON.stringify(refused.body)).toBe(503);
+    expect(refused.body).toMatchObject({ code: "unavailable", retryable: true });
+    expect(await audits()).toBe(before);
+    expect(await find(PHONE)).not.toEqual([]);
+    // Every re-read carried the erasing transaction's scope.
+    expect(reads.length).toBeGreaterThan(0);
+    for (const args of reads) expect(args[1], "getReviewCase without the transaction scope").toBeDefined();
+    // Moved once, then settled: the retry succeeds.
+    let calls = 0;
+    repo.updateReviewCase = async (...a: unknown[]) => (calls++ === 0 ? false : update(...a));
+    const retried = await trust.erase("trust-acc-2");
+    expect(retried.status, JSON.stringify(retried.body)).toBe(200);
+    expect(retried.body).toMatchObject({ erased_review_cases: 1 });
+  });
+
+  it("two products erasing one shared channel at once both succeed, and the channel ends erased", async () => {
+    for (let round = 0; round < 5; round += 1) {
+      const world = await make();
+      const { core } = world;
+      const trust = product(core, await serviceToken(core, "wasla-trust"));
+      const market = product(core, await serviceToken(core, "wasla-market"));
+      const phone = `+96650000${round}321`;
+      expect((await trust.link("trust-acc-1", "phone", phone)).status).toBe(201);
+      expect((await market.link("market-acc-1", "phone", phone)).status).toBe(201);
+      const answers = await Promise.all([trust.erase("trust-acc-1"), market.erase("market-acc-1")]);
+      expect(answers.map((a) => a.status), JSON.stringify(answers.map((a) => a.body))).toEqual([200, 200]);
+      const erasedTotal = answers.reduce((n, a) => n + (a.body as { erased_identity_links: unknown[] }).erased_identity_links.length, 0);
+      expect(erasedTotal).toBe(1);
+      expect(await world.find(phone)).toEqual([]);
+    }
+  });
 });
+
