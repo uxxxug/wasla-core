@@ -253,6 +253,7 @@ export const COLUMN_SHAPES: Readonly<Record<string, readonly ColumnShape[]>> = {
     { column: "legacy_codes", type: "text array", notNull: true },
     { column: "coordinate_source", type: "text", notNull: false },
     { column: "source_import_id", type: "uuid", notNull: false },
+    { column: "governorate_id", type: "uuid", notNull: false },
   ],
   country: [
     { column: "country_code", type: "char", length: 2, notNull: true },
@@ -549,6 +550,21 @@ export const COLUMN_SHAPES: Readonly<Record<string, readonly ColumnShape[]>> = {
   district: [
     { column: "district_id", type: "uuid", notNull: true },
     { column: "city_id", type: "uuid", notNull: true },
+    { column: "country_code", type: "char", length: 2, notNull: true },
+    { column: "code", type: "text", notNull: true },
+    { column: "name", type: "text", notNull: true },
+    { column: "name_en", type: "text", notNull: false },
+    { column: "status", type: "text", notNull: true },
+    { column: "source_import_id", type: "uuid", notNull: false },
+    // Migration 0031: an optional reference point, all three or none.
+    { column: "latitude", type: "double", notNull: false },
+    { column: "longitude", type: "double", notNull: false },
+    { column: "coordinate_source", type: "text", notNull: false },
+  ],
+  // ---- geography governorate tier (migration 0031) ------------------------
+  governorate: [
+    { column: "governorate_id", type: "uuid", notNull: true },
+    { column: "region_id", type: "uuid", notNull: true },
     { column: "country_code", type: "char", length: 2, notNull: true },
     { column: "code", type: "text", notNull: true },
     { column: "name", type: "text", notNull: true },

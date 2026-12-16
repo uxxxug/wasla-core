@@ -313,6 +313,27 @@ export const ROW_RULES = {
     present("name", "district_name_check"),
     present("name_en", "district_name_en_check"),
     vocabulary("status", VOCABULARIES.geo_status, "district_status_check"),
+    // Migration 0031: no point, or a whole one from a named source.
+    rule("district_coordinates_check", ["latitude", "longitude", "coordinate_source"], (row) => {
+      const latitude = at(row, "latitude");
+      const longitude = at(row, "longitude");
+      const source = at(row, "coordinate_source");
+      if (isNull(latitude) && isNull(longitude) && isNull(source)) return true;
+      if (isNull(latitude) || isNull(longitude) || isNull(source)) return false;
+      if (typeof latitude !== "number" || typeof longitude !== "number") return false;
+      return (
+        latitude >= -90 && latitude <= 90 &&
+        longitude >= -180 && longitude <= 180 &&
+        !(latitude === 0 && longitude === 0) &&
+        !blankForBtrim(source)
+      );
+    }),
+  ],
+  governorate: [
+    format("code", SOURCE_CODE, "governorate_code_check"),
+    present("name", "governorate_name_check"),
+    present("name_en", "governorate_name_en_check"),
+    vocabulary("status", VOCABULARIES.geo_status, "governorate_status_check"),
   ],
   // The provenance ledger (migration 0029): every import attempt, named.
   geography_import: [
