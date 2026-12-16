@@ -1610,6 +1610,11 @@
           "repo": "wasla-tools",
           "path": "tests/control-plane.test.ts",
           "reason": "exercises the Tool Plane's own /v1/plans route, not Core"
+        },
+        {
+          "repo": "wasla-tools",
+          "path": "tests/http-malformed-target.test.ts",
+          "reason": "exercises the Tool Plane's own /v1/plans route (malformed-body 400s, Tools PR #29), not Core"
         }
       ]
     },
@@ -1661,6 +1666,11 @@
           "repo": "wasla-tools",
           "path": "tests/control-plane.test.ts",
           "reason": "exercises the Tool Plane's own /v1/plans route, not Core"
+        },
+        {
+          "repo": "wasla-tools",
+          "path": "tests/http-malformed-target.test.ts",
+          "reason": "exercises the Tool Plane's own /v1/plans route (malformed-body 400s, Tools PR #29), not Core"
         }
       ]
     },
