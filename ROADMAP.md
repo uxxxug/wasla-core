@@ -5,6 +5,17 @@
 > `docs/governance/DOCUMENTATION_RULE.md`. This file is the Core ledger the gate requires for every
 > implementation change.
 
+## 2026-12-16 — Docs: hosting target is a project-owned server; Render is history only (directive §5.7)
+
+**Why:** owner directive 2026-12-16 §5.7 excludes Render from the target plan and sets a project-owned local
+server as the end state, with CORE and Tools hosted and operated separately. Measured on `main` `de51944`:
+`git grep -nI -E "\bRender\b|render-singapore|infra/render"` finds Render only in eight Stage 0 documents
+(Market's frozen test environment, as measured in Stage 0); `docs/hosting-readiness.md` §4–§5 recommends a
+rented Hetzner Cloud VM with a price table. No workflow, script or config in Core deploys to Render.
+**Change:** a dated §5.7 note at the top of each of the eight Stage 0 documents (the measurements are kept
+verbatim as history) and in `docs/hosting-readiness.md` (target stated; the §5 price table marked as a
+historical estimate, not an approved provider). Documentation only; nothing deployed or ordered.
+
 ## 2026-12-16 — Identity: concurrent first contact answers 200, not 500
 
 **Why:** Core `main` `9c6ae5f` failed *Consumer compatibility (wasla-market core-e2e)* in run
