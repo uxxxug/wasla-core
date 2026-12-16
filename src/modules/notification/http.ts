@@ -2,7 +2,7 @@ import { AUTHENTICATED } from "../../platform/http/authentication.js";
 import { objectBody } from "../../platform/http/body.js";
 import { natural } from "../../platform/http/retry.js";
 import type { Router } from "../../platform/http/router.js";
-import { requirePrincipal } from "../identity-access/http.js";
+import { requirePlatformOperator, requirePrincipal } from "../identity-access/http.js";
 import type { AuthenticatedPrincipal, IdentityService } from "../identity-access/service.js";
 import type { NotificationStatus } from "./domain.js";
 import type { NotificationReadService, NotificationRecipientRegistry } from "./service.js";
@@ -54,9 +54,16 @@ export function registerNotificationRoutes(
       "a recipient is unique on its (organization_id, event_type, identity_id, channel) registration: measured on main at bd92b69 a repeat added no notification_recipient row",
     ),
     async (ctx) => {
-    await requirePrincipal(ctx, identity, "organization.write");
+    // A recipient for one organization is that organization's business; a
+    // platform-wide recipient (no organization) is an operator's (F-AUTHZ-4).
+    const recipientOrganization = ctx.input.text("organization_id") ?? null;
+    if (recipientOrganization === null) {
+      await requirePlatformOperator(ctx, identity, "organization.write");
+    } else {
+      await requirePrincipal(ctx, identity, "organization.write", recipientOrganization);
+    }
     const created = await recipients.register({
-      organization_id: ctx.input.text("organization_id") ?? null,
+      organization_id: recipientOrganization,
       event_type: ctx.input.requiredText("event_type"),
       identity_id: ctx.input.requiredText("identity_id"),
       channel: ctx.input.requiredText("channel"),
@@ -70,7 +77,7 @@ export function registerNotificationRoutes(
     [{ name: "organization_id", kind: "text" }],
     AUTHENTICATED,
     async (ctx) => {
-    await requirePrincipal(ctx, identity, "organization.read");
+    await requirePlatformOperator(ctx, identity, "organization.read");
     const organizationId = ctx.selection.text("organization_id");
     const items = await recipients.list(organizationId);
     return { status: 200, body: { count: items.length, items } };
@@ -87,7 +94,7 @@ export function registerNotificationRoutes(
       "deactivation is a transition that is already done the second time round",
     ),
     async (ctx) => {
-    await requirePrincipal(ctx, identity, "organization.write");
+    await requirePlatformOperator(ctx, identity, "organization.write");
     const updated = await recipients.setActive(
       ctx.params["recipient_id"] ?? "",
       false,
@@ -111,7 +118,7 @@ export function registerNotificationRoutes(
     ],
     AUTHENTICATED,
     async (ctx) => {
-    await requirePrincipal(ctx, identity, "organization.read");
+    await requirePlatformOperator(ctx, identity, "organization.read");
     const status = ctx.selection.text("status") as (typeof STATUSES)[number] | undefined;
     const organizationId = ctx.selection.text("organization_id");
     const limit = ctx.selection.number("limit");

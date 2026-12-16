@@ -61,6 +61,7 @@ import {
   country,
   district,
   geographyImport,
+  governorate,
   delivery,
   eventSubscription,
   fulfillment,
@@ -560,6 +561,56 @@ const CASES: readonly CheckCase[] = [
     },
   },
   {
+    constraint: "district_coordinates_check",
+    what: "a district point with a latitude and no longitude or source",
+    async probe(store) {
+      const { cityId } = await seedGeography(store);
+      return refuse(() =>
+        store.geography.insertDistrict(broken(district(cityId), { latitude: 21.5 }), NO_SCOPE),
+      );
+    },
+  },
+  {
+    constraint: "governorate_code_check",
+    what: "a governorate code no lookup by code would match",
+    async probe(store) {
+      const { regionId } = await seedGeography(store);
+      return refuse(() =>
+        store.geography.insertGovernorate(broken(governorate(regionId), { code: "bad code" }), NO_SCOPE),
+      );
+    },
+  },
+  {
+    constraint: "governorate_name_check",
+    what: "a governorate with no name",
+    async probe(store) {
+      const { regionId } = await seedGeography(store);
+      return refuse(() =>
+        store.geography.insertGovernorate(broken(governorate(regionId), { name: " " }), NO_SCOPE),
+      );
+    },
+  },
+  {
+    constraint: "governorate_name_en_check",
+    what: "a governorate English name that is only whitespace",
+    async probe(store) {
+      const { regionId } = await seedGeography(store);
+      return refuse(() =>
+        store.geography.insertGovernorate(broken(governorate(regionId), { name_en: " " }), NO_SCOPE),
+      );
+    },
+  },
+  {
+    constraint: "governorate_status_check",
+    what: "a governorate in a state nothing knows how to read",
+    async probe(store) {
+      const { regionId } = await seedGeography(store);
+      return refuse(() =>
+        store.geography.insertGovernorate(broken(governorate(regionId), { status: "planned" }), NO_SCOPE),
+      );
+    },
+  },
+  {
     constraint: "geography_import_dataset_check",
     what: "an import of no named dataset",
     async probe(store) {
@@ -967,6 +1018,7 @@ const CASES: readonly CheckCase[] = [
               external_id: `tg-${randomUUID()}`,
               verified_at: NOW,
               created_at: NOW,
+              erasure_requested_at: null,
             },
             { channel_type: "carrier_pigeon" },
           ),

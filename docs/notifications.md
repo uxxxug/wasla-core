@@ -190,6 +190,17 @@ Per-customer routing — telling the person who placed an order — is not CORE'
 CORE holds an `order_reference` from MARKET, not an end customer. Recorded as
 **dependency D-7**.
 
+## Who may read and manage it
+
+The notification log (`GET /v1/notifications`), the recipient list
+(`GET /v1/notification-recipients`) and recipient deactivation are operator
+surfaces: `platform_admin` only (`requirePlatformOperator`, audit F-AUTHZ-4,
+2026-12-16). Registering a recipient for one organization needs
+`organization.write` **in that organization**; a platform-wide recipient (no
+`organization_id`) needs `platform_admin`. Before this, an `org_member` of one
+tenant read another tenant's notification log (`200`, measured on `main` @
+`aa670d7`); bodies and addresses are personal data.
+
 ## Backend parity
 
 `InMemoryNotificationStore` and `PgNotificationStore` are tested by the same
