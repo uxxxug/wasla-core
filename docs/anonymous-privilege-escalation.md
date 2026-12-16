@@ -173,14 +173,31 @@ grantee then read tenant B (`200`) and held all 15 permissions, including `event
 **Change.** `IdentityService.authorizeMembershipGrant` keeps the `organization.write` check on the
 target organization and adds a ceiling: `platform_admin` and `service` are platform-wide roles and
 only a `platform_admin` caller may grant them (`403` otherwise; the refusal names the roles, not the
-principal). Tenant roles (`org_admin`, `org_member`, `support_agent`) are unchanged. The in-process
+principal). `support_agent` was added to the ceiling afterwards (F-AUTHZ-3 below). The in-process
 `grantMembership` used by the bootstrap CLI is unchanged: shell access already decides that case
 (`src/platform/bootstrap/cli.ts`). No contract change: `403` was already documented on the
 operation.
 
-**Not closed here (recorded, not half-answered).** Roles remain unioned across memberships, so a
-principal that is `org_admin` in A and `org_member` in B still holds `organization.write` in B.
-Scoping permissions per membership changes `GET /v1/sessions/current` and every `authorize` caller
-and is a separate change (audit finding F-AUTHZ-2).
+**Follow-ups closed in the same PR (2026-12-16, head after `ab8c830`).**
 
-- Gate: `tests/membership-role-ceiling.test.ts`, 8 cases (3 fail on `de51944`, all pass with the fix).
+- **F-AUTHZ-2 — permissions were the union over every membership.** Measured on `ab8c830`: a
+  principal that is `org_admin` in A and only `org_member` in B granted `org_admin` in B (`201`),
+  because `authorize` checked `actor.permissions` (union) and then only membership in the target
+  organization. Now `authenticate` attaches the roles held **per organization** (a `WeakMap` beside
+  the principal, so the published `GET /v1/sessions/current` body is unchanged), and `authorize` /
+  `hasToolPermission` with an `organizationId` require the permission to come from the roles of the
+  membership in that organization, or from an unscoped role (`platform_admin`, `service`). Service
+  callers keep their behaviour. A principal object not produced by `authenticate` carries no
+  per-organization roles and is refused any scoped permission (fail closed).
+- **F-AUTHZ-3 — `support_agent` is not a tenant role.** It is one of `REVIEWER_ROLES`
+  (`src/modules/identity-access/account-link-review.ts`): held in any organization it makes the holder
+  a reviewer of every account-link case. An `org_admin` of one tenant could mint it (`201`) and the
+  grantee then listed the platform-wide review queue. It is now in the grant ceiling: only a
+  `platform_admin` may grant `platform_admin`, `service` or `support_agent`. Whether tenants should be
+  able to appoint their own support agents (with a tenant-scoped review queue) is an owner decision.
+- **Audit names the granter.** `membership.granted` was recorded as `actor_type: system, actor_id:
+  null` even when a principal granted it over HTTP; the route now passes the caller and the entry is
+  `actor_type: principal, actor_id: <granter>`. The bootstrap CLI path still records `system`.
+
+- Gate: `tests/membership-role-ceiling.test.ts`, 16 cases (3 fail on `de51944`; 6 more fail on
+  `ab8c830`; all pass with the fix).

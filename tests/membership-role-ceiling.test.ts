@@ -69,7 +69,7 @@ async function grant(f: Fixture, token: string, principal_id: string, organizati
 }
 
 describe("membership role ceiling", () => {
-  for (const role of ["platform_admin", "service"]) {
+  for (const role of ["platform_admin", "service", "support_agent"]) {
     it(`refuses an org_admin granting ${role} inside its own organization`, async () => {
       const f = await fixture();
       const colleague = await f.person(`colleague-${role}`);
@@ -92,7 +92,7 @@ describe("membership role ceiling", () => {
     expect(granted.status).toBe(403);
   });
 
-  for (const role of ["org_admin", "org_member", "support_agent"]) {
+  for (const role of ["org_admin", "org_member"]) {
     it(`still lets an org_admin grant ${role} inside its own organization`, async () => {
       const f = await fixture();
       const colleague = await f.person(`tenant-${role}`);
@@ -101,7 +101,7 @@ describe("membership role ceiling", () => {
     });
   }
 
-  for (const role of ["platform_admin", "service"]) {
+  for (const role of ["platform_admin", "service", "support_agent"]) {
     it(`still lets a platform_admin grant ${role}`, async () => {
       const f = await fixture();
       const colleague = await f.person(`platform-${role}`);
@@ -109,4 +109,101 @@ describe("membership role ceiling", () => {
       expect(granted.status).toBe(201);
     });
   }
+
+  // F-AUTHZ-3: support_agent is a REVIEWER_ROLE, so a grant of it in any one
+  // tenant made the grantee a reviewer of every account-link case.
+  it("an org_admin cannot mint an account-link reviewer", async () => {
+    const f = await fixture();
+    const colleague = await f.person("would-be-reviewer");
+    expect((await grant(f, f.orgAdminToken, colleague, f.tenantId, ["support_agent"])).status).toBe(403);
+    const queue = await f.core.router.handle({
+      method: "GET",
+      url: "/v1/account-link-review-cases",
+      headers: { authorization: `Bearer ${await f.tokenFor(colleague)}` },
+    });
+    expect(queue.status).toBe(403);
+  });
+
+  it("records who granted a membership in the audit entry", async () => {
+    const f = await fixture();
+    const colleague = await f.person("audited-colleague");
+    const granted = await grant(f, f.orgAdminToken, colleague, f.tenantId, ["org_member"]);
+    expect(granted.status).toBe(201);
+    const membershipId = (granted.body as { membership_id: string }).membership_id;
+    const entries = (await f.core.audit.forEntity("membership", membershipId)).filter(
+      (e) => e.action === "membership.granted",
+    );
+    expect(entries).toHaveLength(1);
+    expect(entries[0]!.actor_type).toBe("principal");
+    expect(entries[0]!.actor_id).toBeTypeOf("string");
+    expect(entries[0]!.actor_id).not.toBe(colleague);
+  });
+});
+
+/**
+ * F-AUTHZ-2: permissions were the union over every membership, and `authorize`
+ * only asked whether the caller was a member of the target organization. So an
+ * `org_admin` of tenant A who was a mere `org_member` of tenant B held
+ * `organization.write` in B. Measured on #154 head ab8c830: the grant below
+ * answered 201.
+ */
+describe("organization-scoped permissions", () => {
+  async function twoTenants() {
+    const f = await fixture();
+    const dual = await f.person("dual-member");
+    await f.core.identity.grantMembership({
+      principal_id: dual,
+      organization_id: f.tenantId,
+      roles: ["org_admin"],
+      correlation_id: "ceiling",
+    });
+    await f.core.identity.grantMembership({
+      principal_id: dual,
+      organization_id: f.foreignId,
+      roles: ["org_member"],
+      correlation_id: "ceiling",
+    });
+    return { ...f, dual, dualToken: await f.tokenFor(dual) };
+  }
+
+  it("an org_admin of A who is only an org_member of B cannot grant in B", async () => {
+    const f = await twoTenants();
+    const victim = await f.person("b-victim");
+    const granted = await grant(f, f.dualToken, victim, f.foreignId, ["org_admin"]);
+    expect(granted.status).toBe(403);
+    // and no membership was written: the victim's token still holds no organization
+    const who = await f.core.identity.authenticate(await f.tokenFor(victim));
+    expect(who.organization_ids).toEqual([]);
+  });
+
+  it("the same principal still administers A", async () => {
+    const f = await twoTenants();
+    const colleague = await f.person("a-colleague");
+    expect((await grant(f, f.dualToken, colleague, f.tenantId, ["org_member"])).status).toBe(201);
+  });
+
+  it("the org_member role in B still reads B", async () => {
+    const f = await twoTenants();
+    const read = await f.core.router.handle({
+      method: "GET",
+      url: `/v1/organizations/${f.foreignId}`,
+      headers: { authorization: `Bearer ${f.dualToken}` },
+    });
+    expect(read.status).toBe(200);
+  });
+
+  it("a scoped permission from A does not apply in B (service level)", async () => {
+    const f = await twoTenants();
+    const actor = await f.core.identity.authenticate(f.dualToken);
+    expect(() => f.core.identity.authorize(actor, "organization.write", f.foreignId)).toThrow();
+    expect(() => f.core.identity.authorize(actor, "organization.write", f.tenantId)).not.toThrow();
+    expect(() => f.core.identity.authorize(actor, "organization.read", f.foreignId)).not.toThrow();
+  });
+
+  it("a principal not built by authenticate is refused any scoped permission (fail closed)", async () => {
+    const f = await twoTenants();
+    const real = await f.core.identity.authenticate(f.dualToken);
+    const forged = { ...real };
+    expect(() => f.core.identity.authorize(forged, "organization.read", f.tenantId)).toThrow();
+  });
 });

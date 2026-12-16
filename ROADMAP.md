@@ -12,10 +12,12 @@
 read a foreign organization (`200`) with all 15 permissions, because roles are unioned across memberships
 and `platform_admin` bypasses the tenant check.
 **Change:** `IdentityService.authorizeMembershipGrant` keeps `organization.write` on the target organization
-and refuses (`403`) a grant of `platform_admin` or `service` unless the caller is a `platform_admin`. Tenant
-roles are unchanged. New `tests/membership-role-ceiling.test.ts` (8 cases; 3 fail on `de51944`). Record:
-`docs/anonymous-privilege-escalation.md` §2026-12-16. Open follow-up F-AUTHZ-2 (per-membership role
-scoping). No contract, schema or migration change.
+and refuses (`403`) a grant of `platform_admin` or `service` unless the caller is a `platform_admin`. New `tests/membership-role-ceiling.test.ts`. Record:
+`docs/anonymous-privilege-escalation.md` §2026-12-16. Same PR also closes F-AUTHZ-2 (organization-scoped
+permissions: `authorize`/`hasToolPermission` use the roles of the membership in the target organization,
+measured `201` → `403` for an `org_admin` of A who is `org_member` of B) and F-AUTHZ-3 (`support_agent`, a
+platform-wide account-link reviewer role, now needs a `platform_admin` granter), and records the granter in
+the `membership.granted` audit entry. Tests: 16 cases. No contract, schema or migration change.
 ## 2026-12-16 — Identity: concurrent first contact answers 200, not 500
 
 **Why:** Core `main` `9c6ae5f` failed *Consumer compatibility (wasla-market core-e2e)* in run

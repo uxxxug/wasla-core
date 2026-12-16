@@ -265,16 +265,14 @@ export function registerIdentityRoutes(
     // action, which is the same shape `POST /v1/organizations` already has.
     // And a role ceiling (audit finding F-AUTHZ-1): `platform_admin` and
     // `service` reach every tenant, so only a `platform_admin` may grant them.
-    identity.authorizeMembershipGrant(
-      currentPrincipal(ctx),
-      ctx.input.requiredText("organization_id"),
-      roles,
-    );
+    const actor = currentPrincipal(ctx);
+    identity.authorizeMembershipGrant(actor, ctx.input.requiredText("organization_id"), roles);
     const membership = await identity.grantMembership({
       principal_id: ctx.input.requiredText("principal_id"),
       organization_id: ctx.input.requiredText("organization_id"),
       roles,
       correlation_id: ctx.correlation_id,
+      granted_by: actor.principal_id,
     });
     return { status: 201, body: membership };
   });
