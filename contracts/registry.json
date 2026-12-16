@@ -2395,6 +2395,16 @@
       "coreSha": "1e817af5a20522db7c1bfbcfea4ae5f007a58899",
       "reason": "ADR 0035 adds the operation POST /v1/account-links/erase (additive). Move Pro can only re-vendor after this merges, because its freshness step reads Core main; this covers the window between the two merges and is removed in the follow-up once Move Pro refreshes.",
       "expires": "2026-12-30"
+    },
+    {
+      "kind": "pin",
+      "repo": "wasla-trust",
+      "coreSha": "0453cb3384730d8b45a03293c62b9810d384e7f1",
+      "contracts": [
+        "POST /v1/account-links/erase"
+      ],
+      "reason": "Trust is registered as a planned consumer of POST /v1/account-links/erase (ADR 0035), which this PR adds. Trust can pin a Core commit that has the route only after this PR merges, and Trust PR #100 will not bump the pin before then. This waiver covers that window and is removed once the pin includes the merge.",
+      "expires": "2026-12-30"
     }
   ]
 }
