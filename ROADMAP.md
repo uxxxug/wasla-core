@@ -5,6 +5,23 @@
 > `docs/governance/DOCUMENTATION_RULE.md`. This file is the Core ledger the gate requires for every
 > implementation change.
 
+## 2026-12-17 — CI: database and observability images from mirror.gcr.io by digest (temporary)
+
+**Why:** since 2026-12-16 ~20:38 UTC every Docker Hub pull on the GitHub-hosted runners fails before
+any Core step runs (`authentication required - incorrect username or password`, run 49903570876 on
+main `aa69118`, retried once). "Verify against PostgreSQL", "Consumer compatibility", "Cross-repo
+integration stack", "Multi-site backup and DR drill" and "Independent host bundle" all failed there,
+so no PR could meet the required checks. No Core workflow logs in to Docker Hub.
+
+**What:** the owner approved `mirror.gcr.io` as a temporary source on condition that the SHA-256
+digests are kept, no mutable tag is used, and a missing digest fails. Service containers and promtool
+name `mirror.gcr.io/...@sha256:<same digest>`; the `container` job adds `.github/ci/compose.mirror.yaml`
+and pre-pulls the Dockerfile base by digest. Each digest was verified on both registries before the
+change (identical manifest bytes, SHA-256 equal to the pin, `linux/amd64` present).
+`deploy/compose.yaml` and `Dockerfile` are unchanged. Rollback is in `docs/governance/OPS_CI_GATES.md`.
+
+**Not claimed:** this does not decide the permanent image source.
+
 ## 2026-12-16 — Registry: declare the Move Pro references added by move-pro#63
 
 **Why:** `waslah-app/move-pro#63` (merged `d0d5dd59`) added Move Pro's account-link client, its core-live
