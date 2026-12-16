@@ -26,6 +26,7 @@ a five-round race of MOVE's release against a Market erasure. Route counts 65→
 `migrations/0013_core_erasure_ledger.sql` (0011/0012 belong to Trust #92).
 A time-boxed `pin` waiver for wasla-trust (Core `0453cb3`, `POST /v1/account-links/erase`, expires
 2026-12-30) covers X4 until Trust pins the merge of this PR; the cross-repository check passes locally with it.
+The Move Pro party notes cite waslah-app/move-pro PR #81 (client, dispatch, migration, three test files), still `planned`.
 
 ## 2026-12-16 — Erasing the contact basis CORE keeps for a product account (ADR 0035, proposed)
 

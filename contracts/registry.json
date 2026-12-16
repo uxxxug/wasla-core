@@ -1313,7 +1313,7 @@
           "status": "planned",
           "evidence": [],
           "tests": [],
-          "note": "ADR 0035 §12: Move Pro calls this for accounts it linked through POST /v1/account-links, as part of its own erasure. Producer PR owned by the Move Pro agent, not merged; re-mark implemented with evidence once on Move Pro main."
+          "note": "ADR 0035 §12: Move Pro calls this for accounts it linked through POST /v1/account-links, as part of its own erasure. waslah-app/move-pro PR #81 (head 9a0e773, not merged): packages/infrastructure/wasla/core-erasure-client.ts, packages/application/privacy/core-erasure-dispatch.ts, supabase/migrations/20261227100000_wr_87_core_erasure_requests.sql, worker job dispatch-core-erasures behind MOVE_CORE_ERASURE=enabled (off by default); tests tests/unit/core-erasure-client.test.ts, tests/unit/core-erasure-dispatch.test.ts, tests/integration/core-erasure-requests-db.test.ts. Re-mark implemented with evidence once on Move Pro main and re-vendored."
         }
       ]
     },
@@ -1331,7 +1331,7 @@
           "status": "planned",
           "evidence": [],
           "tests": [],
-          "note": "ADR 0035 MOVE path: Move Pro's independent erase path for a person Core knows only by MOVE's legacy_id (no account link). Only a wasla-move service credential may call it. Not merged in Move Pro; re-mark implemented with evidence once on Move Pro main."
+          "note": "ADR 0035 MOVE path: Move Pro's independent erase path for a person Core knows only by MOVE's legacy_id. Only a wasla-move credential may call it. waslah-app/move-pro PR #81 (head 9a0e773, not merged): packages/infrastructure/wasla/core-erasure-client.ts, packages/application/privacy/core-erasure-dispatch.ts, supabase/migrations/20261227100000_wr_87_core_erasure_requests.sql, worker job dispatch-core-erasures behind MOVE_CORE_ERASURE=enabled (off by default); tests tests/unit/core-erasure-client.test.ts, tests/unit/core-erasure-dispatch.test.ts, tests/integration/core-erasure-requests-db.test.ts. Re-mark implemented with evidence once on Move Pro main and re-vendored."
         }
       ]
     },
