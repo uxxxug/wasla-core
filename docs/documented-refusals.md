@@ -157,6 +157,15 @@ transaction rolls back so nothing is half-erased. Before this change it threw an
 untyped `Error`, which surfaced as `500`. The re-read now carries the
 transaction scope (`getReviewCase(id, scope)`).
 
+The legacy erasure (`POST /v1/legacy-identities/erase`) answers the same
+`503 unavailable` (review on #153, `adc5064`). It reads the identity's channel
+links without a lock, locks them with the legacy key in one sorted call, and
+reads them again under the lock. A channel that appeared in between is not
+covered by the locks it holds, so the attempt rolls back and starts over. After
+`LINK_MAX_ATTEMPTS` such attempts it gives up as `503`, retryable, with nothing
+written. The driver is `tests/account-link-lock-order.test.ts` ("re-reads under
+the lock …").
+
 The driver is in `tests/account-link-erasure.test.ts` ("re-reads a moving review
 case …"). It makes every rewrite report "moved" and expects `503`, retryable,
 no audit, and the raw value still present. Then it lets the case move once and

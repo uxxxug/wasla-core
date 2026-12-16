@@ -717,8 +717,9 @@ export class AccountLinkService {
    * person it knows by `legacy_id`, so CORE's dependency on that key ends.
    *
    * Called with MOVE's service credential only. In one transaction, under the
-   * `legacy:` lock and then the sorted `channel:` locks of the identity's raw
-   * channel links:
+   * `legacy:` lock and the `channel:` locks of the identity's raw channel links,
+   * all taken in one sorted call (`channel:` before `legacy:`, the order every
+   * account-link path shares):
    *
    *   1. the identity's `legacy_id` is replaced by `erased:<identity_id>`, so
    *      nothing resolves the identity by MOVE's key any more and the key does
@@ -750,50 +751,82 @@ export class AccountLinkService {
       throw invalid("an erasure needs a stated reason of at most 500 characters");
     }
     const nowIso = this.clock.now().toISOString();
-    return withTransaction(this.tx, async (uow, scope) => {
-      await this.repo.lockAccountLinkKeys(scope, [`legacy:${system}:${key}`]);
-      const identity = await this.repo.findIdentityByLegacyId(system, key, scope);
-      if (!identity) {
-        return { legacy_released: false, erasure_complete: true, erased_identity_links: [], retained_identity_links: [] };
+    const legacyKey = `legacy:${system}:${key}`;
+    type Channels = Map<string, { channel: ChannelType; externalId: string }>;
+    const rawChannels = async (identityId: string, scope?: TransactionScope): Promise<Channels> => {
+      const out: Channels = new Map();
+      for (const l of await this.repo.listLinksForIdentity(identityId, scope)) {
+        if (l.external_id.startsWith(ERASED_PREFIX)) continue;
+        out.set(`${l.channel_type}:${l.external_id}`, { channel: l.channel_type, externalId: l.external_id });
       }
-      const rawLinks = (await this.repo.listLinksForIdentity(identity.identity_id, scope)).filter(
-        (l) => !l.external_id.startsWith(ERASED_PREFIX),
+      return out;
+    };
+    for (let attempt = 1; ; attempt += 1) {
+      // Lock order (review on #153): every account-link path takes its keys in
+      // ONE `lockAccountLinkKeys` call, which sorts them, so the order all paths
+      // share is `account:` < `channel:` < `legacy:`. `registerIdentity` (#152)
+      // takes `[channel:C, legacy:L]` that way. Taking `legacy:` first and the
+      // channels in a second call would cross it (40P01, answered 500). So the
+      // identity's channels are read first without a lock, every key is locked
+      // in one sorted call, and the set is read again under the lock. A channel
+      // that appeared in between is not covered by the locks held: the attempt
+      // rolls back and starts over; it never takes a lock on top.
+      const preIdentity = await this.repo.findIdentityByLegacyId(system, key);
+      const preChannels: Channels = preIdentity ? await rawChannels(preIdentity.identity_id) : new Map();
+      const outcome = await withTransaction(
+        this.tx,
+        async (uow, scope): Promise<{ done: EraseLegacyIdentityResult } | { moved: true }> => {
+          const channelKeys = [...preChannels.keys()].map((k) => `channel:${k}`);
+          await this.repo.lockAccountLinkKeys(scope, [legacyKey, ...channelKeys]);
+          const identity = await this.repo.findIdentityByLegacyId(system, key, scope);
+          if (!identity) {
+            if (preIdentity) return { moved: true };
+            return {
+              done: { legacy_released: false, erasure_complete: true, erased_identity_links: [], retained_identity_links: [] },
+            };
+          }
+          const candidates = await rawChannels(identity.identity_id, scope);
+          const covered =
+            identity.identity_id === preIdentity?.identity_id && [...candidates.keys()].every((k) => preChannels.has(k));
+          if (!covered) return { moved: true };
+          await this.repo.updateIdentity(
+            { ...identity, legacy_id: `${ERASED_PREFIX}${identity.identity_id}`, updated_at: nowIso },
+            scope,
+          );
+          uow.audit({
+            actor_type: "service",
+            actor_id: actor.principal_id,
+            action: "identity.legacy_released",
+            entity_type: "identity",
+            entity_id: identity.identity_id,
+            correlation_id: correlationId,
+            // The key itself is MOVE's identifier for a person: never recorded here.
+            metadata: { system, reason: trimmedReason },
+          });
+          const { erased, retained } = await this.settleChannelLinks(candidates, {
+            uow,
+            scope,
+            actor,
+            system,
+            nowIso,
+            correlationId,
+            via: "legacy_erasure",
+          });
+          return {
+            done: {
+              legacy_released: true,
+              erasure_complete: retained.length === 0,
+              erased_identity_links: erased,
+              retained_identity_links: retained,
+            },
+          };
+        },
       );
-      const candidates = new Map<string, { channel: ChannelType; externalId: string }>();
-      for (const l of rawLinks) candidates.set(`${l.channel_type}:${l.external_id}`, { channel: l.channel_type, externalId: l.external_id });
-      // Order: the legacy key first, then channels sorted. No path takes a
-      // "legacy:" lock after a "channel:" lock, so the two orders cannot cross.
-      await this.repo.lockAccountLinkKeys(scope, [...candidates.keys()].sort().map((k) => `channel:${k}`));
-      await this.repo.updateIdentity(
-        { ...identity, legacy_id: `${ERASED_PREFIX}${identity.identity_id}`, updated_at: nowIso },
-        scope,
-      );
-      uow.audit({
-        actor_type: "service",
-        actor_id: actor.principal_id,
-        action: "identity.legacy_released",
-        entity_type: "identity",
-        entity_id: identity.identity_id,
-        correlation_id: correlationId,
-        // The key itself is MOVE's identifier for a person: never recorded here.
-        metadata: { system, reason: trimmedReason },
-      });
-      const { erased, retained } = await this.settleChannelLinks(candidates, {
-        uow,
-        scope,
-        actor,
-        system,
-        nowIso,
-        correlationId,
-        via: "legacy_erasure",
-      });
-      return {
-        legacy_released: true,
-        erasure_complete: retained.length === 0,
-        erased_identity_links: erased,
-        retained_identity_links: retained,
-      };
-    });
+      if ("done" in outcome) return outcome.done;
+      if (attempt >= LINK_MAX_ATTEMPTS) {
+        throw unavailable("the identity's channel links kept changing while its legacy key was being released; retry", {});
+      }
+    }
   }
 }
 

@@ -5,6 +5,16 @@
 > `docs/governance/DOCUMENTATION_RULE.md`. This file is the Core ledger the gate requires for every
 > implementation change.
 
+## 2026-12-16 — One lock order for the legacy erasure (review on #153, adc5064)
+
+**Why:** `eraseLegacyIdentity` locked `legacy:` and then `channel:` in a second call; `registerIdentity`
+(#152) locks `[channel:C, legacy:L]` in one sorted call. On one person at once they deadlocked (40P01 → 500).
+**Change:** read the identity's channels first, lock `[legacy, ...channels]` in one sorted call, re-read
+under the lock and start over if the set grew; `503 unavailable` after `LINK_MAX_ATTEMPTS`. ADR 0035,
+ACCOUNT-LINK-CONCURRENCY.md §5.2 and documented-refusals.md updated.
+**Measured:** `tests/account-link-lock-order.test.ts` (3 cases): on `adc5064` the crossing test timed out
+(5 s, deadlock) and the order recorder saw `channel: after legacy:`; after the fix 3/3 pass on memory.
+
 ## 2026-12-16 — MOVE's legacy erase path and unlink re-check (ADR 0035, review on #153)
 
 **Why:** directive §12: the `legacy_id` retention had no end (MOVE had no erase call), a channel

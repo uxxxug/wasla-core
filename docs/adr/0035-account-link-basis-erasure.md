@@ -129,9 +129,17 @@ unlinked product is erased at the unlink itself; the raw value does not wait
 for a later erasure call. The product's own unlinked history row still holds
 its basis until that product erases the account.
 
-Lock order everywhere is `account:` or `legacy:` first, then `channel:`
-sorted. No path takes `account:` or `legacy:` after `channel:`, so the orders
-cannot cross (driven by the racing tests in `tests/account-link-erasure.test.ts`).
+Lock order everywhere is the sorted order `lockAccountLinkKeys` gives in one
+call: `account:` < `channel:` < `legacy:`. No path locks a key that sorts before
+one it already holds, so the orders cannot cross. Review on #153 (adc5064): the
+legacy erasure took `legacy:` alone and then `channel:` in a second call, the
+reverse of `registerIdentity`'s single `[channel:C, legacy:L]` call (#152); two
+such calls on one person deadlocked (`40P01` → 500; a hang on memory). It now
+reads the identity's channels without a lock, locks `[legacy, ...channels]` in
+one sorted call, reads them again under the lock, and starts over if a channel
+appeared in between (after `LINK_MAX_ATTEMPTS`, `503 unavailable`, nothing
+written). Driven by `tests/account-link-lock-order.test.ts` (it timed out on
+`adc5064`) and the racing tests in `tests/account-link-erasure.test.ts`.
 
 ## Rejected alternatives
 
