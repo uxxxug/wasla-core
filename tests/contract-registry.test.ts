@@ -125,6 +125,31 @@ describe("contract registry gate", () => {
     expect(r.out).toContain("path of the vendored copy is required");
   });
 
+  it("a path-text match is an ignored reference, not a planned consumer (review on #145)", () => {
+    // GET /v1/plans only matched the text of POST /v1/plans in a Move Pro migration
+    // comment. Declaring it as a "planned" party would turn the registry into a way to
+    // silence X2; it must be an ignoreReferences entry with a reason instead.
+    const plans = entry(registry, "GET /v1/plans");
+    expect(plans.parties.some((p: { repo: string }) => p.repo === "wasla-move-pro")).toBe(false);
+    const ig = plans.ignoreReferences.find((i: { repo: string }) => i.repo === "wasla-move-pro");
+    expect(ig?.path).toBe("supabase/migrations/20261224100000_wr_91_provider_subscriptions.sql");
+    expect(ig?.reason.length).toBeGreaterThan(10);
+    // The real intent (create plan) stays declared as planned.
+    const create = entry(registry, "POST /v1/plans");
+    expect(create.parties.find((p: { repo: string }) => p.repo === "wasla-move-pro")?.status).toBe("planned");
+    expect(create.parties[0].note).not.toContain("X1 fails until then");
+  });
+
+  it("an ignored reference without a reason is refused", () => {
+    const r = run(
+      withRegistry((reg) => {
+        entry(reg, "GET /v1/plans").ignoreReferences[0].reason = "";
+      }),
+    );
+    expect(r.code).toBe(1);
+    expect(r.out).toContain("ignored reference wasla-move-pro:supabase/migrations/20261224100000_wr_91_provider_subscriptions.sql needs a reason");
+  });
+
   it("C1 compatibility: against its own base the committed tree is compatible", () => {
     const r = run(["--base", "HEAD"]);
     expect(r.code).toBe(0);

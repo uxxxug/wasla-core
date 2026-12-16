@@ -101,6 +101,15 @@ Also unclosed, and unchanged by this cycle:
 - `GET /metrics` and `POST /v1/identities` are anonymous **by design** — a scrape
   target and the route by which an unknown caller first appears. Neither is a
   finding.
+  - 2026-12-16 (Core #151): `POST /v1/identities` now holds the transaction
+    advisory lock `channel:<type>:<external_id>` while it inserts a new identity
+    (`docs/governance/ACCOUNT-LINK-CONCURRENCY.md` §7). An anonymous caller can
+    therefore make a concurrent request for the same channel account wait, but
+    only for one short insert transaction. The lock is released when that
+    transaction commits or rolls back, and the existing rate limit bounds how
+    often a caller can take it (the network subject, `write` class). The lock
+    grants nothing: the answer is still a resolve-or-create of the same
+    identity, and nothing is merged.
 - The `403` a cross-tenant read now returns still tells an authenticated caller
   that a row exists. Turning those into `404` is a contract change with its own
   measurement; it is not claimed here.
