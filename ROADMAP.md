@@ -5,6 +5,14 @@
 > `docs/governance/DOCUMENTATION_RULE.md`. This file is the Core ledger the gate requires for every
 > implementation change.
 
+## 2026-12-16 — Ownership: live repository locations under `waslah-app`, and the missing Tools row
+
+**Why:** `ECOSYSTEM_OWNERSHIP.md` §1 named the transferred slugs (`uxxxug/wasla-*`) as the repositories that implement each
+product today, and listed four products: WASLA Tools, one of the five repositories in scope (owner directive 2026-12-16
+§2 and §5.1), had no row. **Change:** §1 names `waslah-app/{trust,market,move-pro,core}`; a WASLA Tools row cites §5.1,
+ADR 0025 and §5.7 (Core and Tools are separate services); §2 gains a location note and keeps the Stage 0 table as a
+dated measurement. Documentation only.
+
 ## 2026-12-16 — Identity: concurrent first contact answers 200, not 500
 
 **Why:** Core `main` `9c6ae5f` failed *Consumer compatibility (wasla-market core-e2e)* in run
