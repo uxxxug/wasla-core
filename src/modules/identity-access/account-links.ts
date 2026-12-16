@@ -1,4 +1,4 @@
-import type { TransactionBoundary } from "../../platform/persistence/transaction.js";
+import type { TransactionBoundary, TransactionScope } from "../../platform/persistence/transaction.js";
 import type { Clock } from "../../platform/clock.js";
 import { conflict, forbidden, invalid, notFound } from "../../platform/errors.js";
 import { newId } from "../../platform/ids.js";
@@ -17,7 +17,7 @@ import {
   type Principal,
 } from "./domain.js";
 import type { IdentityRepository } from "./ports.js";
-import { AccountLinkReviewService, type OpenReviewCaseResult } from "./account-link-review.js";
+import { AccountLinkReviewService, type AccountLinkReviewCase, type OpenReviewCaseResult } from "./account-link-review.js";
 import { violates, type AuthenticatedPrincipal } from "./service.js";
 
 const PRODUCER = "wasla-core";
@@ -28,6 +28,8 @@ export const VERIFIED_AT_MAX_SKEW_MS = 5 * 60 * 1000;
 export const ACCOUNT_ID_MAX_LENGTH = 200;
 /** Lost unique-key races are re-read and decided again, a bounded number of times. */
 const LINK_MAX_ATTEMPTS = 3;
+/** Prefix of the erasure marker (migration 0034). No channel issues such an identifier. */
+export const ERASED_PREFIX = "erased:";
 const RACE_KEYS = [
   "account_link_account_active_key",
   "account_link_identity_active_key",
@@ -126,6 +128,13 @@ export class AccountLinkService {
     }
     const externalId = input.external_id;
     if (externalId.trim() === "" || externalId.trim() !== externalId || externalId.length > ACCOUNT_ID_MAX_LENGTH) {
+      throw invalid("external_id must be the exact identifier the channel issued", {
+        max_length: ACCOUNT_ID_MAX_LENGTH,
+      });
+    }
+    if (externalId.startsWith(ERASED_PREFIX)) {
+      // The erasure marker of migration 0034. Accepting it would let a link be
+      // created that reads as already erased (ADR 0035).
       throw invalid("external_id must be the exact identifier the channel issued", {
         max_length: ACCOUNT_ID_MAX_LENGTH,
       });
@@ -445,7 +454,163 @@ export class AccountLinkService {
     });
     return unlinked;
   }
+
+  /** True when another product still resolves people through this identity (ADR 0035 §4). */
+  private async identityStillUsed(identityId: string, scope: TransactionScope): Promise<boolean> {
+    const identity = await this.repo.getIdentity(identityId, scope);
+    if (!identity || identity.legacy_id !== null) return true;
+    for (const other of ACCOUNT_SYSTEMS) {
+      if (await this.repo.findActiveAccountLinkForIdentity(identityId, other, scope)) return true;
+    }
+    return false;
+  }
+
+  /**
+   * Erases the contact basis CORE keeps for one of the caller's accounts
+   * (ADR 0035, migration 0034). Called by a product when it erases the person
+   * behind that account.
+   *
+   * In one transaction, under the account's lock (the same key `attemptLink`
+   * takes, so a link cannot be made for the account while it is erased) and
+   * then the lock of every channel the account's rows rest on (sorted after
+   * the account key, as in `attemptLink`, so the two cannot deadlock):
+   *
+   *   1. an active link is ended, audited as `account.unlinked` like an unlink;
+   *   2. every link row of the account whose basis is still raw has it replaced
+   *      by `erased:<account_link_id>`;
+   *   3. every review case the account opened has its raw channel identifier
+   *      replaced by `erased:<review_case_id>`;
+   *   4. for each raw basis, the channel link (`identity_link`) is erased the
+   *      same way — so the contact no longer resolves to the identity — only
+   *      when nothing else still uses that identity: no ACTIVE link of any
+   *      product rests on the basis, the identity has no active link in any
+   *      product, and MOVE has not linked it (`legacy_id`). MOVE and MARKET
+   *      both resolve people by Telegram id; erasing a channel another product
+   *      still resolves through would split that product's person into two
+   *      identities. Its raw value is then that product's to erase.
+   *
+   * Each erased row is audited with its id and channel type, never the value.
+   * Idempotent: a repeat, or an account CORE never saw, finds nothing raw and
+   * answers with zero counts and no audit entry. Rows are never deleted.
+   */
+  async eraseAccountBasis(
+    actor: AuthenticatedPrincipal,
+    accountId: string,
+    reason: string,
+    correlationId: string,
+  ): Promise<EraseAccountBasisResult> {
+    const system = this.systemOf(actor);
+    const account = this.accountId(accountId);
+    const trimmedReason = reason.trim();
+    if (trimmedReason === "" || trimmedReason.length > 500) {
+      throw invalid("an erasure needs a stated reason of at most 500 characters");
+    }
+    const nowIso = this.clock.now().toISOString();
+    return withTransaction(this.tx, async (uow, scope) => {
+      await this.repo.lockAccountLinkKeys(scope, [`account:${system}:${account}`]);
+      const links = await this.repo.listAccountLinksForAccount(system, account, scope);
+      const cases = await this.repo.listReviewCasesForAccount(system, account, scope);
+      const rawLinks = links.filter((l) => l.basis_external_id !== erasedMarker(l.account_link_id));
+      const rawCases = cases.filter((c) => c.channel_external_id !== erasedMarker(c.review_case_id));
+      const bases = new Map<string, { channel: AccountLinkBasis; externalId: string }>();
+      for (const l of rawLinks) bases.set(`${l.basis_channel_type}:${l.basis_external_id}`, { channel: l.basis_channel_type, externalId: l.basis_external_id });
+      for (const c of rawCases) bases.set(`${c.channel_type}:${c.channel_external_id}`, { channel: c.channel_type, externalId: c.channel_external_id });
+      // Channel keys sort after the account key ("account:" < "channel:"), the
+      // order attemptLink takes them in.
+      await this.repo.lockAccountLinkKeys(scope, [...bases.keys()].map((key) => `channel:${key}`));
+
+      let linkEnded = false;
+      for (const link of rawLinks) {
+        let current = link;
+        if (current.status === "active") {
+          current = { ...current, status: "unlinked", unlinked_at: nowIso };
+          await this.repo.updateAccountLink(current, scope);
+          linkEnded = true;
+          uow.audit({
+            actor_type: "service",
+            actor_id: actor.principal_id,
+            action: "account.unlinked",
+            entity_type: "account_link",
+            entity_id: link.account_link_id,
+            correlation_id: correlationId,
+            metadata: { system, identity_id: link.identity_id, reason: trimmedReason, via: "erasure" },
+          });
+        }
+        await this.repo.updateAccountLink({ ...current, basis_external_id: erasedMarker(link.account_link_id) }, scope);
+        uow.audit({
+          actor_type: "service",
+          actor_id: actor.principal_id,
+          action: "account_link.basis_erased",
+          entity_type: "account_link",
+          entity_id: link.account_link_id,
+          correlation_id: correlationId,
+          metadata: { system, basis_channel_type: link.basis_channel_type, reason: trimmedReason },
+        });
+      }
+      for (const reviewCase of rawCases) {
+        // A reviewer may move the case between the read and this write (review
+        // actions do not take the account lock). Erasure does not depend on
+        // the case's handling, so it re-reads and writes again on the case as
+        // it now is; the erasure branch of the trigger keeps every other field.
+        let current: AccountLinkReviewCase | undefined = reviewCase;
+        for (let attempt = 1; current; attempt += 1) {
+          const moved = await this.repo.updateReviewCase(
+            { ...current, channel_external_id: erasedMarker(current.review_case_id) },
+            current.status,
+            scope,
+          );
+          if (moved) break;
+          if (attempt >= LINK_MAX_ATTEMPTS) throw new Error("review case kept moving while it was being erased");
+          current = await this.repo.getReviewCase(current.review_case_id);
+        }
+        uow.audit({
+          actor_type: "service",
+          actor_id: actor.principal_id,
+          action: "account_link_review_case.channel_erased",
+          entity_type: "account_link_review_case",
+          entity_id: reviewCase.review_case_id,
+          correlation_id: correlationId,
+          metadata: { system, channel_type: reviewCase.channel_type, reason: trimmedReason },
+        });
+      }
+      for (const { channel, externalId } of bases.values()) {
+        if ((await this.repo.countActiveAccountLinksOnBasis(channel, externalId, scope)) > 0) continue;
+        const identityLink = await this.repo.findLink(channel, externalId, scope);
+        if (!identityLink) continue;
+        if (await this.identityStillUsed(identityLink.identity_id, scope)) continue;
+        await this.repo.eraseIdentityLink(identityLink, scope);
+        uow.audit({
+          actor_type: "service",
+          actor_id: actor.principal_id,
+          action: "identity_link.erased",
+          entity_type: "identity",
+          entity_id: identityLink.identity_id,
+          correlation_id: correlationId,
+          metadata: { system, channel_type: channel, identity_link_id: identityLink.identity_link_id },
+        });
+      }
+      return {
+        account_id: account,
+        system,
+        link_ended: linkEnded,
+        erased_account_links: rawLinks.length,
+        erased_review_cases: rawCases.length,
+      };
+    });
+  }
 }
+
+/** What an erasure did, in counts only: the answer never carries a contact. */
+export interface EraseAccountBasisResult {
+  account_id: string;
+  system: AccountSystem;
+  link_ended: boolean;
+  erased_account_links: number;
+  erased_review_cases: number;
+}
+
+/** The value that replaces a raw contact; reveals nothing and is unique per row. */
+export const erasedMarker = (rowId: string): string => `${ERASED_PREFIX}${rowId}`;
 
 /** The answer a product sees: its own link, without the other products'. */
 export function accountLinkView(link: AccountLink) {

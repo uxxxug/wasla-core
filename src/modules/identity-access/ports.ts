@@ -37,6 +37,24 @@ export interface IdentityRepository {
   ): Promise<AccountLink | undefined>;
   listAccountLinksForIdentity(identityId: string): Promise<AccountLink[]>;
 
+  // Erasure of a product account's contact basis (migration 0034, ADR 0035).
+  /** Every link, active or not, a product ever held for one of its accounts. */
+  listAccountLinksForAccount(system: AccountSystem, accountId: string, scope: TransactionScope): Promise<AccountLink[]>;
+  /** Every review case a product's account ever opened, in any status. */
+  listReviewCasesForAccount(
+    system: AccountSystem,
+    accountId: string,
+    scope: TransactionScope,
+  ): Promise<AccountLinkReviewCase[]>;
+  /** How many ACTIVE links, of any product, still rest on this exact basis. */
+  countActiveAccountLinksOnBasis(channelType: ChannelType, externalId: string, scope: TransactionScope): Promise<number>;
+  /**
+   * Replaces a channel link's raw `external_id` with `erased:<identity_link_id>`.
+   * The row stays (it is the identity's history); the channel no longer
+   * resolves to it, so the same contact presented later is a new person.
+   */
+  eraseIdentityLink(link: IdentityLink, scope: TransactionScope): Promise<void>;
+
   // Account-link review cases (migration 0027, ADR 0031). A case records a
   // conflict and its handling; it never writes an account_link.
   insertReviewCase(reviewCase: AccountLinkReviewCase, scope: TransactionScope): Promise<void>;

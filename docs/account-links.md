@@ -45,6 +45,28 @@ link, or `404`. The same `account_id` in another product is another account.
 `POST /v1/account-links/unlink { account_id, reason }` ends the active link. The
 row is kept with `status: "unlinked"` and `unlinked_at`; a repeat answers `404`.
 
+## Erasing the contact basis (ADR 0035)
+
+When a product erases the person behind one of its accounts, it calls:
+
+```
+POST /v1/account-links/erase { "account_id": "WS-1042", "reason": "..." }
+→ 200 { account_id, system, link_ended, erased_account_links, erased_review_cases }
+```
+
+- The active link ends (audited as `account.unlinked`).
+- Every link row and review case of that account has its raw channel identifier
+  replaced with `erased:<row id>`. The rows stay as history.
+- The identity's channel link is erased too, unless another product still has an
+  active link on it or the identity has a `legacy_id`. One product never erases
+  what another still relies on.
+- A repeat, or an account CORE never saw, answers `200` with zero counts.
+- A basis starting with `erased:` is refused with `400` on link.
+- After erasure, the same channel linked again creates a new identity.
+
+Migration 0034 enforces the markers in the database: an erased link is final,
+and an erasure of a review case changes nothing but its channel identifier.
+
 ## Refusals that prevent a wrong merge
 
 | Situation | Answer |

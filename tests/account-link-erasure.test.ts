@@ -1,5 +1,5 @@
 /**
- * Erasing the contact basis Core keeps for a product account (ADR 0034).
+ * Erasing the contact basis Core keeps for a product account (ADR 0035).
  *
  * Owner priority after the review of Trust #94 (2026-12-16): when a person is
  * erased in a product, Core still held the raw contact the product sent it —
@@ -69,6 +69,8 @@ interface World {
   core: CoreApp;
   /** Where the raw value still appears: `table.column` on PostgreSQL, a count in memory. */
   find(raw: string): Promise<string[]>;
+  /** How many audit entries exist. */
+  audits(): Promise<number>;
 }
 
 const backends: Array<[string, () => Promise<World>]> = [
@@ -80,6 +82,7 @@ const backends: Array<[string, () => Promise<World>]> = [
       const core = createCoreApp({ clock, persistence: store, rateLimit: false });
       return {
         core,
+        audits: async () => (await store.audit.entries()).length,
         async find(raw) {
           const hits = memoryStrings(store).filter((s) => s.includes(raw));
           return hits.length ? [`memory:${hits.length}`] : [];
@@ -102,6 +105,7 @@ if (url) {
       const core = createCoreApp({ clock, persistence: store, rateLimit: false });
       return {
         core,
+        audits: async () => (await store.audit.entries()).length,
         async find(raw) {
           const columns = await pool!.query<{ table_name: string; column_name: string }>(
             `select table_name, column_name from information_schema.columns
@@ -192,10 +196,11 @@ describe.each(backends)("erasing a product account's contact basis (%s)", (_name
   });
 
   it("is idempotent: a repeat answers 200 with nothing left to erase", async () => {
-    const { core, find } = await make();
+    const { core, find, audits } = await make();
     const trust = product(core, await serviceToken(core, "wasla-trust"));
     expect((await trust.link("trust-acc-1", "email", EMAIL)).status).toBe(201);
     expect((await trust.erase("trust-acc-1")).status).toBe(200);
+    const auditsBefore = await audits();
     const again = await trust.erase("trust-acc-1");
     expect(again.status).toBe(200);
     expect(again.body).toMatchObject({ link_ended: false, erased_account_links: 0, erased_review_cases: 0 });
@@ -203,6 +208,8 @@ describe.each(backends)("erasing a product account's contact basis (%s)", (_name
     const never = await trust.erase("trust-acc-never");
     expect(never.status).toBe(200);
     expect(never.body).toMatchObject({ link_ended: false, erased_account_links: 0, erased_review_cases: 0 });
+    // Neither the repeat nor the unknown account wrote an audit entry.
+    expect(await audits()).toBe(auditsBefore);
     expect(await find(EMAIL)).toEqual([]);
   });
 
@@ -236,6 +243,36 @@ describe.each(backends)("erasing a product account's contact basis (%s)", (_name
     expect(await find(PHONE)).not.toEqual([]);
     expect((await market.erase("market-acc-1")).status).toBe(200);
     expect(await find(PHONE)).toEqual([]);
+  });
+
+  it("keeps a Telegram channel MOVE resolves through, and erases only what the product contributed", async () => {
+    const { core, find } = await make();
+    const market = product(core, await serviceToken(core, "wasla-market"));
+    const TG = "700004321";
+    const moved = await core.router.handle({
+      method: "POST",
+      url: "/v1/identities",
+      body: { channel_type: "telegram", external_id: TG, source_system: "wasla-move", legacy_id: "move-user-1" },
+      headers: {},
+    });
+    expect(moved.status).toBe(201);
+    const linked = await market.link("market-acc-1", "telegram", TG);
+    expect(linked.status).toBe(201);
+    expect((linked.body as { identity_id: string }).identity_id).toBe((moved.body as { identity_id: string }).identity_id);
+    const erased = await market.erase("market-acc-1");
+    expect(erased.body).toMatchObject({ link_ended: true, erased_account_links: 1 });
+    // MOVE's person still resolves to the same identity through the channel.
+    const again = await core.router.handle({
+      method: "POST",
+      url: "/v1/identities",
+      body: { channel_type: "telegram", external_id: TG, source_system: "wasla-move", legacy_id: "move-user-1" },
+      headers: {},
+    });
+    expect(again.status).toBe(200);
+    expect((again.body as { identity_id: string }).identity_id).toBe((moved.body as { identity_id: string }).identity_id);
+    const left = await find(TG);
+    if (_name === "postgres") expect(left).toEqual(["identity_link.external_id"]);
+    else expect(left).not.toEqual([]);
   });
 
   it("does not resurrect: the same phone linked after erasure is a new identity", async () => {

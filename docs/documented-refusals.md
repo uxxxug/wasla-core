@@ -94,6 +94,16 @@ claim in `ROADMAP.md` and pushed as its own change before implementation began.
    answer `429`; the three `UNLIMITED_ROUTES` are driven past every budget in the
    policy and must never answer one.
 
+### Refusals added with ADR 0035
+
+`POST /v1/account-links/erase` joins the matrix like every route: `400` for a
+body it does not declare or a missing `account_id`/`reason`, `401` anonymous,
+`403` for a credential that is not a product's. It documents no `409`: a
+review case moved by a reviewer during erasure is re-read and written again,
+because erasure does not depend on how the case is handled. `POST
+/v1/account-links` gains a `400` for a basis starting with `erased:`, so no
+link can imitate an erased one; it is driven by `tests/account-link-erasure.test.ts`.
+
 ### What this gate does not claim
 
 The matrix reaches `400`, `401`, `403` and `404`. It does **not** reach `409` or

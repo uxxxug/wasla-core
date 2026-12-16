@@ -70,6 +70,13 @@ is recorded as a lease release with the reason the row itself must survive
 what replay reads; a delivery's attempt history is the evidence B-27 revival
 works on).
 
+Since ADR 0035 there is a third classification, `redacts in place`, for one
+operation: `identity.eraseIdentityLink`. It is an `UPDATE` that replaces a raw
+channel identifier with `erased:<identity_link_id>` and keeps the row, so it
+needs no `DELETE_PATHS` entry. The source gate still applies to its
+implementation: the memory store keys `identity_link` by id precisely so that
+the redaction does not need a `.delete(` to re-key the map.
+
 ## The one delete a caller can reach, probed on both backends
 
 Four gates say what cannot happen. Two probes say what does happen, because

@@ -71,4 +71,25 @@ export function registerAccountLinkRoutes(
       return { status: 200, body: accountLinkView(link) };
     },
   );
+
+  router.post(
+    "/v1/account-links/erase",
+    objectBody(
+      { name: "account_id", kind: "text", required: true },
+      { name: "reason", kind: "text", required: true },
+    ),
+    AUTHENTICATED,
+    natural(
+      "eraseAccountBasis only rewrites values that are still raw: a repeat finds every basis already erased and answers 200 with zero counts and no audit, so an erasure is applied once however often it is asked for",
+    ),
+    async (ctx) => {
+      const result = await links.eraseAccountBasis(
+        currentPrincipal(ctx),
+        ctx.input.requiredText("account_id"),
+        ctx.input.requiredText("reason"),
+        ctx.correlation_id,
+      );
+      return { status: 200, body: result };
+    },
+  );
 }

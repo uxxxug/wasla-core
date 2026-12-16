@@ -117,8 +117,9 @@ describe("declared response headers", () => {
   it("answers every operation with a correlation id that matches the body's", async () => {
     const scenario = await runScenario();
     // 60 since ADR 0027 added the three account-link operations.
-    // 68 since POST /v1/tools/access/check.
-    expect(scenario.answers.size).toBe(68);
+    // 68 since POST /v1/tools/access/check;
+    // 69 since POST /v1/account-links/erase (ADR 0035).
+    expect(scenario.answers.size).toBe(69);
     const shape = declaredResponseHeader("x-correlation-id")!.shape;
     const missing: string[] = [];
     for (const [label, answer] of scenario.answers) {

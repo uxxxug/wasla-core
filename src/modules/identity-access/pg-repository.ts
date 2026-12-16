@@ -409,6 +409,53 @@ export class PgIdentityRepository implements IdentityRepository {
     return result.rows.map(toAccountLink);
   }
 
+  async listAccountLinksForAccount(
+    system: AccountSystem,
+    accountId: string,
+    scope: TransactionScope = NO_SCOPE,
+  ): Promise<AccountLink[]> {
+    const result = await runner(this.pool, scope).query<AccountLinkRow>(
+      `select ${ACCOUNT_LINK_COLUMNS} from account_link
+       where system = $1 and account_id = $2 order by linked_at, account_link_id`,
+      [system, accountId],
+    );
+    return result.rows.map(toAccountLink);
+  }
+
+  async listReviewCasesForAccount(
+    system: AccountSystem,
+    accountId: string,
+    scope: TransactionScope = NO_SCOPE,
+  ): Promise<AccountLinkReviewCase[]> {
+    const result = await runner(this.pool, scope).query<ReviewCaseRow>(
+      `select ${REVIEW_CASE_COLUMNS} from account_link_review_case
+       where system = $1 and account_id = $2 order by opened_at, review_case_id`,
+      [system, accountId],
+    );
+    return result.rows.map(toReviewCase);
+  }
+
+  async countActiveAccountLinksOnBasis(
+    channelType: ChannelType,
+    externalId: string,
+    scope: TransactionScope = NO_SCOPE,
+  ): Promise<number> {
+    const result = await runner(this.pool, scope).query<{ n: number }>(
+      `select count(*)::int as n from account_link
+       where status = 'active' and basis_channel_type = $1 and basis_external_id = $2`,
+      [channelType, externalId],
+    );
+    return result.rows[0]?.n ?? 0;
+  }
+
+  async eraseIdentityLink(link: IdentityLink, scope: TransactionScope = NO_SCOPE): Promise<void> {
+    await runner(this.pool, scope).query(
+      `update identity_link set external_id = 'erased:' || identity_link_id::text
+       where identity_link_id = $1`,
+      [link.identity_link_id],
+    );
+  }
+
   async insertReviewCase(reviewCase: AccountLinkReviewCase, scope: TransactionScope = NO_SCOPE): Promise<void> {
     await runner(this.pool, scope).query(
       `insert into account_link_review_case (${REVIEW_CASE_COLUMNS})

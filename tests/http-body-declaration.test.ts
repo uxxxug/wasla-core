@@ -157,8 +157,9 @@ describe("every write route accepts only the body it declares", () => {
     expect(registrations.length).toBeGreaterThanOrEqual(52);
     // 32 since ADR 0027: POST /v1/account-links and /v1/account-links/unlink;
     // 37 since ADR 0031: five review-case POST routes;
-    // 38 since POST /v1/tools/access/check.
-    expect(writes.length).toBe(38);
+    // 38 since POST /v1/tools/access/check;
+    // 39 since ADR 0035: POST /v1/account-links/erase.
+    expect(writes.length).toBe(39);
     for (const route of writes) {
       expect(route.body, `${route.method} ${route.template}`).toBeDefined();
       expect(["none", "object", "opaque"]).toContain(route.body.kind);

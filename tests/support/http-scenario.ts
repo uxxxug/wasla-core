@@ -414,6 +414,13 @@ export async function runScenario(): Promise<Scenario> {
     account_id: "response-gate-former-account",
     reason: "response gate",
   });
+  // ADR 0035: the product then erases the person behind the former account,
+  // so the unlinked row's raw basis becomes a marker. Idempotent, so a file
+  // that re-sends this request gets the same 200 with zero counts.
+  await asMarket("POST", "/v1/account-links/erase", "/v1/account-links/erase", {
+    account_id: "response-gate-former-account",
+    reason: "response gate",
+  });
   await asMarket("POST", "/v1/account-links", "/v1/account-links", {
     account_id: "response-gate-account",
     channel_type: "telegram",

@@ -5,6 +5,31 @@
 > `docs/governance/DOCUMENTATION_RULE.md`. This file is the Core ledger the gate requires for every
 > implementation change.
 
+## 2026-12-16 — Erasing the contact basis CORE keeps for a product account (ADR 0035, proposed)
+
+**Why:** the owner's priority after approving Trust #94: when Trust erases a person, the phone or
+email Trust sent as the link basis stays in CORE, in `account_link.basis_external_id`,
+`account_link_review_case.channel_external_id` and `identity_link.external_id`. Unlinking does not
+remove it, and the rows cannot be deleted.
+**Change:** `POST /v1/account-links/erase { account_id, reason }` (product credential). It ends the
+active link and replaces the raw value with `erased:<row id>` on every link row and review case of
+the account. It also erases the identity's channel unless another product's active link or a
+`legacy_id` still rests on it. Migration 0034 replaces `account_link_transition` and
+`account_link_review_transition` so only that move is allowed and an erased link is final. A basis
+starting with `erased:` is refused. The in-memory lock registry holds keys by digest, and memory
+`identity_link` is keyed by id, so no raw value survives in memory either. New port operation
+`eraseIdentityLink` is classified `redacts in place` in `tests/delete-parity.test.ts`. The registry
+lists the route with no party yet (each product joins when it adopts it with a pin), plus a
+time-boxed vendored waiver for Move Pro's `core-v1.yaml` until it re-vendors.
+**Measured:** `tests/account-link-erasure.test.ts`, 16 tests (8 on memory, 8 on PostgreSQL), failed
+before the change (commit 1) and pass after. On PostgreSQL every text, varchar, jsonb and array
+column is searched for the raw value after erasure. `npm run verify` on PG 17.12: 2375 passed,
+3 skipped. PG 18.7: the four account-link files, 95 passed 3 times in a row. Mutations: no
+still-used check → 2 fail; no marker refusal → 2 fail; pre-0034 triggers in the database → 6 fail.
+**Open:** channels registered through `POST /v1/identities` with no link; payloads stored from
+other systems (`inbound_event`); free-text reasons; retention of the marked rows and production
+activation are owner decisions. No product calls the route yet; Trust is next.
+
 ## 2026-12-16 — Registry: retire the Tools pin waiver; GET /v1/plans is an ignored reference (review on #145, #26)
 
 **Why:** Tools #26 merged (`4d7effbd`), moving the Tools pin to `ebfad787`. The `wasla-tools` pin

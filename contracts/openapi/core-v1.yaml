@@ -291,6 +291,46 @@ paths:
         "404": { $ref: "#/components/responses/Error" }
         "429": { $ref: "#/components/responses/RateLimited" }
         "500": { $ref: "#/components/responses/Error" }
+  /v1/account-links/erase:
+    post:
+      parameters:
+        - $ref: "#/components/parameters/CorrelationId"
+      summary: Erase the contact basis CORE keeps for a product account (ADR 0035)
+      description: >
+        Called by a product when it erases the person behind one of its
+        accounts. Ends the account's active link (audited as an unlink), and
+        replaces the raw channel identifier every link row and review case of
+        that account still holds with a marker that reveals nothing. The
+        channel link itself is erased too when no other product still
+        resolves people through that identity. Rows are kept as history and
+        each erased row is audited without the value. Idempotent: a repeat,
+        or an account CORE never saw, answers `200` with zero counts.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [account_id, reason]
+              properties:
+                account_id: { type: string, minLength: 1, maxLength: 200 }
+                reason: { type: string, minLength: 1, maxLength: 500 }
+      responses:
+        "200":
+          headers:
+            x-correlation-id: { $ref: "#/components/headers/CorrelationId" }
+            x-ratelimit-limit: { $ref: "#/components/headers/RateLimitLimit" }
+            x-ratelimit-remaining: { $ref: "#/components/headers/RateLimitRemaining" }
+            x-ratelimit-reset: { $ref: "#/components/headers/RateLimitReset" }
+          description: Erased, or nothing left to erase
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AccountBasisErasure" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Error" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "500": { $ref: "#/components/responses/Error" }
   /v1/account-links/{account_id}:
     get:
       parameters:
@@ -3560,6 +3600,15 @@ components:
         principal_id: { type: string, format: uuid }
         status: { type: string, enum: [active, suspended, merged] }
         created: { type: boolean }
+    AccountBasisErasure:
+      type: object
+      required: [account_id, system, link_ended, erased_account_links, erased_review_cases]
+      properties:
+        account_id: { type: string }
+        system: { type: string, enum: [wasla-market, wasla-move, wasla-trust] }
+        link_ended: { type: boolean }
+        erased_account_links: { type: integer, minimum: 0 }
+        erased_review_cases: { type: integer, minimum: 0 }
     AccountLink:
       type: object
       required: [account_link_id, identity_id, system, account_id, basis_channel_type, basis_verified_at, status, linked_at, unlinked_at]
