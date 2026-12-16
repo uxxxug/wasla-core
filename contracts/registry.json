@@ -974,6 +974,13 @@
             "tests/core-live/account-links.test.ts"
           ]
         }
+      ],
+      "ignoreReferences": [
+        {
+          "repo": "wasla-move-pro",
+          "path": "scripts/ci/core-live-up.sh",
+          "reason": "Move Pro CI script that seeds a disposable CORE container for the core-live-account-links job (identity, membership, session for a test reviewer); not Move Pro product code."
+        }
       ]
     },
     {
@@ -1004,6 +1011,13 @@
             "tests/core-live/identity-events.test.ts",
             "tests/core-live/account-links.test.ts"
           ]
+        }
+      ],
+      "ignoreReferences": [
+        {
+          "repo": "wasla-move-pro",
+          "path": "scripts/ci/core-live-up.sh",
+          "reason": "Move Pro CI script that seeds a disposable CORE container for the core-live-account-links job (identity, membership, session for a test reviewer); not Move Pro product code."
         }
       ]
     },
@@ -1050,6 +1064,11 @@
           "repo": "wasla-trust",
           "path": "tests/core-live/account-links.test.ts",
           "reason": "Trust core-live test acts as a CORE reviewer to set up and resolve a case, and proves the wasla-trust credential is refused 403 here; Trust code never calls it (ADR 0031)."
+        },
+        {
+          "repo": "wasla-move-pro",
+          "path": "packages/infrastructure/wasla/core-account-link-client.ts",
+          "reason": "The constant CORE_ACCOUNT_LINK_REVIEW_CASES_PATH is the prefix the client uses to read one case (GET /v1/account-link-review-cases/{review_case_id}); Move Pro never lists the review queue (ADR 0031)."
         }
       ]
     },
@@ -1079,6 +1098,17 @@
             "tests/core-live/account-links.test.ts"
           ],
           "note": "Trust TR-10: after a 409 from POST /v1/account-links, Trust reads the case CORE opened, read-only, and shows it; it never assigns, decides or appeals (ADR 0031). Its credential is refused 403 on the queue and on decisions (tests/core-live/account-links.test.ts)."
+        },
+        {
+          "repo": "wasla-move-pro",
+          "role": "consumer",
+          "status": "test-only",
+          "evidence": [],
+          "tests": [
+            "tests/unit/core-account-link-client.test.ts",
+            "tests/core-live/core-account-link-live.test.ts"
+          ],
+          "note": "Move Pro WR-87 client reads the case CORE opened after a 409 (packages/infrastructure/wasla/core-account-link-client.ts), behind MOVE_CORE_ACCOUNT_LINKS (off by default). Exercised by the unit test and the core-live job; re-mark implemented when a deployed Move Pro path calls it."
         }
       ]
     },
@@ -1102,6 +1132,11 @@
           "repo": "wasla-trust",
           "path": "tests/core-live/account-links.test.ts",
           "reason": "Trust core-live test acts as a CORE reviewer to set up and resolve a case, and proves the wasla-trust credential is refused 403 here; Trust code never calls it (ADR 0031)."
+        },
+        {
+          "repo": "wasla-move-pro",
+          "path": "tests/core-live/core-account-link-live.test.ts",
+          "reason": "Move Pro core-live test acts as a CORE reviewer (support_agent token from scripts/ci/core-live-up.sh) to assign and decide a case; Move Pro code never calls it (ADR 0031)."
         }
       ]
     },
@@ -1157,6 +1192,11 @@
           "repo": "wasla-trust",
           "path": "tests/core-live/account-links.test.ts",
           "reason": "Trust core-live test acts as a CORE reviewer to set up and resolve a case, and proves the wasla-trust credential is refused 403 here; Trust code never calls it (ADR 0031)."
+        },
+        {
+          "repo": "wasla-move-pro",
+          "path": "tests/core-live/core-account-link-live.test.ts",
+          "reason": "Move Pro core-live test acts as a CORE reviewer (support_agent token from scripts/ci/core-live-up.sh) to assign and decide a case; Move Pro code never calls it (ADR 0031)."
         }
       ]
     },
@@ -1217,6 +1257,13 @@
           ],
           "note": "Trust TR-10 (PR #76): POST /v1/verification/core-link sends the channel Trust verified by OTP to CORE with the wasla-trust service credential (src/verification/core-links.ts, composed in src/http/boot.ts); a 409 stores the review_case_id. Tested against a stub CORE (tests/conformance/core-links.test.ts) and, in the core-live CI job, against a real CORE at the pinned commit (tests/core-live/account-links.test.ts, through a helper that does not name the path)."
         }
+      ],
+      "ignoreReferences": [
+        {
+          "repo": "wasla-move-pro",
+          "path": "supabase/migrations/20261226100000_wr_87_core_account_links.sql",
+          "reason": "SQL comments in the WR-87 migration naming the CORE contract the local mirror follows; the call itself is in packages/infrastructure/wasla/core-account-link-client.ts, already declared."
+        }
       ]
     },
     {
@@ -1241,7 +1288,8 @@
           "status": "test-only",
           "evidence": [],
           "tests": [
-            "tests/unit/core-account-link-client.test.ts"
+            "tests/unit/core-account-link-client.test.ts",
+            "tests/core-live/core-account-link-live.test.ts"
           ],
           "note": "Move Pro ADR 0341 (PR #54, O-9): packages/infrastructure/wasla/core-account-link-client.ts calls this behind the `core-account-links` egress peer, exercised only by tests/unit/core-account-link-client.test.ts against a stub transport. It is not composed into any Move Pro process yet, and no live call against CORE exists."
         },
@@ -1378,6 +1426,13 @@
             "tests/contract-parity.test.ts"
           ]
         }
+      ],
+      "ignoreReferences": [
+        {
+          "repo": "wasla-move-pro",
+          "path": "tests/core-live/core-account-link-live.test.ts",
+          "reason": "Move Pro core-live test reads the test reviewer's own principal id from its CORE session before assigning a case; Move Pro code does not call it."
+        }
       ]
     },
     {
@@ -1481,6 +1536,13 @@
             "tests/core-live/account-links.test.ts"
           ],
           "note": "Only the core-live test calls it, to give a reviewer principal a membership on a real CORE; Trust code does not."
+        }
+      ],
+      "ignoreReferences": [
+        {
+          "repo": "wasla-move-pro",
+          "path": "scripts/ci/core-live-up.sh",
+          "reason": "Move Pro CI script that seeds a disposable CORE container for the core-live-account-links job (identity, membership, session for a test reviewer); not Move Pro product code."
         }
       ]
     },
@@ -2398,14 +2460,6 @@
     }
   ],
   "waivers": [
-    {
-      "kind": "vendored",
-      "repo": "wasla-move-pro",
-      "path": "docs/contracts/core/transport/core-v1.yaml",
-      "coreSha": "1e817af5a20522db7c1bfbcfea4ae5f007a58899",
-      "reason": "ADR 0035 adds the operation POST /v1/account-links/erase (additive). Move Pro can only re-vendor after this merges, because its freshness step reads Core main; this covers the window between the two merges and is removed in the follow-up once Move Pro refreshes.",
-      "expires": "2026-12-30"
-    },
     {
       "kind": "pin",
       "repo": "wasla-trust",
