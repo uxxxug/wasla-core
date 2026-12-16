@@ -420,8 +420,11 @@ describe.skipIf(!url)("delete-path parity against the live schema", () => {
     // 57 since 0030: a journal's predecessor and reversal target, and a line's
     // journal and account (ADR 0029). All NO ACTION: posted money is never
     // deleted, so nothing cascades from it.
+    // 61 since 0031: the city's governorate, and the governorate's region,
+    // country and import (ADR 0034). All NO ACTION, like all reference geography.
     // 62 since 0032: four keys on `finance_document`, one on `finance_provider_event`.
-    expect(keys.length, "no keys read: the gate would pass vacuously").toBe(62);
+    // Both together: 66.
+    expect(keys.length, "no keys read: the gate would pass vacuously").toBe(66);
     const mismatches: string[] = [];
     for (const key of keys) {
       const declared = REFERENTIAL_ACTIONS[key.conname];

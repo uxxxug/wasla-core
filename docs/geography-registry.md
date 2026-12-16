@@ -114,6 +114,14 @@
 | الهيئةُ العامّةُ للإحصاء | قواعدُ بياناتٍ إحصائيّة ([GASTAT](https://www.stats.gov.sa/en/home)، [قاعدة البيانات](https://database.stats.gov.sa/Build_Reports/main/home)، [DataSaudi API](https://api.datasaudi.sa/tesseract/data.jsonrecords?cube=gastat_detailed_population&drilldowns=Governatorate,Year&measures=Population&limit=250,0&locale=en)) | تحقّقٌ من الشروطِ مطلوب | سكّانٌ حسبَ المحافظة — ليس سجلَّ مدنٍ برموز |
 | جيوبورتال الهيئةِ العامّةِ للمساحة | بياناتٌ مكانيّة ([GEOSA](https://www.geoportal.sa/geoportal/)) | بطلب | حدودٌ وإحداثيّاتٌ بطلبٍ رسميّ |
 
+| الهيئةُ العامّةُ للإحصاء — المحافظات | معرّفاتُ محافظاتٍ خاصّةٌ بالهيئة (مثل `101` الدلم) في [DataSaudi](https://api.datasaudi.sa/tesseract/data.jsonrecords?cube=gastat_detailed_population&drilldowns=Governatorate,Year&measures=Population&limit=250,0&locale=en)؛ تعدادُ 2022: ١٣ منطقةً و١٥٠ محافظة ([منهجيّة التعداد](https://datapulseactive.com/en/methodology/census/)) | تحقّقٌ من الشروطِ مطلوب | قائمةُ محافظاتٍ مؤرَّخةٌ بأسماءٍ ثنائيّةٍ ورخصةٍ مكتوبة |
+| بوابةُ البياناتِ المفتوحةِ لإمارةِ الرياض | المحافظةُ مستوى إداريٌّ ثانٍ تحتَ المنطقة ([RCRC open data](https://opendata.rcrc.gov.sa/explore/assets/households-by-house-ownership-status-and-housing-type-for-ar-riyadh-region-2022/)) | بيانات مفتوحة لمنطقةٍ واحدة | لا تكفي للمملكة كلِّها |
+| مستخرَجٌ من طرفٍ ثالث لبحثِ سبل | ١٣ منطقة و٤٬٥٨١ مدينة و٣٬٧٣٢ حيّاً ([GitHub](https://github.com/yasseralsamman/saudi-national-address/blob/main/DATA_REFERENCE.md)) | **لا رخصةَ مذكورة** — غيرُ قابلٍ للاستيراد | مراجعةٌ قانونيّة؛ لم يُستورَد ولن يُستورَد بلا رخصة |
+
+**معرّفاتُ سبل ليست ISO:** معرّفُ منطقةِ الرياض في سبل `1` والقصيم `4` ([مرجع API سبل](https://api.address.gov.sa/apireference))، بينما
+السجلُّ يستعملُ ISO 3166-2 (`SA-01`، `SA-05`). جدولُ تقابلٍ بينَ الأنظمة (ISO / سبل / الإحصاء) يُبنى بعدَ أن يختارَ المالكُ
+المصدر — لا قبلَه — انظر §١١.
+
 حدودُ مناطقِ الخدمةِ قرارٌ تجاريٌّ للمالك، لا بيانٌ يُستورَد.
 
 ## ٩. الأمر
@@ -141,3 +149,29 @@ DATABASE_URL=… npm run geography:seed -- --dataset f.json   # بياناتٌ �
 | G-7 | القيودُ والمفاتيحُ في القاعدةِ تطابقُ إعلاناتِ الاستمرار | `check-parity` و`fk-parity` و`uniqueness-parity` و`column-parity` و`delete-parity` |
 | G-8 | لا مدينةَ ولا حيَّ مُختلَقٌ في البذر | `cities(SA-01)` فارغةٌ بعدَ البذر |
 | G-9 | تحقّقُ العنوانِ الوطنيّ بحالاتٍ سلبيّة | `tests/geography-address.test.ts` |
+
+## ١١. مستوى المحافظة ونقاطُ الأحياء (الهجرة 0031، ADR 0034)
+
+النموذجُ الآن: **دولة ← منطقة ← محافظة ← مدينة ← حيّ ← عنوان/إحداثيّات**، ومناطقُ الخدمةِ نصفُ قطرٍ حولَ نقطة.
+
+| الجدول | الجديد | القيود |
+| --- | --- | --- |
+| `governorate` (جديد) | `governorate_id`، `region_id`، `country_code`، `code`، `name`، `name_en`، `status`، `source_import_id` | `governorate_country_code_code_key` فريدٌ لكلِّ دولة؛ فحوصُ الرمزِ والاسمِ والحالة؛ RLS مفعَّل |
+| `city` | `governorate_id` قابلٌ للفراغ | مفتاحٌ أجنبيّ؛ اتّفاقُ منطقةِ المدينةِ ومنطقةِ المحافظةِ يفرضُه المستورد |
+| `district` | `latitude`، `longitude`، `coordinate_source` | `district_coordinates_check`: الثلاثةُ معاً أو لا شيء، ضمنَ المدى، لا `(0, 0)` |
+
+- `governorates` اختياريّةٌ في `wasla.geography.dataset.v1`؛ غيابُها لا يغيّرُ البصمة، فبصمةُ السجلِّ المشحونِ
+  `aec7417f…c754c` باقية (مختبَرة).
+- إنشاءٌ وملءُ `name_en`؛ إعادةُ تسميةِ محافظةٍ أو نقلُها إلى منطقةٍ أخرى انحراف. محافظةُ المدينةِ تُملأُ مرّةً ونقلُها انحراف —
+  فقط حينَ تحملُ البياناتُ محافظات. نقطةُ الحيِّ تُملأُ مرّةً ونقلُها انحراف. المحافظةُ الغائبةُ عن المصدرِ تُبلَّغُ ولا تُحذَف.
+- بياناتُ المحافظاتِ تتطلّبُ `licence` و`source_url` ما لم تكن `test_only`.
+- **لا محافظةَ حقيقيّةَ مستورَدة.** الاختباراتُ بمحافظاتٍ خياليّة `TEST-G-…`.
+- التراجعُ يُسقطُ الجدولَ والأعمدةَ الأربعة؛ جُرِّبَ على PostgreSQL 18: ترحيل ← بذر ← إدراجُ محافظة ← تراجع ← ترحيل، والمناطقُ الـ١٣
+  بأسمائِها الإنجليزيّةِ سليمة.
+
+| # | الادّعاء | الدليل |
+| --- | --- | --- |
+| G-10 | استيرادُ محافظاتٍ خياليّة وربطُ مدينةٍ ونقطةُ حيّ (ذاكرة + PG) | `geography-import.test.ts` — «imports fictional governorates…» |
+| G-11 | ترقيةُ استيرادٍ سابقٍ للمحافظات بالملءِ دونَ كتابةٍ فوق | «upgrades a pre-governorate import…» |
+| G-12 | رفضُ إعادةِ التسمية والنقلِ ونقلِ المدينةِ ونقلِ النقطة، ولا يصلُ شيءٌ إلى التخزين | «refuses a renamed or moved governorate…» |
+| G-13 | قيودُ القاعدةِ الجديدةُ تطابقُ الإعلانات | `check-parity` و`fk-parity` و`uniqueness-parity` و`column-parity` و`delete-parity` |
