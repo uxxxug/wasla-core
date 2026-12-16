@@ -135,8 +135,10 @@ cluster pass, all green. Without a database: 806 passed, 147 skipped.
 ## 2026-12-16 — `POST /v1/identities` gains `409`
 
 `contracts/openapi/core-v1.yaml` now lists `409` (shared `Error` response) for
-`POST /v1/identities`: a `legacy_id` that the channel's identity does not carry,
-or that another identity already owns, is refused and writes nothing. Both
+`POST /v1/identities`: a `legacy_id` of the caller's own `source_system` that
+differs from the one the channel's identity carries for that system, or that
+another identity already owns, is refused and writes nothing. Another system's
+key is not a conflict (`200`). Both
 refusals are `retryable: false` — retrying cannot change who owns the key. See
 `docs/anonymous-privilege-escalation.md` and `docs/documented-conflicts.md`.
 

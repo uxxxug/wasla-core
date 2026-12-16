@@ -265,12 +265,25 @@ export class IdentityService {
   /**
    * The `created: false` answer for a channel account that already has a link.
    *
-   * A caller that names a legacy key the identity does not carry is refused,
-   * the same rule `applyMoveIdentityLink` applies to `move.identity.linked`:
-   * answering with this identity would tell the caller that two of its users
-   * are one person, the silent merge the owner ruled out (B-2). The stored key
-   * is not echoed. An identity with no legacy key keeps today's answer and
-   * does not adopt the caller's key here; that is an open question for review.
+   * Legacy keys are scoped per `source_system` (`identity_legacy_idx` is on
+   * the pair). A caller's key is refused only when it conflicts inside the
+   * caller's own scope:
+   *
+   *   - the identity answers to a different key of the SAME system: two of the
+   *     caller's users would be one person, the silent merge the owner ruled
+   *     out (B-2), the same rule `applyMoveIdentityLink` applies; or
+   *   - the caller's key already belongs to ANOTHER identity: answering this
+   *     one would again tell the caller two of its users are one person.
+   *
+   * A key of another system is not a conflict: the same person uses two
+   * products, each with its own key (review on #152). The answer is `200` and
+   * the identity does not adopt the caller's key: adopting a key is a link,
+   * made by `move.identity.linked` or an explicit account link. Neither the
+   * stored key nor the other identity is echoed.
+   *
+   * The owner read is not under the legacy lock, and this answer writes
+   * nothing: an identity created with the key after the read makes this answer
+   * stale, never wrong data (docs/documented-conflicts.md §7).
    */
   private async resolvedFromLink(
     identityId: string,
@@ -279,12 +292,14 @@ export class IdentityService {
   ): Promise<RegisterIdentityResult> {
     const identity = await this.repo.getIdentity(identityId);
     if (!identity) throw notFound("identity referenced by link does not exist");
-    if (
-      legacyId !== null &&
-      identity.legacy_id !== null &&
-      (identity.legacy_id !== legacyId || identity.source_system !== sourceSystem)
-    ) {
-      throw conflict("channel already answers to a different legacy_id", { identity_id: identity.identity_id });
+    if (legacyId !== null && sourceSystem !== null) {
+      if (identity.source_system === sourceSystem && identity.legacy_id !== null && identity.legacy_id !== legacyId) {
+        throw conflict("channel already answers to a different legacy_id", { identity_id: identity.identity_id });
+      }
+      const owner = await this.repo.findIdentityByLegacy(sourceSystem, legacyId);
+      if (owner && owner.identity_id !== identity.identity_id) {
+        throw conflict("legacy_id already belongs to another identity", {});
+      }
     }
     const principal = await this.repo.findPrincipalByIdentity(identity.identity_id);
     if (!principal) throw notFound("principal for identity does not exist");

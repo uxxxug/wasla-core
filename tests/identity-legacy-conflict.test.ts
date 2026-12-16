@@ -162,9 +162,10 @@ describe.each(backends)("POST /v1/identities and legacy_id (%s)", (_name, make) 
     const market = await post("tg-1", "K-1", "wasla-market");
     expect(market.status, JSON.stringify(market.body)).toBe(200);
     expect(field(market, "identity_id")).toBe(field(move, "identity_id"));
-    // The identity keeps MOVE's key and does not adopt MARKET's.
-    expect(field(market, "legacy_id")).toBe("M-1");
-    expect(field(market, "source_system")).toBe("wasla-move");
+    // The identity keeps MOVE's key and does not adopt MARKET's; the answer echoes neither.
+    const stored = await world.store.identity.getIdentity(field(move, "identity_id")!);
+    expect([stored?.source_system, stored?.legacy_id]).toEqual(["wasla-move", "M-1"]);
+    expect(JSON.stringify(market.body)).not.toContain("M-1");
     expect(await footprint(world)).toEqual(before);
     // MARKET's key is still free: adopting it was not a side effect.
     expect((await post("tg-9", "K-1", "wasla-market")).status).toBe(201);
@@ -176,7 +177,8 @@ describe.each(backends)("POST /v1/identities and legacy_id (%s)", (_name, make) 
     const move = await post("tg-1", "M-1", "wasla-move");
     expect(move.status, JSON.stringify(move.body)).toBe(200);
     expect(field(move, "identity_id")).toBe(field(market, "identity_id"));
-    expect(field(move, "legacy_id")).toBe("K-1");
+    const stored = await world.store.identity.getIdentity(field(market, "identity_id")!);
+    expect([stored?.source_system, stored?.legacy_id]).toEqual(["wasla-market", "K-1"]);
   });
 
   it("all three products on one channel, each with its own key: one identity", async () => {

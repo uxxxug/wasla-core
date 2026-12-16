@@ -74,9 +74,13 @@ paths:
         Idempotent by (channel_type, external_id). A repeated call returns the
         same identity with 200 and emits no further event. This endpoint NEVER
         merges two existing identities; merging is an explicit gated operation.
-        A `legacy_id` is a second unique fact per `source_system`: naming one the
-        channel's identity does not carry, or one another identity already owns,
-        is refused with 409 and writes nothing.
+        A `legacy_id` is a second unique fact per `source_system`, and conflicts
+        are judged inside the caller's own `source_system` only: naming a key
+        when the channel's identity already carries a different key of the SAME
+        system, or a key that system already gave another identity, is refused
+        with 409 and writes nothing. A channel whose identity carries another
+        system's key answers 200 with that identity; the identity does not adopt
+        the caller's key, and no key is echoed.
       security: []
       requestBody:
         required: true

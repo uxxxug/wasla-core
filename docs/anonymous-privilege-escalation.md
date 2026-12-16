@@ -192,3 +192,44 @@ Evidence: `tests/identity-legacy-conflict.test.ts` (memory and PostgreSQL) was
 committed failing first — `200` and `500` where `409` was expected — and passes
 after the fix; removing the legacy lock key, the mismatch check, or the owner
 check each makes it fail again.
+
+
+## 2026-12-16 — legacy keys are scoped per product (review on #152)
+
+Review on `6045078` found the mismatch check refused every caller from another
+system: MOVE creates a channel with `M-1`, MARKET asks for the same channel with
+its own `K-1`, and got `409` — the same person using two products, refused as if
+two users were becoming one. Keys are scoped per `source_system`
+(`identity_legacy_idx` is on the pair), so the refusal now holds only inside the
+caller's scope:
+
+- the identity carries a **different key of the same system** → `409 channel
+  already answers to a different legacy_id` (unchanged);
+- the caller's `(source_system, legacy_id)` **already belongs to another
+  identity** → `409 legacy_id already belongs to another identity`, `details`
+  empty — now also when the channel's identity carries another system's key or
+  no key at all, because answering `200` would tell the caller two of its users
+  are one person;
+- otherwise → `200`, the channel's identity, `created: false`; **the key is not
+  adopted** (adopting a key is a link, made by `move.identity.linked` or an
+  explicit account link — the reviewer's question on #151, answered "never on
+  this path"), and neither key is echoed.
+
+The owner read in the `200` path is not under the `legacy:` lock and writes
+nothing, so a concurrent creation of that key can make the answer stale, never
+the data wrong.
+
+Known and not changed here: the event path (`applyMoveIdentityLink`) does not
+take the `legacy:<system>:<key>` lock, so a `move.identity.linked` racing a
+first-contact `POST /v1/identities` for the same MOVE key can still meet
+`identity_legacy_idx` as a `500` on one side. It writes nothing wrong (the index
+holds); it is listed as open, not fixed.
+
+Evidence: `tests/identity-legacy-conflict.test.ts` gained seven cases (memory
+and PostgreSQL), committed failing first: MOVE→MARKET and MARKET→MOVE on one
+channel (`200`, same identity, stored key unchanged, no identity/audit/outbox
+row added, the caller's key still free afterwards), all three systems on one
+channel, same-system different key still `409`, cross-system key owned by
+another identity `409` with nothing written, the same with a key-less identity,
+and eight concurrent MARKET requests on a MOVE channel (eight `200`s, five
+rounds).

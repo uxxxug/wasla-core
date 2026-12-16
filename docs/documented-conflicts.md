@@ -195,3 +195,10 @@ different legacy_id`. Its second producer — a legacy key another identity owns
 including eight channels racing one key (one `201`, seven `409`) — is driven in
 `tests/identity-legacy-conflict.test.ts`, since one driver per operation is the
 census rule here. The reasoning is in `docs/anonymous-privilege-escalation.md`.
+
+Conflicts are judged per `source_system` (review on #152): another system's key
+on the channel's identity is not a conflict (`200`, the key is not adopted);
+the same system's different key, or the caller's key owned by another identity,
+is. See the 2026-12-16 per-product section of
+`docs/anonymous-privilege-escalation.md`.
+
