@@ -159,6 +159,49 @@ strengthening found a further real weakness rather than only a missing assertion
 - Contract: `contracts/openapi/core-v1.yaml`, `/v1/memberships`.
 - Local: 717 passed / 148 skipped without a database (was 709 / 148), 1280 with one (was 1272).
 
+## 2026-12-16 — Role ceiling on the grant (audit finding F-AUTHZ-1)
+
+**Measured on `main` at `de51944`, before any edit.** `organization.write` on the target
+organization was the only check on `POST /v1/memberships`, and the `roles` enum accepts every
+role. An `org_admin` of tenant A could therefore grant `platform_admin` (or `service`) to a
+colleague inside A: `201`. Roles are not scoped per membership — `authenticate` unions the roles
+of every membership, and `authorize` lets `platform_admin` act in any organization — so the
+grantee then read tenant B (`200`) and held all 15 permissions, including `events.replay`,
+`events.revive` and `session.issue`. A `service` grant gives `session.issue` for any principal
+(B-42), which reaches the same place in one more call.
+
+**Change.** `IdentityService.authorizeMembershipGrant` keeps the `organization.write` check on the
+target organization and adds a ceiling: `platform_admin` and `service` are platform-wide roles and
+only a `platform_admin` caller may grant them (`403` otherwise; the refusal names the roles, not the
+principal). `support_agent` was added to the ceiling afterwards (F-AUTHZ-3 below). The in-process
+`grantMembership` used by the bootstrap CLI is unchanged: shell access already decides that case
+(`src/platform/bootstrap/cli.ts`). No contract change: `403` was already documented on the
+operation.
+
+**Follow-ups closed in the same PR (2026-12-16, head after `ab8c830`).**
+
+- **F-AUTHZ-2 — permissions were the union over every membership.** Measured on `ab8c830`: a
+  principal that is `org_admin` in A and only `org_member` in B granted `org_admin` in B (`201`),
+  because `authorize` checked `actor.permissions` (union) and then only membership in the target
+  organization. Now `authenticate` attaches the roles held **per organization** (a `WeakMap` beside
+  the principal, so the published `GET /v1/sessions/current` body is unchanged), and `authorize` /
+  `hasToolPermission` with an `organizationId` require the permission to come from the roles of the
+  membership in that organization, or from an unscoped role (`platform_admin`, `service`). Service
+  callers keep their behaviour. A principal object not produced by `authenticate` carries no
+  per-organization roles and is refused any scoped permission (fail closed).
+- **F-AUTHZ-3 — `support_agent` is not a tenant role.** It is one of `REVIEWER_ROLES`
+  (`src/modules/identity-access/account-link-review.ts`): held in any organization it makes the holder
+  a reviewer of every account-link case. An `org_admin` of one tenant could mint it (`201`) and the
+  grantee then listed the platform-wide review queue. It is now in the grant ceiling: only a
+  `platform_admin` may grant `platform_admin`, `service` or `support_agent`. Whether tenants should be
+  able to appoint their own support agents (with a tenant-scoped review queue) is an owner decision.
+- **Audit names the granter.** `membership.granted` was recorded as `actor_type: system, actor_id:
+  null` even when a principal granted it over HTTP; the route now passes the caller and the entry is
+  `actor_type: principal, actor_id: <granter>`. The bootstrap CLI path still records `system`.
+
+- Gate: `tests/membership-role-ceiling.test.ts`, 16 cases (3 fail on `de51944`; 6 more fail on
+  `ab8c830`; all pass with the fix).
+
 ## 2026-12-16 — Operator surfaces open to every tenant (F-AUTHZ-4)
 
 Measured on `main` @ `aa670d7`, memory backend, through `core.router.handle`.

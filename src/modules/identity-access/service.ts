@@ -37,6 +37,47 @@ import {
 
 const PRODUCER = "wasla-core";
 
+/**
+ * Roles only a `platform_admin` may grant (see `authorizeMembershipGrant`).
+ *
+ * `platform_admin` and `service` reach every tenant. `support_agent` is here
+ * too because it is one of `REVIEWER_ROLES` (account-link-review.ts): holding it
+ * in **any** organization makes the holder a reviewer of every account-link
+ * case on the platform, which is not a tenant-scoped power, so an `org_admin`
+ * of one tenant must not be able to mint it (audit F-AUTHZ-3).
+ */
+const GRANT_CEILING_ROLES: readonly Role[] = ["platform_admin", "service", "support_agent"];
+
+/**
+ * Roles whose permissions are not tied to the membership that carries them.
+ * `platform_admin` acts in any organization; `service` holds platform-level
+ * powers such as `session.issue` (B-42). Every other role's permissions apply
+ * only inside the organization whose membership grants it (F-AUTHZ-2).
+ */
+const UNSCOPED_ROLES: readonly Role[] = ["platform_admin", "service"];
+
+/**
+ * The roles a principal holds **per organization**, attached by `authenticate`.
+ *
+ * Kept off `AuthenticatedPrincipal` itself because that object is the body of
+ * `GET /v1/sessions/current`, a published v1 shape. A principal that did not
+ * come from `authenticate` has no entry and is refused any organization-scoped
+ * permission its unscoped roles do not give it (fail closed).
+ */
+const ORGANIZATION_ROLES = new WeakMap<AuthenticatedPrincipal, ReadonlyMap<string, readonly Role[]>>();
+
+/**
+ * Roles a session may be issued for only by a `platform_admin` issuer (B-42a).
+ *
+ * `platform_admin` and `service` reach every tenant (a `service` credential
+ * also holds `session.issue` itself, and some routes accept only one named
+ * product's credential); `support_agent` reviews every account-link case on
+ * the platform. A credential below `platform_admin` that could mint a session
+ * for one of them would become it. Same set as the membership grant ceiling
+ * (audit F-AUTHZ-1/3, PR #154).
+ */
+const SESSION_CEILING_ROLES: readonly Role[] = ["platform_admin", "service", "support_agent"];
+
 /** Whether `error` is a refusal by the named unique constraint, on either backend. */
 export function violates(error: unknown, constraint: string): boolean {
   if (typeof error !== "object" || error === null) return false;
@@ -696,7 +737,11 @@ export class IdentityService {
     principal_id: string;
     channel_type: ChannelType;
     correlation_id: string;
-    issued_by?: { actor_type: "principal"; actor_id: string };
+    /**
+     * The caller, with its roles. Required by type whenever a caller exists, so
+     * a new HTTP path cannot skip the ceiling below by forgetting a field.
+     */
+    issued_by?: { actor_type: "principal"; actor_id: string; roles: readonly Role[] };
   }): Promise<{ session: Session; token: string }> {
     assertId("principal_id", input.principal_id);
     const principal = await this.repo.getPrincipal(input.principal_id);
@@ -704,6 +749,20 @@ export class IdentityService {
     const identity = await this.repo.getIdentity(principal.identity_id);
     if (!identity) throw notFound("identity not found");
     if (identity.status !== "active") throw forbidden("identity is not active");
+    // B-42a: below `platform_admin`, an issuer may not mint a session for a
+    // principal holding a platform-wide role in ANY of its memberships, because
+    // `authenticate` unions roles across memberships. Who an adapter may issue
+    // for otherwise (B-42) is still an owner decision; this is the part every
+    // option of it keeps. The bootstrap CLI has no caller and is the system.
+    if (input.issued_by !== undefined && !input.issued_by.roles.includes("platform_admin")) {
+      const held = new Set((await this.repo.listMemberships(principal.principal_id)).flatMap((m) => m.roles));
+      const platformWide = SESSION_CEILING_ROLES.filter((role) => held.has(role));
+      if (platformWide.length > 0) {
+        throw forbidden("only a platform_admin may issue a session for a platform-wide role", {
+          roles: platformWide,
+        });
+      }
+    }
 
     const now = this.clock.now();
     const token = newToken();
@@ -811,7 +870,7 @@ export class IdentityService {
 
     const memberships = await this.repo.listMemberships(principal.principal_id);
     const roles = [...new Set(memberships.flatMap((m) => m.roles))];
-    return {
+    const actor: AuthenticatedPrincipal = {
       principal_id: principal.principal_id,
       identity_id: identity.identity_id,
       session_id: session.session_id,
@@ -820,6 +879,25 @@ export class IdentityService {
       permissions: [...permissionsForRoles(roles)],
       service_name: principal.service_name,
     };
+    ORGANIZATION_ROLES.set(
+      actor,
+      new Map(memberships.map((m) => [m.organization_id, [...m.roles]] as const)),
+    );
+    return actor;
+  }
+
+  /**
+   * The roles that apply to `actor` inside `organizationId`: the roles of its
+   * membership there, plus any role whose reach is not tied to a membership.
+   * `roles` and `permissions` on the principal are the union over every
+   * membership, which is right for an unscoped question and wrong for a scoped
+   * one — an `org_admin` of tenant A who is an `org_member` of tenant B is not
+   * an administrator of B (F-AUTHZ-2).
+   */
+  private rolesIn(actor: AuthenticatedPrincipal, organizationId: string): Role[] {
+    const scoped = ORGANIZATION_ROLES.get(actor)?.get(organizationId) ?? [];
+    const unscoped = actor.roles.filter((role) => UNSCOPED_ROLES.includes(role));
+    return [...new Set([...scoped, ...unscoped])];
   }
 
   /**
@@ -844,6 +922,8 @@ export class IdentityService {
     organization_id: string;
     roles: Role[];
     correlation_id: string;
+    /** The principal who granted it, recorded in the audit entry; absent for an operator/bootstrap grant. */
+    granted_by?: string;
   }): Promise<Membership> {
     assertId("principal_id", input.principal_id);
     assertId("organization_id", input.organization_id);
@@ -863,8 +943,9 @@ export class IdentityService {
     await withTransaction(this.tx, (uow) => {
       uow.stage((scope) => this.repo.insertMembership(membership, scope));
       uow.audit({
-        actor_type: "system",
-        actor_id: null,
+        ...(input.granted_by !== undefined
+          ? { actor_type: "principal" as const, actor_id: input.granted_by }
+          : { actor_type: "system" as const, actor_id: null }),
         action: "membership.granted",
         entity_type: "membership",
         entity_id: membership.membership_id,
@@ -887,10 +968,35 @@ export class IdentityService {
     organizationId?: string,
   ): boolean {
     if (!toolPermissionsForRoles(actor.roles).has(permission)) return false;
-    if (organizationId !== undefined && !actor.organization_ids.includes(organizationId)) {
-      return actor.roles.includes("platform_admin");
+    if (organizationId === undefined || actor.roles.includes("platform_admin")) return true;
+    if (!actor.organization_ids.includes(organizationId)) return false;
+    return toolPermissionsForRoles(this.rolesIn(actor, organizationId)).has(permission);
+  }
+
+  /**
+   * The role ceiling on a membership grant (audit finding F-AUTHZ-1).
+   *
+   * `organization.write` on the target organization is necessary but not
+   * sufficient. Roles are not scoped per membership: `authenticate` unions the
+   * roles of every membership, and `authorize` lets `platform_admin` act in any
+   * organization. So a role whose reach is the whole platform —
+   * `platform_admin`, and `service` (which holds `session.issue` for any
+   * principal, B-42) — may be granted only by a `platform_admin`. Without this,
+   * an `org_admin` granted `platform_admin` to a colleague inside its own
+   * tenant and that colleague read every other tenant.
+   */
+  authorizeMembershipGrant(
+    actor: AuthenticatedPrincipal,
+    organizationId: string,
+    roles: readonly Role[],
+  ): void {
+    this.authorize(actor, "organization.write", organizationId);
+    const platformWide = roles.filter((role) => GRANT_CEILING_ROLES.includes(role));
+    if (platformWide.length > 0 && !actor.roles.includes("platform_admin")) {
+      throw forbidden("only a platform_admin may grant a platform-wide role", {
+        roles: platformWide,
+      });
     }
-    return true;
   }
 
   /**
@@ -905,12 +1011,19 @@ export class IdentityService {
     if (!actor.permissions.includes(permission)) {
       throw forbidden("missing permission", { permission });
     }
-    if (organizationId !== undefined && !actor.organization_ids.includes(organizationId)) {
-      if (!actor.roles.includes("platform_admin")) {
-        throw forbidden("principal is not a member of this organization", {
-          organization_id: organizationId,
-        });
-      }
+    if (organizationId === undefined || actor.roles.includes("platform_admin")) return;
+    if (!actor.organization_ids.includes(organizationId)) {
+      throw forbidden("principal is not a member of this organization", {
+        organization_id: organizationId,
+      });
+    }
+    // The permission has to come from a role held **in this organization**
+    // (or from an unscoped role), not from a membership somewhere else.
+    if (!permissionsForRoles(this.rolesIn(actor, organizationId)).has(permission)) {
+      throw forbidden("missing permission in this organization", {
+        permission,
+        organization_id: organizationId,
+      });
     }
   }
 }
