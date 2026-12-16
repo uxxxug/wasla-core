@@ -160,13 +160,7 @@ export class IdentityService {
     if (!input.correlation_id.trim()) throw invalid("correlation_id is required");
 
     const existingLink = await this.repo.findLink(input.channel_type, input.external_id);
-    if (existingLink) {
-      const identity = await this.repo.getIdentity(existingLink.identity_id);
-      if (!identity) throw notFound("identity referenced by link does not exist");
-      const principal = await this.repo.findPrincipalByIdentity(identity.identity_id);
-      if (!principal) throw notFound("principal for identity does not exist");
-      return { identity, principal, created: false };
-    }
+    if (existingLink) return this.resolvedFromLink(existingLink.identity_id);
 
     const now = this.clock.now();
     const identity: Identity = {
@@ -194,7 +188,18 @@ export class IdentityService {
       created_at: now.toISOString(),
     };
 
-    await withTransaction(this.tx, async (uow) => {
+    // Concurrent first contact (Market S18, Core main run 49735968672): the read
+    // above is outside any transaction, so N callers for the same new channel
+    // account all miss it and race to insert; every loser then hit
+    // UNIQUE (channel_type, external_id) and answered 500. The insert is now
+    // serialized on the same advisory key AccountLinkService takes for a channel
+    // (`channel:<type>:<external_id>`), and the link is re-read after the lock:
+    // a caller that lost the race resolves the winner's identity — 200,
+    // created:false — and stages nothing, emits nothing and audits nothing.
+    const raced = await withTransaction(this.tx, async (uow, scope) => {
+      await this.repo.lockAccountLinkKeys(scope, [`channel:${input.channel_type}:${input.external_id}`]);
+      const winner = await this.repo.findLink(input.channel_type, input.external_id, scope);
+      if (winner) return winner.identity_id;
       uow.stage(async (scope) => {
         await this.repo.insertIdentity(identity, scope);
         await this.repo.insertPrincipal(principal, scope);
@@ -226,9 +231,20 @@ export class IdentityService {
         correlation_id: input.correlation_id,
         metadata: { channel_type: input.channel_type },
       });
+      return null;
     });
+    if (raced !== null) return this.resolvedFromLink(raced);
 
     return { identity, principal, created: true };
+  }
+
+  /** The `created: false` answer for a channel account that already has a link. */
+  private async resolvedFromLink(identityId: string): Promise<RegisterIdentityResult> {
+    const identity = await this.repo.getIdentity(identityId);
+    if (!identity) throw notFound("identity referenced by link does not exist");
+    const principal = await this.repo.findPrincipalByIdentity(identity.identity_id);
+    if (!principal) throw notFound("principal for identity does not exist");
+    return { identity, principal, created: false };
   }
 
   /**
