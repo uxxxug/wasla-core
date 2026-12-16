@@ -46,6 +46,7 @@ let admin: Client;
 let owner: Client;
 let app: Client;
 let ownerUrl: string;
+let appPassword: string;
 let databaseName: string;
 
 async function connect(url: string): Promise<Client> {
@@ -92,7 +93,7 @@ describe.skipIf(!DATABASE_URL)("runtime and migration roles (F-17)", () => {
     await admin.query(ROLES_SQL);
     // What 20-core-role-passwords.sh does on a real host, with throwaway values.
     const ownerPassword = randomBytes(18).toString("hex");
-    const appPassword = randomBytes(18).toString("hex");
+    appPassword = randomBytes(18).toString("hex");
     await admin.query(`alter role wasla_core_owner login password '${ownerPassword}'`);
     await admin.query(`alter role wasla_core_app login password '${appPassword}'`);
     await admin.query(
@@ -194,6 +195,9 @@ describe.skipIf(!DATABASE_URL)("runtime and migration roles (F-17)", () => {
     ["RENAME TABLE", "alter table audit_entry rename to audit_entry_old", /must be owner/],
     ["CREATE TABLE in the schema", "create table f17_shadow (id int)", /permission denied/],
     ["CREATE ROLE", "create role f17_escalate superuser", /permission denied/],
+    ["INSERT into the migration ledger", "insert into schema_migrations (version) values ('9999_forged')", /permission denied/],
+    ["DELETE from the migration ledger", "delete from schema_migrations", /permission denied/],
+    ["UPDATE the migration ledger", "update schema_migrations set applied_at = now()", /permission denied/],
   ];
 
   for (const [label, sql, refused] of APP_REFUSED) {
@@ -229,6 +233,57 @@ describe.skipIf(!DATABASE_URL)("runtime and migration roles (F-17)", () => {
       await owner.query("drop table if exists f17_later");
     }
   });
+
+  it("on a fresh host (roles first, then migrate as the owner) the runtime role cannot write the migration ledger", async () => {
+    const fresh = `${databaseName}_fresh`;
+    const server = await connect(DATABASE_URL as string);
+    try {
+      await server.query(`drop database if exists ${fresh}`);
+      await server.query(`create database ${fresh}`);
+    } finally {
+      await server.end();
+    }
+    const at = (base: string) => {
+      const url = new URL(base);
+      url.pathname = `/${fresh}`;
+      return url.toString();
+    };
+    const freshAdmin = await connect(at(DATABASE_URL as string));
+    let freshApp: Client | undefined;
+    try {
+      // What the postgres image does: 10-core-roles.sql on the empty database.
+      await freshAdmin.query(ROLES_SQL);
+      await promisify(execFile)("node", ["scripts/db-migrate.mjs", "up"], {
+        env: { ...process.env, DATABASE_URL: at(ownerUrl) },
+        cwd: ROOT,
+      });
+      const appUrl = new URL(at(ownerUrl));
+      appUrl.username = "wasla_core_app";
+      appUrl.password = appPassword;
+      freshApp = await connect(appUrl.toString());
+      const read = await freshApp.query("select count(*)::int as n from schema_migrations");
+      expect(read.rows[0]?.["n"]).toBeGreaterThan(0);
+      expect(await refusal(freshApp, "insert into schema_migrations (version) values ('9999_forged')")).toMatch(/permission denied/);
+      expect(await refusal(freshApp, "delete from schema_migrations")).toMatch(/permission denied/);
+      // And the runtime role still writes CORE's own tables there.
+      expect(
+        await refusal(
+          freshApp,
+          `insert into audit_entry (audit_id, actor_type, action, entity_type, entity_id, correlation_id)
+           values (gen_random_uuid(), 'system', 'f17.fresh', 'probe', 'f17', 'f17-runtime-roles')`,
+        ),
+      ).toBeNull();
+    } finally {
+      await freshApp?.end();
+      await freshAdmin.end();
+      const cleanup = await connect(DATABASE_URL as string);
+      try {
+        await cleanup.query(`drop database if exists ${fresh}`);
+      } finally {
+        await cleanup.end();
+      }
+    }
+  }, 120_000);
 
   it("the owner can apply migrations after the hand-over", async () => {
     const { stdout } = await promisify(execFile)("node", ["scripts/db-migrate.mjs", "status"], {

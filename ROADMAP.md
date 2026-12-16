@@ -5,6 +5,24 @@
 > `docs/governance/DOCUMENTATION_RULE.md`. This file is the Core ledger the gate requires for every
 > implementation change.
 
+## 2026-12-16 — F-17d review: the runtime role cannot write the migration ledger (#149)
+
+**Why (measured on PostgreSQL 18.7, `c2f5285` merged with main as `5aa00ab`):** `wasla_core_app` got
+`SELECT, INSERT, UPDATE, DELETE` on every table, `schema_migrations` included. Connected as the runtime
+role, `insert into schema_migrations (version) values ('9999_fake')` answered `INSERT 0 1`. A forged
+version makes the next `migrate` skip that migration, and a deleted one makes it re-run. On a fresh host
+`schema_migrations` does not exist when `10-core-roles.sql` runs. Migration 0001 creates it as the owner,
+and the default privileges then give it to the runtime role.
+**Change:** `scripts/db-migrate.mjs up` now finishes by revoking every write privilege on
+`schema_migrations` from every role except its owner. It reads the table ACL and names no role.
+`10-core-roles.sql` revokes the same privileges on an existing host. The runtime role keeps `SELECT`.
+**Measured:** `tests/runtime-roles.test.ts` passes 27 tests, 4 of them new: insert, delete and update
+are refused, and the fresh-host order (roles, then migrate as the owner) is covered. Without the change,
+those 4 fail.
+**Open:** `ledger_transaction` has no UPDATE/DELETE row guard, so the runtime role's DML on it is limited
+only by foreign keys and the constraint triggers. That finding is in the core_security report and is
+not changed here.
+
 ## 2026-12-16 — F-17d: API and relay no longer run as the PostgreSQL superuser
 
 **Why:** `deploy/compose.yaml` connected `migrate`, `api` and `relay` as `${CORE_DB_USER}`, the

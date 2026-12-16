@@ -97,4 +97,4 @@
 | TE-5 | `wasla-trust` بلا مصادقة | `src/http/app.ts` — `x-identity-id` | `9b9083e` | HIGH |
 | TE-6 | فحصُ التاريخِ الآنَ: لا أسرارَ حقيقيّة | `git log --all -p \| grep -E` على core/market/move-pro/waslah-move؛ النتائجُ إشاراتٌ نصّيّةٌ أو `0000…AAAA` | كلُّ الرؤوس | MEDIUM (أنماطٌ محدودةٌ لا فحصٌ شامل) |
 | TE-7 | 14 مضيفَ إنتاجٍ عامّاً | `infra/observability/targets/render-singapore.targets` | `80bb3ba` | HIGH |
-| TE-8 | الخدمةُ كانت superuser في الحزمة؛ الآنَ دورُ تشغيلٍ منفصل | `deploy/compose.yaml` + `deploy/postgres/initdb/10-core-roles.sql` + `tests/runtime-roles.test.ts` | `1ae2389` | HIGH (مقيسٌ على PostgreSQL 18.7) |
+| TE-8 | الخدمةُ كانت superuser في الحزمة؛ الآنَ دورُ تشغيلٍ منفصل، لا يكتبُ `schema_migrations` (`db-migrate.mjs` يسحبُ صلاحيّاتِ الكتابةِ بعدَ كلّ `up`) | `deploy/compose.yaml` + `deploy/postgres/initdb/10-core-roles.sql` + `tests/runtime-roles.test.ts` | `1ae2389` | HIGH (مقيسٌ على PostgreSQL 18.7) |

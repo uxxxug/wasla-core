@@ -102,5 +102,13 @@ BEGIN
   EXECUTE format('GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA %I TO wasla_core_app', target_schema);
   EXECUTE format('ALTER DEFAULT PRIVILEGES FOR ROLE wasla_core_owner IN SCHEMA %I GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO wasla_core_app', target_schema);
   EXECUTE format('ALTER DEFAULT PRIVILEGES FOR ROLE wasla_core_owner IN SCHEMA %I GRANT USAGE, SELECT ON SEQUENCES TO wasla_core_app', target_schema);
+
+  -- The migration ledger is the owner's: the runtime role may read it (the
+  -- readiness check counts it) but never write it. A runtime role that could
+  -- insert a version would make the next `migrate` skip that migration, and
+  -- one that could delete a version would make it re-run (review on #149).
+  IF to_regclass(format('%I.schema_migrations', target_schema)) IS NOT NULL THEN
+    EXECUTE format('REVOKE INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER ON %I.schema_migrations FROM wasla_core_app', target_schema);
+  END IF;
 END
 $ownership$;
