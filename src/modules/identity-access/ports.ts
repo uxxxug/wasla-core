@@ -6,6 +6,8 @@ import type { IdentityPublicHandle } from "./public-handle.js";
 export interface IdentityRepository {
   insertIdentity(identity: Identity, scope: TransactionScope): Promise<void>;
   getIdentity(identityId: string, scope?: TransactionScope): Promise<Identity | undefined>;
+  /** The identity that owns `(source_system, legacy_id)` — `identity_legacy_idx` allows at most one. */
+  findIdentityByLegacy(sourceSystem: string, legacyId: string, scope?: TransactionScope): Promise<Identity | undefined>;
   updateIdentity(identity: Identity, scope: TransactionScope): Promise<void>;
   listIdentities(): Promise<Identity[]>;
 

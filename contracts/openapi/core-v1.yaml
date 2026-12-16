@@ -74,6 +74,9 @@ paths:
         Idempotent by (channel_type, external_id). A repeated call returns the
         same identity with 200 and emits no further event. This endpoint NEVER
         merges two existing identities; merging is an explicit gated operation.
+        A `legacy_id` is a second unique fact per `source_system`: naming one the
+        channel's identity does not carry, or one another identity already owns,
+        is refused with 409 and writes nothing.
       security: []
       requestBody:
         required: true
@@ -113,6 +116,7 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/IdentityResolved" }
         "400": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
   /v1/sessions:
     post:
       parameters:

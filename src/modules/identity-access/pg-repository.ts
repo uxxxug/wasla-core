@@ -251,6 +251,19 @@ export class PgIdentityRepository implements IdentityRepository {
     return row ? toIdentity(row) : undefined;
   }
 
+  async findIdentityByLegacy(
+    sourceSystem: string,
+    legacyId: string,
+    scope: TransactionScope = NO_SCOPE,
+  ): Promise<Identity | undefined> {
+    const result = await runner(this.pool, scope).query<IdentityRow>(
+      `select ${IDENTITY_COLUMNS} from identity where source_system = $1 and legacy_id = $2`,
+      [sourceSystem, legacyId],
+    );
+    const row = result.rows[0];
+    return row ? toIdentity(row) : undefined;
+  }
+
   async updateIdentity(identity: Identity, scope: TransactionScope = NO_SCOPE): Promise<void> {
     await runner(this.pool, scope).query(
       `update identity

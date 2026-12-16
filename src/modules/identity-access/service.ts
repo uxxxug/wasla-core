@@ -159,8 +159,10 @@ export class IdentityService {
     if (!input.external_id.trim()) throw invalid("external_id is required");
     if (!input.correlation_id.trim()) throw invalid("correlation_id is required");
 
+    const sourceSystem = input.source_system ?? PRODUCER;
+    const legacyId = input.legacy_id ?? null;
     const existingLink = await this.repo.findLink(input.channel_type, input.external_id);
-    if (existingLink) return this.resolvedFromLink(existingLink.identity_id);
+    if (existingLink) return this.resolvedFromLink(existingLink.identity_id, sourceSystem, legacyId);
 
     const now = this.clock.now();
     const identity: Identity = {
@@ -170,8 +172,8 @@ export class IdentityService {
       display_name: input.display_name ?? null,
       created_at: now.toISOString(),
       updated_at: now.toISOString(),
-      source_system: input.source_system ?? PRODUCER,
-      legacy_id: input.legacy_id ?? null,
+      source_system: sourceSystem,
+      legacy_id: legacyId,
     };
     const principal: Principal = {
       principal_id: newId(),
@@ -208,9 +210,20 @@ export class IdentityService {
     // the isolation level ever changes, this path must change with it; the
     // herd tests in tests/account-link-race.test.ts are the alarm.
     const raced = await withTransaction(this.tx, async (uow, scope) => {
-      await this.repo.lockAccountLinkKeys(scope, [`channel:${input.channel_type}:${input.external_id}`]);
+      // A legacy key is a second unique fact about the person being created
+      // (`identity_legacy_idx`). It is locked with the channel, in the sorted
+      // order `lockAccountLinkKeys` always takes, and checked under the lock:
+      // a key another identity owns is refused here (409, nothing written)
+      // instead of surfacing as a unique violation (500). Review on #151.
+      const keys = [`channel:${input.channel_type}:${input.external_id}`];
+      if (legacyId !== null) keys.push(`legacy:${sourceSystem}:${legacyId}`);
+      await this.repo.lockAccountLinkKeys(scope, keys);
       const winner = await this.repo.findLink(input.channel_type, input.external_id, scope);
       if (winner) return winner.identity_id;
+      if (legacyId !== null && (await this.repo.findIdentityByLegacy(sourceSystem, legacyId, scope))) {
+        // Not named: the caller is anonymous and the owner is another person.
+        throw conflict("legacy_id already belongs to another identity", {});
+      }
       uow.stage(async (scope) => {
         await this.repo.insertIdentity(identity, scope);
         await this.repo.insertPrincipal(principal, scope);
@@ -244,15 +257,35 @@ export class IdentityService {
       });
       return null;
     });
-    if (raced !== null) return this.resolvedFromLink(raced);
+    if (raced !== null) return this.resolvedFromLink(raced, sourceSystem, legacyId);
 
     return { identity, principal, created: true };
   }
 
-  /** The `created: false` answer for a channel account that already has a link. */
-  private async resolvedFromLink(identityId: string): Promise<RegisterIdentityResult> {
+  /**
+   * The `created: false` answer for a channel account that already has a link.
+   *
+   * A caller that names a legacy key the identity does not carry is refused,
+   * the same rule `applyMoveIdentityLink` applies to `move.identity.linked`:
+   * answering with this identity would tell the caller that two of its users
+   * are one person, the silent merge the owner ruled out (B-2). The stored key
+   * is not echoed. An identity with no legacy key keeps today's answer and
+   * does not adopt the caller's key here; that is an open question for review.
+   */
+  private async resolvedFromLink(
+    identityId: string,
+    sourceSystem: string | null = null,
+    legacyId: string | null = null,
+  ): Promise<RegisterIdentityResult> {
     const identity = await this.repo.getIdentity(identityId);
     if (!identity) throw notFound("identity referenced by link does not exist");
+    if (
+      legacyId !== null &&
+      identity.legacy_id !== null &&
+      (identity.legacy_id !== legacyId || identity.source_system !== sourceSystem)
+    ) {
+      throw conflict("channel already answers to a different legacy_id", { identity_id: identity.identity_id });
+    }
     const principal = await this.repo.findPrincipalByIdentity(identity.identity_id);
     if (!principal) throw notFound("principal for identity does not exist");
     return { identity, principal, created: false };

@@ -130,3 +130,12 @@ cycles, because they mutate the tree they run against.
 
 `npm test` against `postgres:16` locally: 1389 passed across 62 files, plus the
 cluster pass, all green. Without a database: 806 passed, 147 skipped.
+
+
+## 2026-12-16 — `POST /v1/identities` gains `409`
+
+`contracts/openapi/core-v1.yaml` now lists `409` (shared `Error` response) for
+`POST /v1/identities`: a `legacy_id` that the channel's identity does not carry,
+or that another identity already owns, is refused and writes nothing. Both
+refusals are `retryable: false` — retrying cannot change who owns the key. See
+`docs/anonymous-privilege-escalation.md` and `docs/documented-conflicts.md`.

@@ -158,3 +158,37 @@ strengthening found a further real weakness rather than only a missing assertion
 - Gate: `tests/anonymous-privilege-escalation.test.ts`, 8 cases.
 - Contract: `contracts/openapi/core-v1.yaml`, `/v1/memberships`.
 - Local: 717 passed / 148 skipped without a database (was 709 / 148), 1280 with one (was 1272).
+
+
+## 2026-12-16 — `POST /v1/identities` and `legacy_id`
+
+Review on Core #151 named two answers of the anonymous identity endpoint that
+broke the owner's rule that Core never merges accounts automatically (B-2):
+
+- **Different legacy key on a known channel.** A channel account whose identity
+  carries `(wasla-move, L-1)`, asked again with `L-2`, was answered `200` with the
+  existing identity. The caller learns "your two legacy users are one person"
+  and may act on it — the merge, done by omission. The `move.identity.linked`
+  path already refused the same case (`identity is already linked to a different
+  MOVE legacy_id`). The HTTP path now refuses too: `409 conflict`, message
+  `channel already answers to a different legacy_id`, `details.identity_id` the
+  identity the channel already resolves to (which the same anonymous caller
+  could read with the legacy key omitted), and the stored legacy key is **not**
+  echoed.
+- **Legacy key owned by another identity.** A second channel carrying a
+  `(source_system, legacy_id)` another identity owns hit `identity_legacy_idx`
+  and answered `500`, sequentially as well as in a race. It is now `409
+  conflict`, `legacy_id already belongs to another identity`, `details` empty:
+  the owner is another person and is not named to an anonymous caller.
+
+The second check runs under an advisory lock on `legacy:<source_system>:<legacy_id>`
+taken together with the channel lock in `lockAccountLinkKeys`'s sorted order, so
+a race between different channels is serialized and every loser is refused
+before writing. Nothing new is adopted: an identity with **no** legacy key,
+asked with one, keeps today's `200` answer and does not take the key — whether
+it should (as the event path does) is left to review, not decided here.
+
+Evidence: `tests/identity-legacy-conflict.test.ts` (memory and PostgreSQL) was
+committed failing first — `200` and `500` where `409` was expected — and passes
+after the fix; removing the legacy lock key, the mismatch check, or the owner
+check each makes it fail again.

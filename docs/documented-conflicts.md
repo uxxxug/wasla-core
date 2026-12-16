@@ -184,3 +184,14 @@ suspicion as a red one.
   its published `409` has a real producer and that the producer is the key-reuse
   refusal, so the decision cannot be quietly reversed in either direction without a
   failing test.
+
+
+## 2026-12-16 — `POST /v1/identities` documents `409`
+
+The operation now documents `409`, so it has a driver: a channel created with
+legacy key `conflict-driver-legacy-1` and asked again with
+`conflict-driver-legacy-2` answers `409 conflict channel already answers to a
+different legacy_id`. Its second producer — a legacy key another identity owns,
+including eight channels racing one key (one `201`, seven `409`) — is driven in
+`tests/identity-legacy-conflict.test.ts`, since one driver per operation is the
+census rule here. The reasoning is in `docs/anonymous-privilege-escalation.md`.

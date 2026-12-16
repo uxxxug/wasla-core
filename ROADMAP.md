@@ -5,6 +5,18 @@
 > `docs/governance/DOCUMENTATION_RULE.md`. This file is the Core ledger the gate requires for every
 > implementation change.
 
+## 2026-12-16 — Identity: `legacy_id` conflicts answer 409, not 200 or 500
+
+**Why:** review on #151 (xuuux-voox): `POST /v1/identities` resolved a known channel to its identity
+even when the caller named a different `legacy_id` — an automatic merge by omission, against B-2 —
+and a second channel carrying a `legacy_id` another identity owns answered `500` on
+`identity_legacy_idx`. **What:** both are `409 conflict` now and write nothing; the owner check runs
+under an advisory lock on `legacy:<source_system>:<legacy_id>` with the channel lock, so racing
+channels get one `201` and the rest `409`. `409` added to the contract with a driver in
+`tests/documented-conflicts.test.ts`. **Evidence:** `tests/identity-legacy-conflict.test.ts`
+committed failing first (memory and PostgreSQL), passing after; three mutations each fail it.
+**Open for review:** an identity with no legacy key does not adopt one from this path.
+
 ## 2026-12-16 — Identity: concurrent first contact answers 200, not 500
 
 **Why:** Core `main` `9c6ae5f` failed *Consumer compatibility (wasla-market core-e2e)* in run

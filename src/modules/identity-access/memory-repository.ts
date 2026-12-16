@@ -86,6 +86,9 @@ export class InMemoryIdentityRepository implements IdentityRepository {
   async getIdentity(identityId: string): Promise<Identity | undefined> {
     return this.identities.get(identityId);
   }
+  async findIdentityByLegacy(sourceSystem: string, legacyId: string): Promise<Identity | undefined> {
+    return [...this.identities.values()].find((i) => i.source_system === sourceSystem && i.legacy_id === legacyId);
+  }
   async updateIdentity(identity: Identity, _scope?: TransactionScope): Promise<void> {
     this.assertIdentityLegacyFree(identity);
     journalMapWrite(_scope, this.identities, identity.identity_id);

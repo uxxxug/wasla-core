@@ -297,6 +297,26 @@ const DRIVERS: readonly Driver[] = [
     },
   },
   {
+    label: "POST /v1/identities",
+    mechanism: "domain",
+    message: "channel already answers to a different legacy_id",
+    run: async (context) => {
+      // A channel account that answers to one legacy key, asked again with
+      // another: refused, not resolved, since resolving would merge two
+      // legacy users into one identity (B-2). The second producer — a legacy
+      // key another identity owns — is driven in identity-legacy-conflict.
+      const body = {
+        channel_type: "telegram",
+        external_id: "conflict-driver-legacy-channel",
+        source_system: "wasla-move",
+        legacy_id: "conflict-driver-legacy-1",
+      };
+      const first = await context.send("POST", "/v1/identities", body);
+      expect(first.status, "the identity should have been created").toBe(201);
+      return context.send("POST", "/v1/identities", { ...body, legacy_id: "conflict-driver-legacy-2" });
+    },
+  },
+  {
     label: "POST /v1/memberships",
     mechanism: "domain",
     message: "membership already exists",
