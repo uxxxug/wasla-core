@@ -6,11 +6,12 @@ import type {
   District,
   GeoStatus,
   GeographyImport,
+  Governorate,
   ImportOutcome,
   Region,
   ServiceArea,
 } from "./domain.js";
-import type { CityFill, CountryFill, GeographyRepository } from "./repository.js";
+import type { CityFill, CountryFill, DistrictPoint, GeographyRepository } from "./repository.js";
 
 /**
  * `country_code` and `default_currency` are fixed-width `char` columns, so
@@ -41,6 +42,7 @@ interface RegionRow {
 interface CityRow {
   city_id: string;
   region_id: string;
+  governorate_id: string | null;
   country_code: string;
   name: string;
   name_en: string | null;
@@ -55,6 +57,19 @@ interface CityRow {
 interface DistrictRow {
   district_id: string;
   city_id: string;
+  country_code: string;
+  code: string;
+  name: string;
+  name_en: string | null;
+  latitude: number | null;
+  longitude: number | null;
+  coordinate_source: string | null;
+  status: GeoStatus;
+  source_import_id: string | null;
+}
+interface GovernorateRow {
+  governorate_id: string;
+  region_id: string;
   country_code: string;
   code: string;
   name: string;
@@ -114,6 +129,7 @@ const toRegion = (row: RegionRow): Region => ({
 const toCity = (row: CityRow): City => ({
   city_id: row.city_id,
   region_id: row.region_id,
+  governorate_id: row.governorate_id,
   country_code: trim(row.country_code),
   name: row.name,
   name_en: row.name_en,
@@ -129,6 +145,20 @@ const toCity = (row: CityRow): City => ({
 const toDistrict = (row: DistrictRow): District => ({
   district_id: row.district_id,
   city_id: row.city_id,
+  country_code: trim(row.country_code),
+  code: row.code,
+  name: row.name,
+  name_en: row.name_en,
+  latitude: row.latitude === null ? null : Number(row.latitude),
+  longitude: row.longitude === null ? null : Number(row.longitude),
+  coordinate_source: row.coordinate_source,
+  status: row.status,
+  source_import_id: row.source_import_id,
+});
+
+const toGovernorate = (row: GovernorateRow): Governorate => ({
+  governorate_id: row.governorate_id,
+  region_id: row.region_id,
   country_code: trim(row.country_code),
   code: row.code,
   name: row.name,
@@ -170,10 +200,12 @@ const COUNTRY = `country_code, name, default_currency, status, name_en, default_
   default_timezone, source_import_id`;
 const REGION = `region_id, country_code, code, name, status, name_en, source_import_id`;
 const CITY = `city_id, region_id, country_code, name, latitude, longitude, status, name_en,
-  city_code, legacy_codes, coordinate_source, source_import_id`;
+  city_code, legacy_codes, coordinate_source, source_import_id, governorate_id`;
 const AREA = `service_area_id, city_id, country_code, name, centre_latitude,
   centre_longitude, radius_metres, status, name_en`;
-const DISTRICT = `district_id, city_id, country_code, code, name, name_en, status, source_import_id`;
+const DISTRICT = `district_id, city_id, country_code, code, name, name_en, status, source_import_id,
+  latitude, longitude, coordinate_source`;
+const GOVERNORATE = `governorate_id, region_id, country_code, code, name, name_en, status, source_import_id`;
 const IMPORT = `import_id, dataset, dataset_version, source, source_edition, source_url, licence,
   retrieved_on, content_sha256, test_only, outcome, report, correlation_id, imported_at`;
 
@@ -252,11 +284,20 @@ export class PgGeographyRepository implements GeographyRepository {
          legacy_codes = legacy_codes || array(
            select code from unnest($4::text[]) with ordinality as t(code, n)
             where not code = any(legacy_codes) order by n),
+         governorate_id = coalesce($6::uuid, governorate_id),
          source_import_id = $5
        where city_id = $1
          and ($2::text is null or name_en is null)
-         and ($3::text is null or coordinate_source is null)`,
-      [cityId, fill.name_en ?? null, fill.coordinate_source ?? null, fill.legacy_codes ?? [], importId],
+         and ($3::text is null or coordinate_source is null)
+         and ($6::uuid is null or governorate_id is null)`,
+      [
+        cityId,
+        fill.name_en ?? null,
+        fill.coordinate_source ?? null,
+        fill.legacy_codes ?? [],
+        importId,
+        fill.governorate_id ?? null,
+      ],
     );
     return result.rowCount === 1;
   }
@@ -271,7 +312,7 @@ export class PgGeographyRepository implements GeographyRepository {
 
   async insertDistrict(district: District, scope: TransactionScope = NO_SCOPE): Promise<void> {
     await runner(this.pool, scope).query(
-      `insert into district (${DISTRICT}) values ($1,$2,$3,$4,$5,$6,$7,$8)`,
+      `insert into district (${DISTRICT}) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
       [
         district.district_id,
         district.city_id,
@@ -281,8 +322,63 @@ export class PgGeographyRepository implements GeographyRepository {
         district.name_en,
         district.status,
         district.source_import_id,
+        district.latitude,
+        district.longitude,
+        district.coordinate_source,
       ],
     );
+  }
+
+  async fillDistrict(
+    districtId: string,
+    point: DistrictPoint,
+    importId: string,
+    scope: TransactionScope = NO_SCOPE,
+  ): Promise<boolean> {
+    const result = await runner(this.pool, scope).query(
+      `update district set latitude = $2, longitude = $3, coordinate_source = $4, source_import_id = $5
+        where district_id = $1 and latitude is null`,
+      [districtId, point.latitude, point.longitude, point.coordinate_source, importId],
+    );
+    return result.rowCount === 1;
+  }
+
+  async insertGovernorate(governorate: Governorate, scope: TransactionScope = NO_SCOPE): Promise<void> {
+    await runner(this.pool, scope).query(
+      `insert into governorate (${GOVERNORATE}) values ($1,$2,$3,$4,$5,$6,$7,$8)`,
+      [
+        governorate.governorate_id,
+        governorate.region_id,
+        governorate.country_code,
+        governorate.code,
+        governorate.name,
+        governorate.name_en,
+        governorate.status,
+        governorate.source_import_id,
+      ],
+    );
+  }
+
+  async fillGovernorate(
+    governorateId: string,
+    nameEn: string,
+    importId: string,
+    scope: TransactionScope = NO_SCOPE,
+  ): Promise<boolean> {
+    const result = await runner(this.pool, scope).query(
+      `update governorate set name_en = $2, source_import_id = $3
+        where governorate_id = $1 and name_en is null`,
+      [governorateId, nameEn, importId],
+    );
+    return result.rowCount === 1;
+  }
+
+  async listGovernorates(countryCode: string): Promise<readonly Governorate[]> {
+    const result = await this.pool.query<GovernorateRow>(
+      `select ${GOVERNORATE} from governorate where country_code = $1 order by code collate "C"`,
+      [countryCode],
+    );
+    return result.rows.map(toGovernorate);
   }
 
   async listDistricts(cityId: string): Promise<readonly District[]> {
@@ -398,7 +494,7 @@ export class PgGeographyRepository implements GeographyRepository {
 
   async insertCity(city: City, scope: TransactionScope = NO_SCOPE): Promise<void> {
     await runner(this.pool, scope).query(
-      `insert into city (${CITY}) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
+      `insert into city (${CITY}) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`,
       [
         city.city_id,
         city.region_id,
@@ -412,6 +508,7 @@ export class PgGeographyRepository implements GeographyRepository {
         [...city.legacy_codes],
         city.coordinate_source,
         city.source_import_id,
+        city.governorate_id,
       ],
     );
   }
