@@ -37,7 +37,7 @@ Repositories: `wasla-core` (central services), `wasla-market`, `wasla-move-pro`,
 | Account links & review (ADR 0027/0031) | 11 | 0 / 0 / 3 | 0 / 3 / 0 | 2 / 0 / 3 | — |
 | Identity, sessions, access (per-product IdPs; CORE link layer) | 12 | 1 / 2 / 4 | 2 / 0 / 0 | 2 / 4 / 0 | 1 / 0 / 0 |
 | Outbox / inbox / event delivery | 6 | 1 / 2 / 0 | 1 / 2 / 0 | 1 / 3 / 0 | — |
-| Finance: wallets, payments, plans, subscriptions (ADR 0029) | 29 | 0 / 1 / 0 | 0 / 1 / 2 | — | — |
+| Finance: wallets, payments, plans, subscriptions (ADR 0029) | 29 | 0 / 1 / 0 | 0 / 1 / 5 | — | — |
 | Fulfillment & reconciliation | 14 | 6 / 4 / 0 | 5 / 1 / 0 | — | — |
 | Geography (all of Saudi Arabia, extensible) | 8 | — | 0 / 0 / 1 | — | — |
 | Reputation & ratings | 6 | 2 / 0 / 1 | — | — | — |
@@ -111,7 +111,7 @@ P = producer, C = consumer, S = simulator; the status is the registry's, verifie
 | `core.subscription.past_due.v1` | event | wasla-core | — | — | — | — |
 | `core.subscription.period_settled.v1` | event | wasla-core | — | — | — | — |
 | `core.subscription.renewed.v1` | event | wasla-core | — | — | — | — |
-| `GET /v1/plans` | http | wasla-core | — | — | — | — |
+| `GET /v1/plans` | http | wasla-core | — | C:planned | — | — |
 | `GET /v1/plans/{plan_id}` | http | wasla-core | — | — | — | — |
 | `GET /v1/subscriptions/{subscription_id}` | http | wasla-core | — | — | — | — |
 | `GET /v1/wallets/{wallet_id}/balance` | http | wasla-core | — | — | — | — |
@@ -121,11 +121,11 @@ P = producer, C = consumer, S = simulator; the status is the registry's, verifie
 | `POST /v1/payment-authorizations/{authorization_id}/capture` | http | wasla-core | — | — | — | — |
 | `POST /v1/payment-authorizations/{authorization_id}/refund` | http | wasla-core | — | — | — | — |
 | `POST /v1/payment-authorizations/{authorization_id}/void` | http | wasla-core | — | — | — | — |
-| `POST /v1/plans` | http | wasla-core | — | — | — | — |
+| `POST /v1/plans` | http | wasla-core | — | C:planned | — | — |
 | `POST /v1/plans/{plan_id}/activate` | http | wasla-core | — | — | — | — |
 | `POST /v1/plans/{plan_id}/retire` | http | wasla-core | — | — | — | — |
 | `POST /v1/subscription-periods/{period_id}/collect` | http | wasla-core | — | — | — | — |
-| `POST /v1/subscriptions` | http | wasla-core | — | — | — | — |
+| `POST /v1/subscriptions` | http | wasla-core | — | C:planned | — | — |
 | `POST /v1/subscriptions/{subscription_id}/cancel` | http | wasla-core | — | — | — | — |
 | `POST /v1/subscriptions/{subscription_id}/usage` | http | wasla-core | — | — | — | — |
 | `POST /v1/wallets` | http | wasla-core | — | — | — | — |

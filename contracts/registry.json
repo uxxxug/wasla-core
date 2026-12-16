@@ -1519,7 +1519,18 @@
       "owner": "wasla-core",
       "version": "v1",
       "compatibility": "OpenAPI v1: additive changes only (new optional request fields, new response fields, new operations); breaking changes require /v2 (R-2).",
-      "parties": [],
+      "parties": [
+        {
+          "repo": "wasla-move-pro",
+          "role": "consumer",
+          "status": "planned",
+          "evidence": [
+            "supabase/migrations/20261224100000_wr_91_provider_subscriptions.sql"
+          ],
+          "tests": [],
+          "note": "DEC-05 (audit 2026-12-15). Move Pro WR-91 (PR #64): the provider_subscriptions migration keeps a nullable core_plan_id for the Core plan this operation creates once Core becomes the plan source (comment at line 131). Move Pro owns plans today; no HTTP call to Core exists. Listed before #64 merges, so X1 fails until then by design."
+        }
+      ],
       "ignoreReferences": [
         {
           "repo": "wasla-tools",
@@ -1565,7 +1576,18 @@
       "owner": "wasla-core",
       "version": "v1",
       "compatibility": "OpenAPI v1: additive changes only (new optional request fields, new response fields, new operations); breaking changes require /v2 (R-2).",
-      "parties": [],
+      "parties": [
+        {
+          "repo": "wasla-move-pro",
+          "role": "consumer",
+          "status": "planned",
+          "evidence": [
+            "supabase/migrations/20261224100000_wr_91_provider_subscriptions.sql"
+          ],
+          "tests": [],
+          "note": "DEC-05 (audit 2026-12-15). Same WR-91 migration as POST /v1/plans: the path text in its comment matches this operation; no read of Core plans is wired."
+        }
+      ],
       "ignoreReferences": [
         {
           "repo": "wasla-tools",
@@ -1645,7 +1667,18 @@
       "owner": "wasla-core",
       "version": "v1",
       "compatibility": "OpenAPI v1: additive changes only (new optional request fields, new response fields, new operations); breaking changes require /v2 (R-2).",
-      "parties": []
+      "parties": [
+        {
+          "repo": "wasla-move-pro",
+          "role": "consumer",
+          "status": "planned",
+          "evidence": [
+            "supabase/migrations/20261224100000_wr_91_provider_subscriptions.sql"
+          ],
+          "tests": [],
+          "note": "DEC-05 (audit 2026-12-15). Move Pro WR-91 (PR #64): nullable core_subscription_id for the Core subscription once Core is the source (comment at line 201). Move Pro owns subscriptions today; no HTTP call to Core exists."
+        }
+      ]
     },
     {
       "id": "GET /v1/subscriptions/{subscription_id}",
