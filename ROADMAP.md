@@ -18,6 +18,18 @@ permissions: `authorize`/`hasToolPermission` use the roles of the membership in 
 measured `201` → `403` for an `org_admin` of A who is `org_member` of B) and F-AUTHZ-3 (`support_agent`, a
 platform-wide account-link reviewer role, now needs a `platform_admin` granter), and records the granter in
 the `membership.granted` audit entry. Tests: 16 cases. No contract, schema or migration change.
+
+## 2026-12-16 — Registry: Tools' malformed-target test is not a Core reference
+
+**Why:** Tools PR #29 (merged `a6f09f6`) added `tests/http-malformed-target.test.ts`, which posts to the
+Tool Plane's own `/v1/plans`. The cross-repository check (X2) then read it as an undeclared reference to
+Core's `POST /v1/plans` and `GET /v1/plans`, and "Contract registry matches all five repositories" failed
+on every Core PR (measured on #154, run 49803146373).
+**Change:** `contracts/registry.json` adds that path to `ignoreReferences` of both entries, with the same
+reason the other Tool Plane tests carry. No contract, route or party changes.
+**Measured:** `node scripts/check-contract-registry.mjs --repos` against the main of all four product
+repositories: before, 2 problems (the two X2 lines); after, "cross-repository checks passed".
+
 ## 2026-12-16 — One lock order for the legacy erasure (review on #153, adc5064)
 
 **Why:** `eraseLegacyIdentity` locked `legacy:` and then `channel:` in a second call; `registerIdentity`
