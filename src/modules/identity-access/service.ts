@@ -196,6 +196,17 @@ export class IdentityService {
     // (`channel:<type>:<external_id>`), and the link is re-read after the lock:
     // a caller that lost the race resolves the winner's identity — 200,
     // created:false — and stages nothing, emits nothing and audits nothing.
+    //
+    // ISOLATION ASSUMPTION: this re-read sees the winner's committed link only
+    // because CORE's transactions run at READ COMMITTED (PostgreSQL's default;
+    // `PgTransactionBoundary` issues a plain `begin`, so a database or role
+    // whose default_transaction_isolation is raised breaks this too), where each statement
+    // takes a fresh snapshot after the lock is granted. At REPEATABLE READ or
+    // SERIALIZABLE the snapshot is taken at the transaction's first statement
+    // (the lock call), so the loser would read "no link", insert, and fail on
+    // the unique key again, with nothing else signalling the regression. If
+    // the isolation level ever changes, this path must change with it; the
+    // herd tests in tests/account-link-race.test.ts are the alarm.
     const raced = await withTransaction(this.tx, async (uow, scope) => {
       await this.repo.lockAccountLinkKeys(scope, [`channel:${input.channel_type}:${input.external_id}`]);
       const winner = await this.repo.findLink(input.channel_type, input.external_id, scope);

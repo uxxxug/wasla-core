@@ -16,7 +16,9 @@ uses and re-reads the link inside the transaction. A caller that lost the race a
 `200, created: false` with the winner's identity and writes nothing. Two herd tests (PostgreSQL and memory)
 were added to `tests/account-link-race.test.ts`. They fail on `9c6ae5f` and pass with the fix
 (250 iterations on PostgreSQL 17.12 and 18.7). Record: `docs/governance/ACCOUNT-LINK-CONCURRENCY.md` §7. The anonymous-route
-record `docs/anonymous-privilege-escalation.md` notes the new lock and how it is bounded. No contract, schema or
+record `docs/anonymous-privilege-escalation.md` notes the new lock and how it is bounded. Review on #151: the
+fix depends on READ COMMITTED (a plain `begin`, `postgres.ts:98`). A comment at the lock and §7 say so, and
+the herd tests are the alarm if the level is ever raised. No contract, schema or
 migration change.
 ## 2026-12-16 — Registry: retire the Tools pin waiver; GET /v1/plans is an ignored reference (review on #145, #26)
 

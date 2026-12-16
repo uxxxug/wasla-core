@@ -219,6 +219,12 @@ Because the key is shared with `attemptLink`, a first contact and an account lin
 channel are serialized too. The insert-and-retry approach (`RACE_KEYS`, `isRace`) used by event delivery
 was not chosen here: it needs backoff timing to converge, where the lock makes the order deterministic.
 
+**Isolation assumption.** The re-read after the lock works because CORE runs at READ COMMITTED (PostgreSQL's default: `PgTransactionBoundary` issues a plain `begin`, `postgres.ts:98`, so a raised `default_transaction_isolation` on the database or role would break it too): each
+statement takes a new snapshot, so the statement after the lock is granted sees the winner's commit. At
+REPEATABLE READ or SERIALIZABLE the snapshot would date from the lock statement itself, the loser would
+read "no link" and fail on the unique key again. The comment at the lock in `service.ts` says this, and the
+herd tests are what would catch it.
+
 **Not covered.** `identity_legacy_idx` (`source_system, legacy_id`) can still be raced by two different
 channel accounts that carry the same `legacy_id` at the same moment. That is a data conflict, not a
 duplicate delivery, and it is out of scope here.
