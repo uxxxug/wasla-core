@@ -230,6 +230,7 @@ async function populate(core: CoreApp, store: Persistence): Promise<Population> 
       {
         city_id: cityId,
         region_id: regionId,
+        governorate_id: null,
         country_code: "SA",
         name,
         name_en: null,

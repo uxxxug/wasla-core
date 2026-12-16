@@ -195,3 +195,14 @@ the connecting superuser, applies `deploy/postgres/initdb/10-core-roles.sql` and
 `wasla_core_app` and `wasla_core_owner` can and cannot do. It changes cluster-wide roles, so it
 needs a superuser `DATABASE_URL` and skips without one; it never touches the worker database. The
 three compose-wiring cases read `deploy/compose.yaml` and run without a database.
+
+## The cluster file's rollback loop cap must exceed the migrations after 0011
+
+`tests/migration-0011-lifecycle.test.ts` rolls the schema back one migration at a
+time until it reaches 0011, with a loop cap that only exists so a runner that
+never reaches the target cannot loop forever. The cap was 20, and 0031 (the
+geography governorate tier, ADR 0034) brings the migrations after 0011 to 20, the
+loop exhausted its cap before reaching 0011 and the cluster pass failed even though nothing in
+the rollback was wrong. The cap is now 200. No assertion changed: the test still
+requires reaching exactly 0011 and still checks every refusal it checked before.
+The cap is a safety valve, not a measurement, so raising it weakens nothing.
