@@ -96,6 +96,13 @@ export const FOREIGN_KEYS = {
     fk("city_country_code_fkey", "country_code", "country"),
     fk("city_region_id_fkey", "region_id", "region"),
     fk("city_source_import_id_fkey", "source_import_id", "geography_import", true),
+    // Migration 0031: a city may name its governorate, or not yet.
+    fk("city_governorate_id_fkey", "governorate_id", "governorate", true),
+  ],
+  governorate: [
+    fk("governorate_region_id_fkey", "region_id", "region"),
+    fk("governorate_country_code_fkey", "country_code", "country"),
+    fk("governorate_source_import_id_fkey", "source_import_id", "geography_import", true),
   ],
   district: [
     fk("district_city_id_fkey", "city_id", "city"),

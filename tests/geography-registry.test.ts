@@ -60,7 +60,7 @@ describe("Saudi geography registry", () => {
     const app = core();
     const first = await seedSaudiGeography(app.geography, "seed-1");
     expect(first.outcome).toBe("applied");
-    expect(first.created).toEqual({ country: 1, regions: 13, cities: 0, districts: 0 });
+    expect(first.created).toEqual({ country: 1, regions: 13, governorates: 0, cities: 0, districts: 0 });
     const country = (await app.geography.countries())[0];
     expect(country?.country_code).toBe("SA");
     expect(country?.default_currency).toBe("SAR");
@@ -73,7 +73,7 @@ describe("Saudi geography registry", () => {
     // A region the registry names is a region the reference data answers for.
     const second = await seedSaudiGeography(app.geography, "seed-2");
     expect(second.outcome).toBe("unchanged");
-    expect(second.created).toEqual({ country: 0, regions: 0, cities: 0, districts: 0 });
+    expect(second.created).toEqual({ country: 0, regions: 0, governorates: 0, cities: 0, districts: 0 });
     expect(await app.geography.regions("SA")).toEqual(regions);
 
     // The registry deliberately carries no cities: seeding must not fabricate

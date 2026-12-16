@@ -434,6 +434,7 @@ describe.each(harnesses)("%s adapters", (_name, harness) => {
       const city = {
         city_id: randomUUID(),
         region_id: region.region_id,
+        governorate_id: null as string | null,
         country_code: "SA",
         name: "Jeddah",
         name_en: "Jeddah" as string | null,
