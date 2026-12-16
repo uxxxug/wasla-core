@@ -196,3 +196,42 @@ a 200+ run record here. The rows above replace them with measured runs.
 
 Environment: PostgreSQL 18.7 local (`initdb`, defaults; review runs on 2026-12-13 with 2 CPUs shared), Node 26.15.0; CI runs
 the same files on PostgreSQL 17 in `Verify against PostgreSQL`.
+
+## 7. First contact: `POST /v1/identities` (2026-12-16)
+
+**Observed.** Core `main` `9c6ae5f`, CI run 49735968672, job *Consumer compatibility (wasla-market
+core-e2e)*: Market's S18 (`packages/core-client/src/__tests__/core.integration.test.ts:148`) sends eight
+simultaneous `POST /v1/identities` for one new Telegram account and failed with `core circuit is open`.
+Reproduced locally against the same build: 40 rounds of 8 gave `{200: 14, 201: 15, 500: 91}` (plus 429s
+once the 120/min write budget ran out). Each 500 opens Market's breaker by one step; five open it.
+
+**Root cause.** `IdentityService.registerIdentity` read the link with `findLink` outside any
+transaction, then inserted identity, principal and link in a transaction that took no lock. Every caller
+that read "no link" before the winner committed inserted too, and lost on
+`UNIQUE (channel_type, external_id)` (`identity_link_channel_type_external_id_key`). Nothing caught that
+error on this path, so it reached the router as `500 internal`.
+
+**Fix.** The fast-path read is unchanged. The write transaction first takes
+`lockAccountLinkKeys(scope, ["channel:<type>:<external_id>"])`, the same key `attemptLink` (§4) takes for
+a channel, then re-reads the link on the transaction's connection. If a link exists, the transaction
+stages, emits and audits nothing, and the caller answers `200, created: false` with the winner's identity.
+Because the key is shared with `attemptLink`, a first contact and an account link that creates the same
+channel are serialized too. The insert-and-retry approach (`RACE_KEYS`, `isRace`) used by event delivery
+was not chosen here: it needs backoff timing to converge, where the lock makes the order deterministic.
+
+**Isolation assumption.** The re-read after the lock works because CORE runs at READ COMMITTED (PostgreSQL's default: `PgTransactionBoundary` issues a plain `begin`, `postgres.ts:98`, so a raised `default_transaction_isolation` on the database or role would break it too): each
+statement takes a new snapshot, so the statement after the lock is granted sees the winner's commit. At
+REPEATABLE READ or SERIALIZABLE the snapshot would date from the lock statement itself, the loser would
+read "no link" and fail on the unique key again. The comment at the lock in `service.ts` says this, and the
+herd tests are what would catch it.
+
+**Not covered.** `identity_legacy_idx` (`source_system, legacy_id`) can still be raced by two different
+channel accounts that carry the same `legacy_id` at the same moment. That is a data conflict, not a
+duplicate delivery, and it is out of scope here.
+
+| What | Code | Runs | Result |
+|---|---|---|---|
+| New herd tests (PostgreSQL + memory) | `main` `9c6ae5f` (before) | 1 | **2 failed**: `[201, 500 ×7]` |
+| `tests/account-link-race.test.ts`, 19 tests, `WASLA_RACE_ITERATIONS=250` | this fix, PostgreSQL 17.12 | 1 | 19 passed |
+| same | this fix, PostgreSQL 18.7 | 1 | 19 passed |
+| Mutation: the new lock removed | this fix | 1 | both herd tests fail `[201, 500 ×7]` |
