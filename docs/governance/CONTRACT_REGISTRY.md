@@ -138,13 +138,13 @@
 | `POST /v1/payment-authorizations/{authorization_id}/capture` | http | core | v1 | core | لا مستهلك خارجي | — | — |
 | `POST /v1/payment-authorizations/{authorization_id}/refund` | http | core | v1 | core | لا مستهلك خارجي | — | — |
 | `POST /v1/payment-authorizations/{authorization_id}/void` | http | core | v1 | core | لا مستهلك خارجي | — | — |
-| `POST /v1/plans` | http | core | v1 | core | لا مستهلك خارجي | — | — |
+| `POST /v1/plans` | http | core | v1 | core | move-pro (planned) | — | — |
 | `POST /v1/plans/{plan_id}/activate` | http | core | v1 | core | لا مستهلك خارجي | — | — |
 | `POST /v1/plans/{plan_id}/retire` | http | core | v1 | core | لا مستهلك خارجي | — | — |
 | `POST /v1/sessions` | http | core | v1 | core | market (deferred) | trust (test-only) | trust:`tests/core-live/real-core.test.ts`<br>trust:`tests/core-live/identity-events.test.ts`<br>trust:`tests/core-live/account-links.test.ts` |
 | `POST /v1/sessions/revoke` | http | core | v1 | core | market (deferred) | trust (test-only) | trust:`tests/core-live/real-core.test.ts` |
 | `POST /v1/subscription-periods/{period_id}/collect` | http | core | v1 | core | لا مستهلك خارجي | — | — |
-| `POST /v1/subscriptions` | http | core | v1 | core | لا مستهلك خارجي | — | — |
+| `POST /v1/subscriptions` | http | core | v1 | core | move-pro (planned) | — | — |
 | `POST /v1/subscriptions/{subscription_id}/cancel` | http | core | v1 | core | لا مستهلك خارجي | — | — |
 | `POST /v1/subscriptions/{subscription_id}/usage` | http | core | v1 | core | لا مستهلك خارجي | — | — |
 | `POST /v1/tools/access/check` | http | core | v1 | core | tools (implemented) | — | tools:`tests/tool-access.test.ts`<br>tools:`tests/contract-parity.test.ts` |

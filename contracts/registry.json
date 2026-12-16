@@ -1519,7 +1519,18 @@
       "owner": "wasla-core",
       "version": "v1",
       "compatibility": "OpenAPI v1: additive changes only (new optional request fields, new response fields, new operations); breaking changes require /v2 (R-2).",
-      "parties": [],
+      "parties": [
+        {
+          "repo": "wasla-move-pro",
+          "role": "consumer",
+          "status": "planned",
+          "evidence": [
+            "supabase/migrations/20261224100000_wr_91_provider_subscriptions.sql"
+          ],
+          "tests": [],
+          "note": "DEC-05 (audit 2026-12-15). Move Pro WR-91 (PR #64, merged a3daff7d): the provider_subscriptions migration keeps a nullable core_plan_id for the Core plan this operation creates once Core becomes the plan source (comment at line 131). Move Pro owns plans today; no HTTP call to Core exists."
+        }
+      ],
       "ignoreReferences": [
         {
           "repo": "wasla-tools",
@@ -1567,6 +1578,11 @@
       "compatibility": "OpenAPI v1: additive changes only (new optional request fields, new response fields, new operations); breaking changes require /v2 (R-2).",
       "parties": [],
       "ignoreReferences": [
+        {
+          "repo": "wasla-move-pro",
+          "path": "supabase/migrations/20261224100000_wr_91_provider_subscriptions.sql",
+          "reason": "path text of POST /v1/plans in a migration comment only; Move Pro has no intent to read Core plans (review on Core #145)"
+        },
         {
           "repo": "wasla-tools",
           "path": "src/server.ts",
@@ -1645,7 +1661,18 @@
       "owner": "wasla-core",
       "version": "v1",
       "compatibility": "OpenAPI v1: additive changes only (new optional request fields, new response fields, new operations); breaking changes require /v2 (R-2).",
-      "parties": []
+      "parties": [
+        {
+          "repo": "wasla-move-pro",
+          "role": "consumer",
+          "status": "planned",
+          "evidence": [
+            "supabase/migrations/20261224100000_wr_91_provider_subscriptions.sql"
+          ],
+          "tests": [],
+          "note": "DEC-05 (audit 2026-12-15). Move Pro WR-91 (PR #64): nullable core_subscription_id for the Core subscription once Core is the source (comment at line 201). Move Pro owns subscriptions today; no HTTP call to Core exists."
+        }
+      ]
     },
     {
       "id": "GET /v1/subscriptions/{subscription_id}",
@@ -2316,16 +2343,5 @@
       "pattern": "\"commit\":\\s*\"([0-9a-f]{40})\""
     }
   ],
-  "waivers": [
-    {
-      "kind": "pin",
-      "repo": "wasla-tools",
-      "coreSha": "d329b7d76b8ebb3ec13e3bc2d9c29596d65fd1b2",
-      "contracts": [
-        "POST /v1/tools/access/check"
-      ],
-      "reason": "Additive only: a new operation POST /v1/tools/access/check and a new ToolPermission schema for the Tool Plane; no existing operation, field or enum changes. The consumer bumps its Core pin or refreshes its copy in its own PR, which retires this waiver.",
-      "expires": "2026-12-27"
-    }
-  ]
+  "waivers": []
 }
