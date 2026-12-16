@@ -20,6 +20,8 @@ import {
 	VERIFIER_PATHS,
 	headResolution,
 	publishPlan,
+	mergeGroupRef,
+	expectedGateEvent,
 	main,
 } from "./integrity.mjs";
 
@@ -623,4 +625,110 @@ test("PROBE: main() publishes a completed verdict and completes the stale in-pro
 test("SOURCE: the verifier never writes an in_progress check run", () => {
 	const src = readFileSync(join(HERE, "integrity.mjs"), "utf8");
 	assert.ok(!/status\s*=\s*"in_progress"|status:\s*"in_progress"/.test(src));
+});
+
+// ── 1.3.0: Merge Queue (merge_group) ──
+const MG_BASE = "b".repeat(40);
+const MG_REF = `gh-readonly-queue/main/pr-7-${MG_BASE}`;
+test("mergeGroupRef: a merge-queue ref names its base and PR; anything else is null", () => {
+	assert.deepEqual(mergeGroupRef(MG_REF), { baseRef: "main", prNumber: 7, baseSha: MG_BASE });
+	assert.deepEqual(mergeGroupRef(`refs/heads/${MG_REF}`), { baseRef: "main", prNumber: 7, baseSha: MG_BASE });
+	assert.deepEqual(mergeGroupRef(`gh-readonly-queue/release/x/pr-12-${MG_BASE}`).baseRef, "release/x");
+	for (const bad of ["main", "feat/x", `gh-readonly-queue/main/pr-0-${MG_BASE}`, `gh-readonly-queue/main/pr-7-${"b".repeat(39)}`, `gh-readonly-queue/main/pr-7`, `x/gh-readonly-queue/main/pr-7-${MG_BASE}`, "", null, undefined])
+		assert.equal(mergeGroupRef(bad), null, String(bad));
+});
+test("expectedGateEvent: pull_request stays pull_request; merge_group only on a merge-queue ref; others refused", () => {
+	assert.deepEqual(expectedGateEvent({ event: "pull_request", headBranch: "feat/x" }), { event: "pull_request" });
+	assert.deepEqual(expectedGateEvent({ event: undefined }), { event: "pull_request" });
+	assert.equal(expectedGateEvent({ event: "merge_group", headBranch: MG_REF }).event, "merge_group");
+	assert.match(expectedGateEvent({ event: "merge_group", headBranch: "feat/x" }).error, /not a merge-queue ref/);
+	for (const e of ["push", "workflow_dispatch", "pull_request_target", "schedule"])
+		assert.match(expectedGateEvent({ event: e, headBranch: MG_REF }).error, /fail-closed/, e);
+});
+const mgSuite = { 1: { path: GATE, event: "merge_group", head_sha: "h".repeat(40) } };
+test("merge-group verdict: genuine merge_group runs of the pinned workflow → pass", () => {
+	const d = evaluateDynamic({ pins: PINS, headSha: "h".repeat(40), checkRuns: [ok(1, "doc-gate"), ok(2, "doc-gate-selftest")], suiteRuns: mgSuite, statuses: [], gateEvent: "merge_group" });
+	assert.equal(verdict({ errors: [], notes: [] }, d).conclusion, "success");
+});
+test("PROBE: merge-group verdict refuses pull_request-run results, and a PR verdict refuses merge_group-run results", () => {
+	const a = evaluateDynamic({ pins: PINS, headSha: "h".repeat(40), checkRuns: [ok(1, "doc-gate"), ok(2, "doc-gate-selftest")], suiteRuns: genuineSuite, statuses: [], gateEvent: "merge_group" });
+	assert.equal(verdict({ errors: [], notes: [] }, a).conclusion, "failure");
+	assert.match(a.errors.join("\n"), /does not come from a merge_group run/);
+	const b = evaluateDynamic({ pins: PINS, headSha: "h".repeat(40), checkRuns: [ok(1, "doc-gate"), ok(2, "doc-gate-selftest")], suiteRuns: mgSuite, statuses: [] });
+	assert.equal(verdict({ errors: [], notes: [] }, b).conclusion, "failure");
+	assert.match(b.errors.join("\n"), /does not come from a pull_request run/);
+});
+test("PROBE: merge-group verdict — a doc-gate run from another workflow on the queue head → fail", () => {
+	const d = evaluateDynamic({ pins: PINS, headSha: "h".repeat(40), checkRuns: [ok(1, "doc-gate"), ok(2, "doc-gate-selftest"), ok(3, "doc-gate", 9)], suiteRuns: { ...mgSuite, 9: { path: ".github/workflows/ci.yml", event: "merge_group", head_sha: "h".repeat(40) } }, statuses: [], gateEvent: "merge_group" });
+	assert.match(d.errors.join("\n"), /impersonation/);
+});
+
+async function mergeGroupMain(suiteEvent, headBranchFn) {
+	const { mkdtempSync, mkdirSync, writeFileSync, copyFileSync } = await import("node:fs");
+	const { tmpdir } = await import("node:os");
+	const { execFileSync } = await import("node:child_process");
+	const g = (cwd, ...a) => execFileSync("git", a, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
+	const root = mkdtempSync(join(tmpdir(), "integrity-mq-"));
+	const work = join(root, "work");
+	const pins = JSON.parse(readFileSync(join(HERE, "WORKFLOW_PINS.json"), "utf8"));
+	g(root, "init", "-q", "-b", "main", work);
+	g(work, "config", "user.email", "t@example.invalid");
+	g(work, "config", "user.name", "t");
+	for (const p of [PINS_PATH, ...Object.keys(pins.pinned), ...Object.keys(pins.verifier)]) {
+		mkdirSync(dirname(join(work, p)), { recursive: true });
+		copyFileSync(join(ROOT, p), join(work, p));
+	}
+	g(work, "add", "-A");
+	g(work, "commit", "-qm", "base");
+	const base = g(work, "rev-parse", "HEAD");
+	writeFileSync(join(work, "a.txt"), "queued change\n");
+	g(work, "add", "-A");
+	g(work, "commit", "-qm", "merge group");
+	const head = g(work, "rev-parse", "HEAD");
+	g(work, "reset", "-q", "--hard", base);
+	const origin = join(root, "origin.git");
+	g(root, "clone", "-q", "--bare", "--no-local", work, origin);
+	const headBranch = headBranchFn(base);
+	g(work, "push", "-q", origin, `${head}:refs/heads/${headBranch}`);
+	const clone = join(root, "clone");
+	g(root, "clone", "-q", "--no-local", origin, clone);
+	const calls = [];
+	const origFetch = globalThis.fetch;
+	globalThis.fetch = async (url, init = {}) => {
+		const u = String(url);
+		calls.push({ url: u, method: init.method || "GET", body: init.body ? JSON.parse(init.body) : null });
+		let json = {};
+		if (u.includes("/check-runs?check_name=")) json = { check_runs: [] };
+		else if (u.includes(`/commits/${head}/check-runs`)) json = { check_runs: [ok(1, "doc-gate"), ok(2, "doc-gate-selftest")] };
+		else if (u.includes("/actions/runs?check_suite_id=1")) json = { workflow_runs: [{ path: GATE, event: suiteEvent, head_sha: head }] };
+		else if (u.includes("/statuses")) json = [];
+		return new Response(JSON.stringify(json), { status: 200, headers: { "content-type": "application/json" } });
+	};
+	const orig = console.log, origErr = console.error;
+	console.log = () => {};
+	console.error = () => {};
+	let code;
+	try {
+		code = await main(["--repo-dir", clone, "--repo", "o/r", "--head", head, "--event", "merge_group", "--head-branch", headBranch]);
+	} finally {
+		console.log = orig;
+		console.error = origErr;
+		globalThis.fetch = origFetch;
+	}
+	return { code, posts: calls.filter((c) => c.method === "POST"), calls };
+}
+test("PROBE: main() on a merge_group run publishes success on the queue head only for merge_group results", async () => {
+	const good = await mergeGroupMain("merge_group", (b) => `gh-readonly-queue/main/pr-7-${b}`);
+	assert.equal(good.code, 0);
+	assert.equal(good.posts.length, 1);
+	assert.equal(good.posts[0].body.conclusion, "success", JSON.stringify(good.posts[0].body.output));
+	assert.ok(!good.calls.some((c) => /\/pulls\?state=open/.test(c.url)), "a queue head is never matched to an open PR by SHA");
+	const forged = await mergeGroupMain("pull_request", (b) => `gh-readonly-queue/main/pr-7-${b}`);
+	assert.equal(forged.posts.length, 1);
+	assert.equal(forged.posts[0].body.conclusion, "failure");
+});
+test("PROBE: main() refuses a merge_group run on a branch that is not a merge-queue ref (no verdict, exit 2)", async () => {
+	const r = await mergeGroupMain("merge_group", () => "feat/not-a-queue");
+	assert.equal(r.code, 2);
+	assert.equal(r.posts.length, 0);
 });
