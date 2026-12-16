@@ -109,6 +109,7 @@ function identityLink(identityId: string, externalId = randomUUID()) {
     external_id: externalId,
     verified_at: null,
     created_at: AT,
+    erasure_requested_at: null,
   };
 }
 
@@ -242,6 +243,7 @@ describe.each(harnesses)("%s adapters", (_name, harness) => {
         external_id: "tg-1",
         verified_at: null,
         created_at: AT,
+        erasure_requested_at: null,
       };
       await backend.identity.insertLink(link, NO_SCOPE);
       expect(await backend.identity.findLink("telegram", "tg-1")).toEqual(link);
