@@ -5,6 +5,21 @@
 > `docs/governance/DOCUMENTATION_RULE.md`. This file is the Core ledger the gate requires for every
 > implementation change.
 
+## 2026-12-16 — Registry: declare the Move Pro references added by move-pro#63
+
+**Why:** `waslah-app/move-pro#63` (merged `d0d5dd59`) added Move Pro's account-link client, its core-live
+test and the CI bootstrap `scripts/ci/core-live-up.sh`. X2 of "Contract registry (cross-repository)"
+then failed on Core main at `1c8abd5` (run after #154) with 11 undeclared Move Pro references, so it
+fails on every Core PR.
+**Change:** `contracts/registry.json` only. The two Move Pro test files are declared under `test-only`
+parties: one existing (`GET /v1/account-links/{account_id}`) and one new
+(`GET /v1/account-link-review-cases/{review_case_id}`). The CI seeding script, the reviewer steps in the
+core-live test, the path-prefix constant and a migration comment go to `ignoreReferences`, each with its
+reason. No contract file, route or existing party status changes. `docs/governance/CONTRACT_REGISTRY.md`
+§2 (generated) and §3 record it.
+**Measured:** `node scripts/check-contract-registry.mjs --repos` against the mains of market `cfa1d96`, move-pro
+`d0d5dd59`, trust `c90158d` and tools `f3ca8d6`: before, 11 problems; after, "cross-repository checks passed".
+
 ## 2026-12-16 — Identity: role ceiling on POST /v1/memberships (audit F-AUTHZ-1)
 
 **Why:** platform audit 2026-12-16 measured on `main` `de51944` that an `org_admin` could grant
