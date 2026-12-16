@@ -196,3 +196,14 @@ The rule is that such a probe uses a key reserved to it (`FK_PROBE_COUNTRY = "QX
 and checks the key is absent first, failing with a named collision rather than
 a wrong verdict. To reproduce an order dependence, run the two files with
 `--no-file-parallelism` in the suspected order. See `docs/foreign-key-parity.md`.
+
+## The cluster file's rollback loop cap must exceed the migrations after 0011
+
+`tests/migration-0011-lifecycle.test.ts` rolls the schema back one migration at a
+time until it reaches 0011, with a loop cap that only exists so a runner that
+never reaches the target cannot loop forever. The cap was 20, and 0031 (the
+geography governorate tier, ADR 0034) brings the migrations after 0011 to 20, the
+loop exhausted its cap before reaching 0011 and the cluster pass failed even though nothing in
+the rollback was wrong. The cap is now 200. No assertion changed: the test still
+requires reaching exactly 0011 and still checks every refusal it checked before.
+The cap is a safety valve, not a measurement, so raising it weakens nothing.
