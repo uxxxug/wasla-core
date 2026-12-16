@@ -22,6 +22,8 @@ parties on `POST /v1/account-links/erase`, Move Pro on the new route. Generated 
 a five-round race of MOVE's release against a Market erasure. Route counts 65→66 authenticated,
 39→40 writes, 69→70 scenario answers.
 **Open:** Trust/Move Pro adoption on their main; Move replay after release; see ADR 0035 §Not covered.
+**Registry note (`f8bbf5a`):** the Trust party cites waslah-app/trust PR #100 and its ledger migration
+`migrations/0013_core_erasure_ledger.sql` (0011/0012 belong to Trust #92).
 
 ## 2026-12-16 — Erasing the contact basis CORE keeps for a product account (ADR 0035, proposed)
 
