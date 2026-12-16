@@ -2343,5 +2343,14 @@
       "pattern": "\"commit\":\\s*\"([0-9a-f]{40})\""
     }
   ],
-  "waivers": []
+  "waivers": [
+    {
+      "kind": "vendored",
+      "repo": "wasla-move-pro",
+      "path": "docs/contracts/core/transport/core-v1.yaml",
+      "coreSha": "1e817af5a20522db7c1bfbcfea4ae5f007a58899",
+      "reason": "Core #152 adds a 409 response to POST /v1/identities (additive). Move Pro can only re-vendor after #152 merges, because its freshness step reads Core main; this covers the window between the two merges and is removed in the follow-up once Move Pro refreshes.",
+      "expires": "2026-12-30"
+    }
+  ]
 }

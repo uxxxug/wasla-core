@@ -15,7 +15,10 @@ under an advisory lock on `legacy:<source_system>:<legacy_id>` with the channel 
 channels get one `201` and the rest `409`. `409` added to the contract with a driver in
 `tests/documented-conflicts.test.ts`. **Evidence:** `tests/identity-legacy-conflict.test.ts`
 committed failing first (memory and PostgreSQL), passing after; three mutations each fail it.
-**Open for review:** an identity with no legacy key does not adopt one from this path.
+**Open for review:** an identity with no legacy key does not adopt one from this path. **Registry:** Move Pro vendors `core-v1.yaml` and
+its freshness step reads Core `main`, so it can only re-vendor after this merges; a `vendored` waiver
+(pinned to `1e817af`, expires 2026-12-30) covers that window in `contracts/registry.json`, and a
+follow-up removes it once Move Pro refreshes.
 
 ## 2026-12-16 — Identity: concurrent first contact answers 200, not 500
 

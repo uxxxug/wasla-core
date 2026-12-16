@@ -139,3 +139,8 @@ cluster pass, all green. Without a database: 806 passed, 147 skipped.
 or that another identity already owns, is refused and writes nothing. Both
 refusals are `retryable: false` — retrying cannot change who owns the key. See
 `docs/anonymous-privilege-escalation.md` and `docs/documented-conflicts.md`.
+
+Move Pro vendors this contract. Until it re-vendors from the merge of this
+change, `contracts/registry.json` carries one `vendored` waiver for
+`docs/contracts/core/transport/core-v1.yaml` at `1e817af` (additive only,
+expires 2026-12-30); the follow-up that removes it is part of the same track.
