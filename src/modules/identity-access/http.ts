@@ -159,7 +159,7 @@ export function registerIdentityRoutes(
       principal_id: ctx.input.requiredText("principal_id"),
       channel_type: ctx.input.requiredText("channel_type") as ChannelType,
       correlation_id: ctx.correlation_id,
-      issued_by: { actor_type: "principal", actor_id: issuer.principal_id },
+      issued_by: { actor_type: "principal", actor_id: issuer.principal_id, roles: issuer.roles },
     });
     return {
       status: 201,
