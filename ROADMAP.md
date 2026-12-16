@@ -15,8 +15,9 @@ breaker. Measured locally: 91 of 320 answers were 500.
 uses and re-reads the link inside the transaction. A caller that lost the race answers
 `200, created: false` with the winner's identity and writes nothing. Two herd tests (PostgreSQL and memory)
 were added to `tests/account-link-race.test.ts`. They fail on `9c6ae5f` and pass with the fix
-(250 iterations on PostgreSQL 17.12 and 18.7). Record: `docs/governance/ACCOUNT-LINK-CONCURRENCY.md` §7.
-No contract, schema or migration change.
+(250 iterations on PostgreSQL 17.12 and 18.7). Record: `docs/governance/ACCOUNT-LINK-CONCURRENCY.md` §7. The anonymous-route
+record `docs/anonymous-privilege-escalation.md` notes the new lock and how it is bounded. No contract, schema or
+migration change.
 
 ## 2026-12-15 — Registry: declare Move Pro as planned consumer of plans and subscriptions (DEC-05)
 
