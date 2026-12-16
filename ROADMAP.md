@@ -79,6 +79,23 @@ activation are owner decisions. No product calls the route yet; Trust is next.
 - Mutations: 5 of 6 caught. The basis-level active check survives because the identity-level check
   covers the same cases; it is kept as a second layer.
 
+## 2026-12-16 — Identity: platform operator surfaces need platform_admin (audit F-AUTHZ-4)
+
+**Why:** measured on `main` `aa670d7` (memory backend, through `core.router.handle`): routes that are not about
+one organization called `requirePrincipal` with no organization, which checks only the union of the caller's
+roles. `organization.write` is held by every `org_admin` and `organization.read` by every `org_member`, so an
+`org_admin` of tenant A registered `https://attacker.example/hook` for `core.payment.captured` (`201`, a
+platform-wide event feed), paused or resumed any subscriber, and renamed country `SA` with currency `USD`
+(`201`); an `org_member` of A listed tenant B's notifications and recipients and the delivery queue (`200`).
+**Change:** new `requirePlatformOperator` (identity-access/http.ts) — the permission plus `platform_admin`.
+Applied to all five `/v1/event-subscriptions*` and `/v1/event-deliveries/undelivered` routes, the four
+geography reference writes, the notification log, recipient listing and recipient deactivation. Registering a
+recipient for one organization now needs `organization.write` **in that organization**; a platform-wide
+recipient needs `platform_admin`. Geography reads are unchanged. Every caller found in Market, Move Pro, Trust
+and the Core stack scripts already uses a `platform_admin` operator credential for these routes. New
+`tests/platform-operator-surfaces.test.ts` (8 cases; 7 fail on `aa670d7`, 8 pass on the head). No contract,
+schema or migration change. Independent of #154 (F-AUTHZ-1/2/3).
+
 ## 2026-12-16 — Identity: concurrent first contact answers 200, not 500
 
 **Why:** Core `main` `9c6ae5f` failed *Consumer compatibility (wasla-market core-e2e)* in run
