@@ -304,7 +304,9 @@ describe.skipIf(!url)("column parity against the live schema", () => {
     // `source_import_id`), 1 on `service_area`, 8 on `district` and 14 on
     // `geography_import`. 404 since 0030 (finance books, ADR 0029): 6 on
     // `finance_account`, 16 on `finance_journal`, 5 on `finance_journal_line`.
-    expect(columns.length, "no columns read: the gate would pass vacuously").toBe(404);
+    // 431 since 0032 (finance documents, ADR 0029): 17 on `finance_document`,
+    // 10 on `finance_provider_event`.
+    expect(columns.length, "no columns read: the gate would pass vacuously").toBe(431);
     const problems: string[] = [];
     for (const column of columns) {
       const shapes = COLUMN_SHAPES[column.table] ?? [];
@@ -401,7 +403,8 @@ describe.skipIf(!url)("column parity against the live schema", () => {
     // column (6 + 5), and 12 of `finance_journal`'s 16 — the four nullable ones
     // are the settlement it may not have yet, and the reversal target, reason
     // and predecessor that only a reversal or a non-genesis journal carries.
-    expect(live).toBe(305);
+    // 322 since 0032: 11 not-null on `finance_document`, 6 on `finance_provider_event`.
+    expect(live).toBe(322);
   });
 
   it("raises the same message the database raises for the same bad value", async () => {

@@ -70,5 +70,7 @@ Each is probed on both backends in the parity suites; behaviour in `tests/financ
 HTTP routes and contract changes (would touch core-v1 and the X3 vendored copy — owner window
 needed); events; invoices, refunds and disputes as business objects; reconciliation; the payment
 layer (Tap/Moyasar); any rate, price or fee. (The currency-exponent table, rounding modes, charge
-engine and posting templates followed on 2026-12-13 — `docs/finance-charges.md`.) Migrating the wallet ledger's
+engine and posting templates followed on 2026-12-13 — `docs/finance-charges.md`; invoices, refunds,
+disputes, settlements, reconciliation and the sandbox payment layer followed in migration 0032 —
+`docs/finance-documents.md`.) Migrating the wallet ledger's
 history into the books is not planned here.

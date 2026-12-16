@@ -5,6 +5,163 @@
 > `docs/governance/DOCUMENTATION_RULE.md`. This file is the Core ledger the gate requires for every
 > implementation change.
 
+## 2026-12-16 — Identity: concurrent first contact answers 200, not 500
+
+**Why:** Core `main` `9c6ae5f` failed *Consumer compatibility (wasla-market core-e2e)* in run
+49735968672: Market S18's eight simultaneous `POST /v1/identities` for one new channel account got
+`500 internal` on the losers of `UNIQUE (channel_type, external_id)`, which opened Market's circuit
+breaker. Measured locally: 91 of 320 answers were 500.
+**Change:** `IdentityService.registerIdentity` takes the channel advisory key `AccountLinkService` already
+uses and re-reads the link inside the transaction. A caller that lost the race answers
+`200, created: false` with the winner's identity and writes nothing. Two herd tests (PostgreSQL and memory)
+were added to `tests/account-link-race.test.ts`. They fail on `9c6ae5f` and pass with the fix
+(250 iterations on PostgreSQL 17.12 and 18.7). Record: `docs/governance/ACCOUNT-LINK-CONCURRENCY.md` §7. The anonymous-route
+record `docs/anonymous-privilege-escalation.md` notes the new lock and how it is bounded. Review on #151: the
+fix depends on READ COMMITTED (a plain `begin`, `postgres.ts:98`). A comment at the lock and §7 say so, and
+the herd tests are the alarm if the level is ever raised. No contract, schema or
+migration change.
+## 2026-12-16 — Registry: retire the Tools pin waiver; GET /v1/plans is an ignored reference (review on #145, #26)
+
+**Why:** Tools #26 merged (`4d7effbd`), moving the Tools pin to `ebfad787`. The `wasla-tools` pin
+waiver (expires 2026-12-27) then matched nothing, and `main` (`9c6ae5fd`) failed
+"Contract registry matches all five repositories" with `W waiver[0] pin wasla-tools: matches nothing`
+(measured locally with the five default branches). The review approving #145 (`64ff2eaf`) also noted
+that the `POST /v1/plans` note still said X1 fails until Move Pro #64 merges (#64 merged as `a3daff7d`),
+and that `GET /v1/plans` was declared a Move Pro `planned` consumer only because the path text
+matched a migration comment, with no read intent.
+**Change:** `contracts/registry.json`: `waivers` is empty; the `POST /v1/plans` note drops the stale X1
+sentence; `GET /v1/plans` has no Move Pro party and instead an `ignoreReferences` entry with a reason.
+`POST /v1/plans` and `POST /v1/subscriptions` stay `planned`. Generated tables in
+`docs/governance/CONTRACT_REGISTRY.md` §2 and `docs/integration-matrix.md` §2 regenerated.
+`tests/contract-registry.test.ts` adds two cases: the path-text match must stay an ignored reference
+(not a party), and an ignored reference without a reason is refused.
+**Measured:** `node scripts/check-contract-registry.mjs --repos <five default branches> --base auto`
+returns `104 entries, 104 published contracts, cross-repository checks passed`.
+
+## 2026-12-15 — Registry: declare Move Pro as planned consumer of plans and subscriptions (DEC-05)
+
+> **Update 2026-12-16:** Move Pro #64 merged (`a3daff7d`) and this PR merged as `9c6ae5fd`; the "open" and "X1 fails" wording below is historical.
+
+**Why:** Move Pro #64 (WR-91, open) adds
+`supabase/migrations/20261224100000_wr_91_provider_subscriptions.sql`, whose comments name
+`POST /v1/plans` (line 131) and `POST /v1/subscriptions` (line 201) as the Core source a future move
+would use; the path text also matches `GET /v1/plans`. Without a party, X2 fails on every Core PR as
+soon as #64 merges (measured against the #64 head: 3 X2 problems).
+**Change:** `contracts/registry.json` lists `wasla-move-pro` as `consumer`, status `planned`, evidence
+that migration, with a note that Move Pro owns plans and subscriptions today and no HTTP call exists.
+This does not move data ownership; that stays an owner decision. `docs/governance/CONTRACT_REGISTRY.md`
+§2 and `docs/integration-matrix.md` §2 regenerated.
+**Order:** X1 requires a listed path to exist on the consumer's default branch, and X2 requires every
+reference to be listed, so neither PR can merge first with the registry check green. Against Move Pro
+`main` this PR fails X1 (3 problems) until #64 merges; once #64 is on `main` this PR is green and
+should merge next. Measured with the #64 head and #143 merged locally: `104 entries, 104 published
+contracts, cross-repository checks passed`.
+
+## 2026-12-15 — Registry: declare Move Pro as consumer of the regions read
+
+**Why:** Move Pro #62 (WR-88, merged `c4d3ca1b`) added
+`packages/domain/geo/core-geography-link.ts`, which names
+`GET /v1/geography/countries/{country_code}/regions` and its `Region` schema. The registry had no
+party for it, so X2 failed "Contract registry matches all five repositories" on every Core PR
+(seen on #141 and #131 after #142, run 49524323969).
+**Change:** `contracts/registry.json` lists `wasla-move-pro` as `consumer`, status `planned`,
+evidence `packages/domain/geo/core-geography-link.ts`, with a note that the HTTP call is not wired
+yet. (Review on `499a5a2f`: `test-only` would have exempted Move Pro from X4 pin staleness although
+the file is production code that depends on the `Region` shape; `planned` keeps X2 satisfied and
+Move Pro inside X4.) `docs/governance/CONTRACT_REGISTRY.md` §2 and `docs/integration-matrix.md` §2 regenerated.
+**Measured:** `node scripts/check-contract-registry.mjs --repos <the four default branches>
+--base auto` returns `104 entries, 104 published contracts, cross-repository checks passed`.
+
+## 2026-12-15 — Registry: retire the Move Pro vendored-copy waiver
+
+**Why:** Move Pro #69 (merged `a28d680b`) re-copied `docs/contracts/core/transport/core-v1.yaml`
+from Core, so the vendored copy is byte-identical to HEAD again. The waiver for that drift then
+matched nothing, and X3 refuses an unused waiver (`W waiver[1] vendored wasla-move-pro: matches
+nothing`), which failed "Contract registry matches all five repositories" on every Core PR (first
+seen on #141, run 49515581561).
+**Change:** the `vendored` / `wasla-move-pro` entry is removed from `contracts/registry.json`
+`waivers`. The Tools `pin` waiver still matches (Tools pin `d329b7d7`) and is kept until it expires
+on 2026-12-27 or Tools raises its pin.
+**Measured:** `node scripts/check-contract-registry.mjs --repos <the four default branches>
+--base auto` returns `104 entries, 104 published contracts, cross-repository checks passed`.
+
+## 2026-12-13 — Finance wired into the composition root (directive §6.2)
+
+**Why:** #134 added `FinanceDocumentsService` and the Tap/Moyasar gateway, and migration 0030's
+`FinanceBooksService` was already on main, but `src/app.ts` constructed none of them: the finance
+layer existed only in tests. Nothing decided which book a caller may use, which pricing mode
+applies, or what happens with no provider configured.
+
+**What:** `createCoreApp` builds the books, documents and gateway on the shared bundle and exposes
+`app.finance` (`FinanceAccess`, `src/modules/payments/finance-access.ts`): the book is derived from
+the caller's service credential (ADR 0029 §2), anything else is `forbidden`; another book's document
+is `not_found`; only documents are writable (no raw journals); invoices are priced in the
+deployment's `chargeMode` (`production` by default); payments come from `parsePaymentsConfig(env)`
+in `startHttp` and default to `disabled`; provider operations answer `unavailable` before any call
+when disabled or unconfigured while the books keep working; a provider payment cannot be refunded
+by hand. Domain refusals map to the platform vocabulary with `details.reason`. The legacy wallet
+ledger is untouched and the new surface does not consume `move.payment.provider_*`.
+
+**Not done (deliberately):** no HTTP route or OpenAPI operation yet (needs a contract change and
+consumer waivers); no production payments (no setting enables them); same-key concurrent provider
+refunds remain the documented limit.
+
+**Verification:** `tests/finance-composition-root.test.ts` (10 cases × memory + PostgreSQL, plus
+start-up refusal).
+
+## 2026-12-13 — Reconciliation cannot report a false `balanced` (directive §6.3)
+
+**Why:** `FinanceDocumentsService.reconcile` pushed a provider reference listed twice in one report
+into `matched` twice and answered `balanced: true` — a report claiming the same money twice
+reconciled clean. Measured on this branch at f13e888 (`expected [ 'chg_a', 'chg_a' ] to deeply
+equal []`). It also ignored the provider's operation status and accepted report lines without
+validating them.
+
+**What:** lines are grouped by (kind, provider_reference) before matching; a key listed more than
+once goes to `duplicate_in_report` and none of its lines matches. New result fields
+`duplicate_in_report`, `status_mismatch` (optional line `status`: `succeeded | pending | failed |
+voided`, absent = succeeded), `unsettled_at_provider` (informational) and `report_sha256`
+(order-independent fingerprint); `amount_mismatch` carries `kind` and both currencies. Every line
+is validated (positive int8 bigint, known currency, non-blank reference, known kind/status) and a
+malformed line refuses the report with `invalid_report`. `balanced` requires every difference list
+to be empty. No migration; no contract change (the service is not on HTTP).
+
+**Verification:** `tests/finance-documents.test.ts` +9 cases × memory + PostgreSQL: duplicate in
+one report, duplicate/concatenated report, unknown references (other provider, other kind, other
+book), amount and currency mismatch, status mismatch, partial amounts, one-minor-unit rounding
+differences, the `since` window and malformed lines. The duplicate case fails on f13e888 and passes
+here.
+
+## 2026-12-13 — Finance documents and the sandbox payment layer (migration 0032)
+
+**Why:** ADR 0029 §5–§8 needs invoices, refunds, disputes, settlements and reconciliation as stored,
+immutable facts in each book, and one provider abstraction for Tap and Moyasar that cannot make a
+real payment. The charge engine could compute a sale; nothing could record one.
+
+**What:**
+- Migration 0032: `finance_document` (invoice, payment, refund, dispute opened/won/lost,
+  settlement, payout) and `finance_provider_event` (verified webhook inbox). Append-only; idempotent
+  per book; one provider object once; refunds and lost disputes form a chain the database caps at
+  the payment (cumulative `unwound_minor`, `UNIQUE (follows_document_id)`, `FOR UPDATE` on the
+  payment); a dispute resolves once; book and currency agreement by trigger. RLS on.
+- `FinanceDocumentsService`: every write under the book lock with its balanced journal in one
+  transaction; replay or `idempotency_conflict`; proportional refund unwinds; disputes won/lost;
+  settlement net of provider fee; payouts; read-only `reconcile`.
+- `src/modules/payments/`: `WASLA_PAYMENTS_MODE` fail-closed (`disabled` default, `sandbox` with
+  `sk_test_` keys only, anything else and any `sk_live_` key refuse start-up); per-(book, provider)
+  credentials; Tap and Moyasar adapters over an injected transport; gateway that verifies,
+  deduplicates, re-reads from the provider API and applies once.
+- `BooksService.postLocked` for posting inside a caller's locked transaction.
+
+**Not done (deliberately):** no HTTP route, no event, no app wiring (next slice). No price, rate, fee
+or tax approved; no live mode exists. Settlement reports are inputs, not fetched. Same-key concurrent
+provider refunds can reach the provider twice (books record one; reconciliation reports the other).
+
+**Verification:** `tests/finance-documents.test.ts` (18 cases × memory + PostgreSQL 18) and
+`tests/payments-providers.test.ts` (fakes of both APIs, no network; 21 tests incl. PostgreSQL); parity
+cases for 23 CHECKs, 5 FKs, 6 uniques and 4 triggers; hard counts 431 columns / 322 not-null / 62
+keys / 46 tables / 31 migrations / 30 triggers. See `docs/finance-documents.md`.
+
 ## 2026-12-13 — Finance books: currency exponents, explicit rounding, charge engine, posting templates
 
 **Why:** ADR 0029 §6 requires a flexible, configurable engine for discounts, fixed and variable fees,

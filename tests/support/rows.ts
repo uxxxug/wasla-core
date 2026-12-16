@@ -18,6 +18,7 @@ import type { Persistence } from "../../src/platform/persistence/backends.js";
 import { NO_SCOPE } from "../../src/platform/persistence/transaction.js";
 import type { AccountLinkReviewCase } from "../../src/modules/identity-access/account-link-review.js";
 import { journalHash } from "../../src/modules/books/chain.js";
+import type { FinanceDocument, FinanceProviderEvent } from "../../src/modules/books/documents.js";
 import type {
   FinanceAccount,
   FinanceBook,
@@ -842,4 +843,84 @@ export async function financeJournal(
 /** Writes a journal the only way the port allows: inside a transaction. */
 export function postJournal(store: Persistence, posted: PostedJournal): Promise<void> {
   return store.boundary.run((scope) => store.books.insertJournal(posted.journal, posted.lines, scope));
+}
+
+// ---- finance documents (migration 0032) -----------------------------------
+
+/** A valid invoice row in `book`: no journal, no relations. `overrides` make it anything else. */
+export function financeDocument(overrides: Partial<FinanceDocument> = {}): FinanceDocument {
+  return {
+    document_id: randomUUID(),
+    book: "market",
+    kind: "invoice",
+    currency: "SAR",
+    amount_minor: 1_000n,
+    idempotency_key: `parity:${randomUUID()}`,
+    request_sha256: "b".repeat(64),
+    source_reference: "parity",
+    related_document_id: null,
+    follows_document_id: null,
+    unwound_minor: null,
+    resolves_document_id: null,
+    journal_id: null,
+    provider: null,
+    provider_reference: null,
+    detail: {},
+    recorded_at: NOW,
+    ...overrides,
+  };
+}
+
+/** A valid provider-event row: an ignored event naming no document. */
+export function financeProviderEvent(overrides: Partial<FinanceProviderEvent> = {}): FinanceProviderEvent {
+  return {
+    event_id: randomUUID(),
+    book: "market",
+    provider: "tap",
+    provider_event_id: `evt:${randomUUID()}`,
+    payload_sha256: "c".repeat(64),
+    provider_reference: null,
+    verified_status: null,
+    outcome: "ignored",
+    document_id: null,
+    received_at: NOW,
+    ...overrides,
+  };
+}
+
+export function insertDocument(store: Persistence, document: FinanceDocument): Promise<void> {
+  return store.boundary.run((scope) => store.books.insertDocument(document, scope));
+}
+
+export function insertProviderEvent(store: Persistence, event: FinanceProviderEvent): Promise<void> {
+  return store.boundary.run((scope) => store.books.insertProviderEvent(event, scope));
+}
+
+export interface SeededPayment {
+  readonly invoice: FinanceDocument;
+  readonly payment: FinanceDocument;
+  /** Posts one more balanced journal in the payment's book and returns its id. */
+  journal(): Promise<string>;
+}
+
+/** An invoice and a 1000-minor payment of it, each the way 0032 accepts them. */
+export async function seedPayment(store: Persistence, book: FinanceBook = "market", provider: FinanceDocument["provider"] = null): Promise<SeededPayment> {
+  const accounts = await seedBooks(store, book);
+  const journal = async (): Promise<string> => {
+    const posted = await financeJournal(store, accounts);
+    await postJournal(store, posted);
+    return posted.journal.journal_id;
+  };
+  const invoice = financeDocument({ book });
+  await insertDocument(store, invoice);
+  const payment = financeDocument({
+    book,
+    kind: "payment",
+    related_document_id: invoice.document_id,
+    journal_id: await journal(),
+    provider,
+    provider_reference: provider === null ? null : `chg_${randomUUID()}`,
+  });
+  await insertDocument(store, payment);
+  return { invoice, payment, journal };
 }
