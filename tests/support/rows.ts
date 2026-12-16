@@ -541,6 +541,7 @@ export function city(regionId: string, id: string = randomUUID()) {
   return {
     city_id: id,
     region_id: regionId,
+    governorate_id: null as string | null,
     country_code: "SA",
     name: "Jeddah",
     name_en: null as string | null,
@@ -562,6 +563,23 @@ export function district(cityId: string, id: string = randomUUID()) {
     country_code: "SA",
     code: `TEST-D-${id.slice(0, 8)}`,
     name: "حي الاختبار",
+    name_en: null as string | null,
+    latitude: null as number | null,
+    longitude: null as number | null,
+    coordinate_source: null as string | null,
+    status: "active" as const,
+    source_import_id: null as string | null,
+  };
+}
+
+/** A governorate of a region. Fictional test values. */
+export function governorate(regionId: string, id: string = randomUUID()) {
+  return {
+    governorate_id: id,
+    region_id: regionId,
+    country_code: "SA",
+    code: `TEST-G-${id.slice(0, 8)}`,
+    name: "محافظة الاختبار",
     name_en: null as string | null,
     status: "active" as const,
     source_import_id: null as string | null,
