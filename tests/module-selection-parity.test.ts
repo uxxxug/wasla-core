@@ -231,6 +231,7 @@ async function populate(store: Persistence): Promise<Population> {
         external_id: `parity-${index}`,
         verified_at: null,
         created_at: linkCreated[index] as string,
+        erasure_requested_at: null,
       },
       NO_SCOPE,
     );

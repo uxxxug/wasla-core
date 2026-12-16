@@ -967,6 +967,7 @@ const CASES: readonly CheckCase[] = [
               external_id: `tg-${randomUUID()}`,
               verified_at: NOW,
               created_at: NOW,
+              erasure_requested_at: null,
             },
             { channel_type: "carrier_pigeon" },
           ),

@@ -1,6 +1,7 @@
 -- WASLA CORE — migration 0034: erasing the contact basis of a product account (ADR 0035)
--- Forward only. Replaces two trigger function bodies; no table, column, index or
--- trigger is added or dropped.
+-- Forward only. Replaces two trigger function bodies and adds one nullable
+-- column, `identity_link.erasure_requested_at`; no table, index or trigger is
+-- added or dropped.
 -- Rollback: db/migrations/0034_account_link_basis_erasure.down.sql
 --
 -- Why.
@@ -29,8 +30,19 @@
 --
 -- `identity_link` carries no trigger; the service rewrites its `external_id`
 -- to the same marker shape when no active account link rests on it any more.
+--
+-- `identity_link.erasure_requested_at` (review on #153): when a product erases
+-- an account whose channel link something else still holds (another product's
+-- active link, or MOVE's legacy key), the link cannot be erased yet. The
+-- column records that an erasure asked for it, so a later erasure re-checks it
+-- and erases the raw value once nothing holds it. Without it, the account's own
+-- rows no longer carry the raw value and a repeat erasure could not find the
+-- link again. Nullable, no default, no backfill: every existing row is "never
+-- asked".
 
 BEGIN;
+
+ALTER TABLE identity_link ADD COLUMN IF NOT EXISTS erasure_requested_at timestamptz;
 
 CREATE OR REPLACE FUNCTION account_link_transition() RETURNS trigger
 LANGUAGE plpgsql AS $$

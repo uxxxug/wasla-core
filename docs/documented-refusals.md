@@ -140,3 +140,19 @@ cycles, because they mutate the tree they run against.
 
 `npm test` against `postgres:16` locally: 1389 passed across 62 files, plus the
 cluster pass, all green. Without a database: 806 passed, 147 skipped.
+
+
+## 2026-12-16 — `POST /v1/account-links/erase` documents `503` (review on #153)
+
+The erasure re-reads a review case that a reviewer moves at the same time.
+After `LINK_MAX_ATTEMPTS` failed rewrites, the loop gives up. It now gives up as
+`503 unavailable`, which is `retryable: true` from the code alone, and the
+transaction rolls back so nothing is half-erased. Before this change it threw an
+untyped `Error`, which surfaced as `500`. The re-read now carries the
+transaction scope (`getReviewCase(id, scope)`).
+
+The driver is in `tests/account-link-erasure.test.ts` ("re-reads a moving review
+case …"). It makes every rewrite report "moved" and expects `503`, retryable,
+no audit, and the raw value still present. Then it lets the case move once and
+expects the retry to succeed with `200`.
+

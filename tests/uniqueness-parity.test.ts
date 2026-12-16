@@ -293,6 +293,7 @@ const CASES: readonly ParityCase[] = [
           external_id: "tg-1",
           verified_at: NOW,
           created_at: NOW,
+          erasure_requested_at: null,
         },
         NO_SCOPE,
       );
@@ -305,6 +306,7 @@ const CASES: readonly ParityCase[] = [
             external_id: "tg-1",
             verified_at: NOW,
             created_at: NOW,
+            erasure_requested_at: null,
           },
           NO_SCOPE,
         ),

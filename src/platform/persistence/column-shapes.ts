@@ -319,6 +319,8 @@ export const COLUMN_SHAPES: Readonly<Record<string, readonly ColumnShape[]>> = {
     { column: "external_id", type: "text", notNull: true },
     { column: "verified_at", type: "timestamptz", notNull: false },
     { column: "created_at", type: "timestamptz", notNull: true, databaseDefault: "now()" },
+    // Migration 0034 (review on #153): an erasure asked for this link while something still held it.
+    { column: "erasure_requested_at", type: "timestamptz", notNull: false },
   ],
   // Per-product account links (migration 0026, ADR 0027).
   account_link: [

@@ -305,6 +305,14 @@ paths:
         resolves people through that identity. Rows are kept as history and
         each erased row is audited without the value. Idempotent: a repeat,
         or an account CORE never saw, answers `200` with zero counts.
+
+        A channel link something else still holds is kept for now and listed
+        in `retained_identity_links` with its reason (`active_link:<system>`
+        or `legacy_id`), never its value; `erasure_complete` is false while
+        any is listed. Every later erasure of the account re-checks those
+        links and erases each one once nothing holds it. A review case that
+        keeps moving under the erasure answers a retryable `503 unavailable`
+        and nothing is written.
       requestBody:
         required: true
         content:
@@ -331,6 +339,7 @@ paths:
         "403": { $ref: "#/components/responses/Error" }
         "429": { $ref: "#/components/responses/RateLimited" }
         "500": { $ref: "#/components/responses/Error" }
+        "503": { $ref: "#/components/responses/Error" }
   /v1/account-links/{account_id}:
     get:
       parameters:
@@ -3602,13 +3611,41 @@ components:
         created: { type: boolean }
     AccountBasisErasure:
       type: object
-      required: [account_id, system, link_ended, erased_account_links, erased_review_cases]
+      required:
+        - account_id
+        - system
+        - link_ended
+        - erased_account_links
+        - erased_review_cases
+        - erasure_complete
+        - erased_identity_links
+        - retained_identity_links
       properties:
         account_id: { type: string }
         system: { type: string, enum: [wasla-market, wasla-move, wasla-trust] }
         link_ended: { type: boolean }
         erased_account_links: { type: integer, minimum: 0 }
         erased_review_cases: { type: integer, minimum: 0 }
+        erasure_complete: { type: boolean }
+        erased_identity_links:
+          type: array
+          items:
+            type: object
+            required: [identity_link_id, channel_type]
+            properties:
+              identity_link_id: { type: string, format: uuid }
+              channel_type: { type: string, enum: [telegram, phone, email] }
+        retained_identity_links:
+          type: array
+          items:
+            type: object
+            required: [identity_link_id, channel_type, reason]
+            properties:
+              identity_link_id: { type: string, format: uuid }
+              channel_type: { type: string, enum: [telegram, phone, email] }
+              reason:
+                type: string
+                enum: [active_link:wasla-market, active_link:wasla-move, active_link:wasla-trust, legacy_id]
     AccountLink:
       type: object
       required: [account_link_id, identity_id, system, account_id, basis_channel_type, basis_verified_at, status, linked_at, unlinked_at]

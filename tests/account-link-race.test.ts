@@ -484,6 +484,7 @@ describe.skipIf(!url)("account-link races, stepped (postgres)", () => {
           external_id: "+966500000002",
           verified_at: VERIFIED,
           created_at: START.toISOString(),
+          erasure_requested_at: null,
         },
         scope,
       );

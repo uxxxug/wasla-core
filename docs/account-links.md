@@ -51,7 +51,8 @@ When a product erases the person behind one of its accounts, it calls:
 
 ```
 POST /v1/account-links/erase { "account_id": "WS-1042", "reason": "..." }
-→ 200 { account_id, system, link_ended, erased_account_links, erased_review_cases }
+→ 200 { account_id, system, link_ended, erased_account_links, erased_review_cases,
+        erasure_complete, erased_identity_links, retained_identity_links }
 ```
 
 - The active link ends (audited as `account.unlinked`).
@@ -61,6 +62,13 @@ POST /v1/account-links/erase { "account_id": "WS-1042", "reason": "..." }
   active link on it or the identity has a `legacy_id`. One product never erases
   what another still relies on.
 - A repeat, or an account CORE never saw, answers `200` with zero counts.
+- A channel link that something else still holds is listed in
+  `retained_identity_links` with `reason` (`active_link:<system>` or
+  `legacy_id`) and no value, and `erasure_complete` is `false`. Call the erasure
+  again later (for example after the other product unlinks): Core re-checks the
+  link and erases it once nothing holds it.
+- `503 unavailable` (retryable): a review case of the account kept moving while
+  it was erased. Nothing was written; retry.
 - A basis starting with `erased:` is refused with `400` on link.
 - After erasure, the same channel linked again creates a new identity.
 

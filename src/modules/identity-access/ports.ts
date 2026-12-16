@@ -46,19 +46,29 @@ export interface IdentityRepository {
     accountId: string,
     scope: TransactionScope,
   ): Promise<AccountLinkReviewCase[]>;
-  /** How many ACTIVE links, of any product, still rest on this exact basis. */
-  countActiveAccountLinksOnBasis(channelType: ChannelType, externalId: string, scope: TransactionScope): Promise<number>;
   /**
    * Replaces a channel link's raw `external_id` with `erased:<identity_link_id>`.
    * The row stays (it is the identity's history); the channel no longer
    * resolves to it, so the same contact presented later is a new person.
    */
   eraseIdentityLink(link: IdentityLink, scope: TransactionScope): Promise<void>;
+  /** The systems of the ACTIVE links, of any product, resting on this exact basis (sorted, distinct). */
+  activeAccountLinkSystemsOnBasis(channelType: ChannelType, externalId: string, scope: TransactionScope): Promise<AccountSystem[]>;
+  /**
+   * Records that a product erased an account resting on this channel link
+   * while something else still held it (review on #153). Sets
+   * `identity_link.erasure_requested_at` once and keeps the first instant;
+   * answers whether this call set it. A raw link only.
+   */
+  requestIdentityLinkErasure(identityLinkId: string, at: string, scope: TransactionScope): Promise<boolean>;
+  /** The still-raw channel links of these identities that some erasure asked for. */
+  listIdentityLinksAwaitingErasure(identityIds: readonly string[], scope: TransactionScope): Promise<IdentityLink[]>;
 
   // Account-link review cases (migration 0027, ADR 0031). A case records a
   // conflict and its handling; it never writes an account_link.
   insertReviewCase(reviewCase: AccountLinkReviewCase, scope: TransactionScope): Promise<void>;
-  getReviewCase(reviewCaseId: string): Promise<AccountLinkReviewCase | undefined>;
+  /** `scope` reads inside a transaction (the erasure's re-read, review on #153). */
+  getReviewCase(reviewCaseId: string, scope?: TransactionScope): Promise<AccountLinkReviewCase | undefined>;
   findActiveReviewCase(system: AccountSystem, accountId: string): Promise<AccountLinkReviewCase | undefined>;
   listReviewCases(status: ReviewStatus | undefined, limit: number): Promise<AccountLinkReviewCase[]>;
   /**

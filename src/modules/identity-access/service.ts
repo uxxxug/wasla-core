@@ -192,6 +192,7 @@ export class IdentityService {
       external_id: input.external_id,
       verified_at: now.toISOString(),
       created_at: now.toISOString(),
+      erasure_requested_at: null,
     };
 
     await withTransaction(this.tx, async (uow) => {
@@ -440,6 +441,7 @@ export class IdentityService {
         external_id: payload.external_id,
         verified_at: nowIso,
         created_at: nowIso,
+        erasure_requested_at: null,
       };
     }
     const created = link !== null;

@@ -233,11 +233,6 @@ export class InMemoryIdentityRepository implements IdentityRepository {
       (c) => c.review_case_id,
     );
   }
-  async countActiveAccountLinksOnBasis(channelType: ChannelType, externalId: string): Promise<number> {
-    return [...this.accountLinks.values()].filter(
-      (l) => l.status === "active" && l.basis_channel_type === channelType && l.basis_external_id === externalId,
-    ).length;
-  }
   async eraseIdentityLink(link: IdentityLink, scope?: TransactionScope): Promise<void> {
     const stored = this.links.get(link.identity_link_id);
     if (!stored || stored.external_id.startsWith("erased:")) return;
@@ -246,6 +241,26 @@ export class InMemoryIdentityRepository implements IdentityRepository {
       ...stored,
       external_id: `erased:${stored.identity_link_id}`,
     });
+  }
+  async activeAccountLinkSystemsOnBasis(channelType: ChannelType, externalId: string): Promise<AccountSystem[]> {
+    const systems = new Set<AccountSystem>();
+    for (const l of this.accountLinks.values()) {
+      if (l.status === "active" && l.basis_channel_type === channelType && l.basis_external_id === externalId) systems.add(l.system);
+    }
+    return [...systems].sort();
+  }
+  async requestIdentityLinkErasure(identityLinkId: string, at: string, scope?: TransactionScope): Promise<boolean> {
+    const stored = this.links.get(identityLinkId);
+    if (!stored || stored.external_id.startsWith("erased:") || stored.erasure_requested_at !== null) return false;
+    journalMapWrite(scope, this.links, identityLinkId);
+    putRow("identity_link", this.links, identityLinkId, { ...stored, erasure_requested_at: at });
+    return true;
+  }
+  async listIdentityLinksAwaitingErasure(identityIds: readonly string[]): Promise<IdentityLink[]> {
+    const wanted = new Set(identityIds);
+    return [...this.links.values()]
+      .filter((l) => wanted.has(l.identity_id) && l.erasure_requested_at !== null && !l.external_id.startsWith("erased:"))
+      .sort((a, b) => a.identity_link_id.localeCompare(b.identity_link_id));
   }
   async insertReviewCase(reviewCase: AccountLinkReviewCase, _scope?: TransactionScope): Promise<void> {
     if (this.reviewCases.has(reviewCase.review_case_id)) throw this.duplicate("account_link_review_case_pkey");

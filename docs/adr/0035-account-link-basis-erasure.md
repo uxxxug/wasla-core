@@ -69,6 +69,41 @@ keeps its basis, and the row cannot be deleted (`account_link_no_delete`).
    `account_link_review_case.channel_erased`, `identity_link.erased`. Each
    names the row and the channel type, never the value.
 
+7. **Partial is said, and is not forever** (review on #153, 2026-12-16):
+   - The answer carries `erasure_complete`, `erased_identity_links` and
+     `retained_identity_links`. Each retained entry has `identity_link_id`,
+     `channel_type` and a `reason`: `active_link:<system>` or `legacy_id`.
+     It never carries a value.
+   - A retained channel link is marked `identity_link.erasure_requested_at`
+     (migration 0034), set once. This marking is how the link is found again:
+     after the first erasure the account's own rows no longer hold the raw value.
+   - Every later erasure of the account re-checks the marked links of the
+     identities its rows point at (the link's `identity_id`, and the case's
+     `existing_identity_id` and `claimed_identity_id`). It erases each link once
+     nothing holds it, under the same channel locks.
+   - The order of checks is: an active link on the basis, then an active link
+     of the identity in any product, then `legacy_id`.
+8. **The re-read is in the transaction, and gives up loudly.** A review case
+   that keeps moving is re-read with the erasing transaction's scope
+   (`getReviewCase(id, scope)`). After `LINK_MAX_ATTEMPTS`, the call answers a
+   retryable `503 unavailable`, and the whole transaction rolls back.
+
+## `legacy_id` and the raw channel
+
+`legacy_id` is the identifier MOVE resolves the identity by. It is kept on the
+identity and is never erased by this route: it is MOVE's link, not a contact.
+It is a reason to keep a channel link only while MOVE depends on it. CORE does
+not record which of an identity's channels MOVE linked
+(`identity_link` has no source column), so today it keeps every channel of a
+legacy identity and reports `legacy_id` for each.
+
+The retention is pending, not permanent. The marked link is re-checked on every
+later erasure. The track that ends it is MOVE's own erase path through a CORE
+contract (separate PR). When MOVE erases its person, the dependency ends, and
+the next erasure of any account on that identity removes the channels.
+Narrowing `legacy_id` to the one channel MOVE linked needs that source recorded
+at link time. This is listed as open below.
+
 ## Rejected alternatives
 
 - **Delete the rows.** This breaks `account_link_no_delete`, the review-case
@@ -87,6 +122,13 @@ keeps its basis, and the row cannot be deleted (`account_link_no_delete`).
 
 - `identity_link` rows registered through `POST /v1/identities` with no
   account link. No product has an erase call for them yet.
+- MOVE's erase path: ending the `legacy_id` dependency is a separate CORE
+  contract and MOVE Pro change. Until then, `legacy_id` keeps a legacy
+  identity's channels marked and retained, and reported as such.
+- Recording which channel MOVE linked, so that `legacy_id` holds only that one.
+- A marked link is re-checked when an account on it is erased again, not when
+  the holder lets go (for example, the other product's unlink). Re-checking on
+  unlink is possible, but it is not done here.
 - Payloads CORE stored from other systems (for example Move's
   `core.identity.linked` in `inbound_event`, which carries Telegram ids). These
   are governed by the events ADRs and are not touched here.

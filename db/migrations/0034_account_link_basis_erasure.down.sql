@@ -110,6 +110,8 @@ BEGIN
 END;
 $$;
 
+ALTER TABLE identity_link DROP COLUMN IF EXISTS erasure_requested_at;
+
 DELETE FROM schema_migrations WHERE version = '0034_account_link_basis_erasure';
 
 COMMIT;

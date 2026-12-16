@@ -420,6 +420,7 @@ const CASES: readonly KeyCase[] = [
             external_id: `parity-${randomUUID()}`,
             verified_at: null,
             created_at: NOW,
+            erasure_requested_at: null,
           },
           NO_SCOPE,
         ),
