@@ -5,6 +5,21 @@
 > `docs/governance/DOCUMENTATION_RULE.md`. This file is the Core ledger the gate requires for every
 > implementation change.
 
+## 2026-12-16 — Identity: concurrent first contact answers 200, not 500
+
+**Why:** Core `main` `9c6ae5f` failed *Consumer compatibility (wasla-market core-e2e)* in run
+49735968672: Market S18's eight simultaneous `POST /v1/identities` for one new channel account got
+`500 internal` on the losers of `UNIQUE (channel_type, external_id)`, which opened Market's circuit
+breaker. Measured locally: 91 of 320 answers were 500.
+**Change:** `IdentityService.registerIdentity` takes the channel advisory key `AccountLinkService` already
+uses and re-reads the link inside the transaction. A caller that lost the race answers
+`200, created: false` with the winner's identity and writes nothing. Two herd tests (PostgreSQL and memory)
+were added to `tests/account-link-race.test.ts`. They fail on `9c6ae5f` and pass with the fix
+(250 iterations on PostgreSQL 17.12 and 18.7). Record: `docs/governance/ACCOUNT-LINK-CONCURRENCY.md` §7. The anonymous-route
+record `docs/anonymous-privilege-escalation.md` notes the new lock and how it is bounded. Review on #151: the
+fix depends on READ COMMITTED (a plain `begin`, `postgres.ts:98`). A comment at the lock and §7 say so, and
+the herd tests are the alarm if the level is ever raised. No contract, schema or
+migration change.
 ## 2026-12-16 — Registry: retire the Tools pin waiver; GET /v1/plans is an ignored reference (review on #145, #26)
 
 **Why:** Tools #26 merged (`4d7effbd`), moving the Tools pin to `ebfad787`. The `wasla-tools` pin
