@@ -305,8 +305,9 @@ describe.skipIf(!url)("column parity against the live schema", () => {
     // `geography_import`. 404 since 0030 (finance books, ADR 0029): 6 on
     // `finance_account`, 16 on `finance_journal`, 5 on `finance_journal_line`.
     // 431 since 0032 (finance documents, ADR 0029): 17 on `finance_document`,
-    // 10 on `finance_provider_event`.
-    expect(columns.length, "no columns read: the gate would pass vacuously").toBe(431);
+    // 10 on `finance_provider_event`. 432 since 0034 (erasure, ADR 0035, review
+    // on #153): `identity_link.erasure_requested_at`.
+    expect(columns.length, "no columns read: the gate would pass vacuously").toBe(432);
     const problems: string[] = [];
     for (const column of columns) {
       const shapes = COLUMN_SHAPES[column.table] ?? [];

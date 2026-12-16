@@ -254,7 +254,6 @@ describe.each(harnesses)("%s adapters", (_name, harness) => {
         principal_id: randomUUID(),
         identity_id: person.identity_id,
         created_at: AT,
-        erasure_requested_at: null,
         service_name: null,
       };
       await backend.identity.insertPrincipal(principal, NO_SCOPE);
