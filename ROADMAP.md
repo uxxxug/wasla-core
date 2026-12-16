@@ -5,6 +5,17 @@
 > `docs/governance/DOCUMENTATION_RULE.md`. This file is the Core ledger the gate requires for every
 > implementation change.
 
+## 2026-12-16 — Identity: role ceiling on POST /v1/memberships (audit F-AUTHZ-1)
+
+**Why:** platform audit 2026-12-16 measured on `main` `de51944` that an `org_admin` could grant
+`platform_admin` or `service` to a colleague in its own organization (`201`), and that the grantee then
+read a foreign organization (`200`) with all 15 permissions, because roles are unioned across memberships
+and `platform_admin` bypasses the tenant check.
+**Change:** `IdentityService.authorizeMembershipGrant` keeps `organization.write` on the target organization
+and refuses (`403`) a grant of `platform_admin` or `service` unless the caller is a `platform_admin`. Tenant
+roles are unchanged. New `tests/membership-role-ceiling.test.ts` (8 cases; 3 fail on `de51944`). Record:
+`docs/anonymous-privilege-escalation.md` §2026-12-16. Open follow-up F-AUTHZ-2 (per-membership role
+scoping). No contract, schema or migration change.
 ## 2026-12-16 — Identity: concurrent first contact answers 200, not 500
 
 **Why:** Core `main` `9c6ae5f` failed *Consumer compatibility (wasla-market core-e2e)* in run

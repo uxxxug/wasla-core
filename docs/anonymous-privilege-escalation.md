@@ -158,3 +158,29 @@ strengthening found a further real weakness rather than only a missing assertion
 - Gate: `tests/anonymous-privilege-escalation.test.ts`, 8 cases.
 - Contract: `contracts/openapi/core-v1.yaml`, `/v1/memberships`.
 - Local: 717 passed / 148 skipped without a database (was 709 / 148), 1280 with one (was 1272).
+
+## 2026-12-16 — Role ceiling on the grant (audit finding F-AUTHZ-1)
+
+**Measured on `main` at `de51944`, before any edit.** `organization.write` on the target
+organization was the only check on `POST /v1/memberships`, and the `roles` enum accepts every
+role. An `org_admin` of tenant A could therefore grant `platform_admin` (or `service`) to a
+colleague inside A: `201`. Roles are not scoped per membership — `authenticate` unions the roles
+of every membership, and `authorize` lets `platform_admin` act in any organization — so the
+grantee then read tenant B (`200`) and held all 15 permissions, including `events.replay`,
+`events.revive` and `session.issue`. A `service` grant gives `session.issue` for any principal
+(B-42), which reaches the same place in one more call.
+
+**Change.** `IdentityService.authorizeMembershipGrant` keeps the `organization.write` check on the
+target organization and adds a ceiling: `platform_admin` and `service` are platform-wide roles and
+only a `platform_admin` caller may grant them (`403` otherwise; the refusal names the roles, not the
+principal). Tenant roles (`org_admin`, `org_member`, `support_agent`) are unchanged. The in-process
+`grantMembership` used by the bootstrap CLI is unchanged: shell access already decides that case
+(`src/platform/bootstrap/cli.ts`). No contract change: `403` was already documented on the
+operation.
+
+**Not closed here (recorded, not half-answered).** Roles remain unioned across memberships, so a
+principal that is `org_admin` in A and `org_member` in B still holds `organization.write` in B.
+Scoping permissions per membership changes `GET /v1/sessions/current` and every `authorize` caller
+and is a separate change (audit finding F-AUTHZ-2).
+
+- Gate: `tests/membership-role-ceiling.test.ts`, 8 cases (3 fail on `de51944`, all pass with the fix).

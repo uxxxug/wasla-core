@@ -37,6 +37,9 @@ import {
 
 const PRODUCER = "wasla-core";
 
+/** Roles whose reach is the whole platform, not one tenant (see `authorizeMembershipGrant`). */
+const PLATFORM_WIDE_ROLES: readonly Role[] = ["platform_admin", "service"];
+
 /** Whether `error` is a refusal by the named unique constraint, on either backend. */
 export function violates(error: unknown, constraint: string): boolean {
   if (typeof error !== "object" || error === null) return false;
@@ -837,6 +840,32 @@ export class IdentityService {
       return actor.roles.includes("platform_admin");
     }
     return true;
+  }
+
+  /**
+   * The role ceiling on a membership grant (audit finding F-AUTHZ-1).
+   *
+   * `organization.write` on the target organization is necessary but not
+   * sufficient. Roles are not scoped per membership: `authenticate` unions the
+   * roles of every membership, and `authorize` lets `platform_admin` act in any
+   * organization. So a role whose reach is the whole platform —
+   * `platform_admin`, and `service` (which holds `session.issue` for any
+   * principal, B-42) — may be granted only by a `platform_admin`. Without this,
+   * an `org_admin` granted `platform_admin` to a colleague inside its own
+   * tenant and that colleague read every other tenant.
+   */
+  authorizeMembershipGrant(
+    actor: AuthenticatedPrincipal,
+    organizationId: string,
+    roles: readonly Role[],
+  ): void {
+    this.authorize(actor, "organization.write", organizationId);
+    const platformWide = roles.filter((role) => PLATFORM_WIDE_ROLES.includes(role));
+    if (platformWide.length > 0 && !actor.roles.includes("platform_admin")) {
+      throw forbidden("only a platform_admin may grant a platform-wide role", {
+        roles: platformWide,
+      });
+    }
   }
 
   /**
