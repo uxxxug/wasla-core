@@ -202,8 +202,13 @@ defending.
 ## Operating it
 
 Subscriptions are operator-provisioned; there is no self-registration. The
-management routes require `organization.write` (`organization.read` to view),
-which no `service` role holds.
+management routes require `organization.write` (`organization.read` to view)
+**and the `platform_admin` role** (`requirePlatformOperator`, audit F-AUTHZ-4,
+2026-12-16). Until then the routes checked only the permission, which every
+`org_admin` (write) and `org_member` (read) of every tenant holds: measured on
+`main` @ `aa670d7`, an `org_admin` of one tenant registered an external HTTPS
+endpoint for `core.payment.captured` and got `201`. No `service` role holds
+either permission.
 
 - `POST /v1/event-subscriptions`
 - `GET /v1/event-subscriptions`
