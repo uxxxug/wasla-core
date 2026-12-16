@@ -20,7 +20,8 @@ starting with `erased:` is refused. The in-memory lock registry holds keys by di
 `identity_link` is keyed by id, so no raw value survives in memory either. New port operation
 `eraseIdentityLink` is classified `redacts in place` in `tests/delete-parity.test.ts`. The registry
 lists the route with no party yet (each product joins when it adopts it with a pin), plus a
-time-boxed vendored waiver for Move Pro's `core-v1.yaml` until it re-vendors.
+time-boxed vendored waiver for Move Pro's `core-v1.yaml` until it re-vendors. Generated tables in
+`docs/governance/CONTRACT_REGISTRY.md` §2 and `docs/integration-matrix.md` §2 regenerated.
 **Measured:** `tests/account-link-erasure.test.ts`, 16 tests (8 on memory, 8 on PostgreSQL), failed
 before the change (commit 1) and pass after. On PostgreSQL every text, varchar, jsonb and array
 column is searched for the raw value after erasure. `npm run verify` on PG 17.12: 2375 passed,
