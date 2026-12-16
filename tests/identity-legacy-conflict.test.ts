@@ -15,6 +15,15 @@
  *      sequentially as well as in a race. The answer is a refusal (`409`) that
  *      writes nothing, not an internal error.
  *
+ *   3. (Review on #152, 6045078) Legacy keys are scoped per `source_system`.
+ *      A channel whose identity answers to MOVE's key, asked by MARKET with
+ *      MARKET's own key, is the same person using two products, not two users
+ *      becoming one: `200`, and the identity does not adopt MARKET's key
+ *      (adopting a key is a link, made by `move.identity.linked` or an explicit
+ *      account link). Refused only inside one product's scope: the same system
+ *      with a different key, or a key the caller's system already gave another
+ *      identity.
+ *
  * Runs on the memory backend always and on PostgreSQL when DATABASE_URL is set.
  */
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
@@ -48,7 +57,18 @@ function contact(core: CoreApp) {
     });
 }
 
-const backends: Array<[string, () => Promise<{ core: CoreApp; store: Persistence; identities: () => Promise<number> }>]> = [
+interface World {
+  core: CoreApp;
+  store: Persistence;
+  identities: () => Promise<number>;
+}
+
+/** Everything a refused or resolved request must not add to: identities, audit entries, events. */
+async function footprint(w: World): Promise<[number, number, number]> {
+  return [await w.identities(), (await w.store.audit.entries()).length, (await w.store.outbox.all()).length];
+}
+
+const backends: Array<[string, () => Promise<World>]> = [
   [
     "memory",
     async () => {
@@ -82,9 +102,11 @@ describe.each(backends)("POST /v1/identities and legacy_id (%s)", (_name, make) 
   let core: CoreApp;
   let identities: () => Promise<number>;
   let post: ReturnType<typeof contact>;
+  let world: World;
 
   beforeEach(async () => {
-    ({ core, identities } = await make());
+    world = await make();
+    ({ core, identities } = world);
     post = contact(core);
   });
 
@@ -129,5 +151,88 @@ describe.each(backends)("POST /v1/identities and legacy_id (%s)", (_name, make) 
   it("legacy keys of different source systems do not collide", async () => {
     expect((await post("tg-1", "L-1", "wasla-move")).status).toBe(201);
     expect((await post("tg-2", "L-1", "wasla-market")).status).toBe(201);
+  });
+
+  // ── legacy keys are scoped per product (review on #152) ──
+
+  it("MOVE then MARKET with MARKET's own key: 200, the same identity, nothing written", async () => {
+    const move = await post("tg-1", "M-1", "wasla-move");
+    expect(move.status).toBe(201);
+    const before = await footprint(world);
+    const market = await post("tg-1", "K-1", "wasla-market");
+    expect(market.status, JSON.stringify(market.body)).toBe(200);
+    expect(field(market, "identity_id")).toBe(field(move, "identity_id"));
+    // The identity keeps MOVE's key and does not adopt MARKET's.
+    expect(field(market, "legacy_id")).toBe("M-1");
+    expect(field(market, "source_system")).toBe("wasla-move");
+    expect(await footprint(world)).toEqual(before);
+    // MARKET's key is still free: adopting it was not a side effect.
+    expect((await post("tg-9", "K-1", "wasla-market")).status).toBe(201);
+  });
+
+  it("MARKET then MOVE with MOVE's own key: 200, the same identity", async () => {
+    const market = await post("tg-1", "K-1", "wasla-market");
+    expect(market.status).toBe(201);
+    const move = await post("tg-1", "M-1", "wasla-move");
+    expect(move.status, JSON.stringify(move.body)).toBe(200);
+    expect(field(move, "identity_id")).toBe(field(market, "identity_id"));
+    expect(field(move, "legacy_id")).toBe("K-1");
+  });
+
+  it("all three products on one channel, each with its own key: one identity", async () => {
+    const first = await post("tg-1", "M-1", "wasla-move");
+    expect(first.status).toBe(201);
+    for (const [key, system] of [["K-1", "wasla-market"], ["T-1", "wasla-trust"]] as const) {
+      const answer = await post("tg-1", key, system);
+      expect(answer.status, `${system}: ${JSON.stringify(answer.body)}`).toBe(200);
+      expect(field(answer, "identity_id")).toBe(field(first, "identity_id"));
+    }
+    expect(await identities()).toBe(1);
+  });
+
+  it("the same product with a different key is still a 409 (a real conflict in its own scope)", async () => {
+    expect((await post("tg-1", "M-1", "wasla-move")).status).toBe(201);
+    expect((await post("tg-1", "K-1", "wasla-market")).status).toBe(200);
+    const before = await footprint(world);
+    const again = await post("tg-1", "M-2", "wasla-move");
+    expect(again.status, JSON.stringify(again.body)).toBe(409);
+    expect(await footprint(world)).toEqual(before);
+  });
+
+  it("another product's channel, with a key the caller already gave another identity: 409, nothing written", async () => {
+    const marketUser = await post("tg-2", "K-1", "wasla-market");
+    expect(marketUser.status).toBe(201);
+    const moveUser = await post("tg-1", "M-1", "wasla-move");
+    expect(moveUser.status).toBe(201);
+    const before = await footprint(world);
+    // MARKET says K-1 is the person on tg-1; tg-1 resolves to MOVE's identity,
+    // but K-1 is already MARKET's other identity. Answering 200 would tell
+    // MARKET two of its users are one person.
+    const answer = await post("tg-1", "K-1", "wasla-market");
+    expect(answer.status, JSON.stringify(answer.body)).toBe(409);
+    expect(JSON.stringify(answer.body)).not.toContain(field(marketUser, "identity_id")!);
+    expect(await footprint(world)).toEqual(before);
+  });
+
+  it("the caller's key owned by another identity is refused even when this identity has no key", async () => {
+    const plain = await post("tg-1", null, "wasla-market");
+    expect(plain.status).toBe(201);
+    expect((await post("tg-2", "K-1", "wasla-market")).status).toBe(201);
+    const before = await footprint(world);
+    const answer = await post("tg-1", "K-1", "wasla-market");
+    expect(answer.status, JSON.stringify(answer.body)).toBe(409);
+    expect(await footprint(world)).toEqual(before);
+  });
+
+  it("eight MARKET requests racing on a MOVE channel with MARKET's key: eight 200s, one identity", async () => {
+    for (let i = 0; i < 5; i += 1) {
+      const move = await post(`tg-x-${i}`, `M-x-${i}`, "wasla-move");
+      expect(move.status).toBe(201);
+      const before = await footprint(world);
+      const answers = await Promise.all(Array.from({ length: 8 }, () => post(`tg-x-${i}`, `K-x-${i}`, "wasla-market")));
+      expect(answers.map((r) => r.status), JSON.stringify(answers.map((r) => r.body))).toEqual(Array(8).fill(200));
+      expect(new Set(answers.map((r) => field(r, "identity_id")))).toEqual(new Set([field(move, "identity_id")]));
+      expect(await footprint(world)).toEqual(before);
+    }
   });
 });
