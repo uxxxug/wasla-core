@@ -201,3 +201,38 @@ operation.
 
 - Gate: `tests/membership-role-ceiling.test.ts`, 16 cases (3 fail on `de51944`; 6 more fail on
   `ab8c830`; all pass with the fix).
+
+## 2026-12-16 — Operator surfaces open to every tenant (F-AUTHZ-4)
+
+Measured on `main` @ `aa670d7`, memory backend, through `core.router.handle`.
+
+`requirePrincipal(ctx, identity, permission)` with no organization asks one
+question: does `permission` appear in the union of the caller's roles. That is
+the right question for a route about the caller itself, and the wrong one for a
+route about the platform. `organization.write` belongs to every `org_admin`,
+`organization.read` to every `org_member`, so these routes were open to every
+tenant:
+
+| Route | Caller | Before | After |
+|---|---|---|---|
+| `POST /v1/event-subscriptions` (`core.payment.captured` → `https://attacker.example/hook`) | `org_admin` of A | 201 | 403 |
+| `POST /v1/event-subscriptions/:id/{activate,deactivate}` | `org_admin` of A | 200 | 403 |
+| `GET /v1/event-subscriptions`, `GET /v1/event-deliveries/undelivered` | `org_member` of A | 200 | 403 |
+| `POST /v1/geography/countries` (`SA` → "Hacked", `USD`) | `org_admin` of A | 201 | 403 |
+| `POST /v1/geography/{regions,cities,service-areas}` | `org_admin` of A | reached the service | 403 |
+| `GET /v1/notifications?organization_id=<B>` | `org_member` of A | 200 | 403 |
+| `GET /v1/notification-recipients?organization_id=<B>` | `org_member` of A | 200 | 403 |
+| `POST /v1/notification-recipients` for B, or with no organization | `org_admin` of A | reached the service | 403 |
+
+The fix is `requirePlatformOperator` in `src/modules/identity-access/http.ts`:
+the permission, and the `platform_admin` role. A recipient for one organization
+needs `organization.write` in that organization. Geography reads stay open to
+any authenticated principal: they are reference data every product reads.
+
+Not changed here, recorded as open: `POST /v1/organizations` still needs only
+`organization.write` from the union, so an `org_admin` can create a new tenant
+(it cannot then join it — a membership of an organization the caller does not
+belong to needs `platform_admin`); `GET /v1/identities/:id` needs only
+`identity.read`, held by `org_admin` and `support_agent` of any tenant. Both are
+owner decisions about who may create tenants and who may confirm an identity id,
+not a one-line ceiling.

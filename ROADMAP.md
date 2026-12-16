@@ -18,6 +18,24 @@ permissions: `authorize`/`hasToolPermission` use the roles of the membership in 
 measured `201` → `403` for an `org_admin` of A who is `org_member` of B) and F-AUTHZ-3 (`support_agent`, a
 platform-wide account-link reviewer role, now needs a `platform_admin` granter), and records the granter in
 the `membership.granted` audit entry. Tests: 16 cases. No contract, schema or migration change.
+
+## 2026-12-16 — Identity: platform operator surfaces need platform_admin (audit F-AUTHZ-4)
+
+**Why:** measured on `main` `aa670d7` (memory backend, through `core.router.handle`): routes that are not about
+one organization called `requirePrincipal` with no organization, which checks only the union of the caller's
+roles. `organization.write` is held by every `org_admin` and `organization.read` by every `org_member`, so an
+`org_admin` of tenant A registered `https://attacker.example/hook` for `core.payment.captured` (`201`, a
+platform-wide event feed), paused or resumed any subscriber, and renamed country `SA` with currency `USD`
+(`201`); an `org_member` of A listed tenant B's notifications and recipients and the delivery queue (`200`).
+**Change:** new `requirePlatformOperator` (identity-access/http.ts) — the permission plus `platform_admin`.
+Applied to all five `/v1/event-subscriptions*` and `/v1/event-deliveries/undelivered` routes, the four
+geography reference writes, the notification log, recipient listing and recipient deactivation. Registering a
+recipient for one organization now needs `organization.write` **in that organization**; a platform-wide
+recipient needs `platform_admin`. Geography reads are unchanged. Every caller found in Market, Move Pro, Trust
+and the Core stack scripts already uses a `platform_admin` operator credential for these routes. New
+`tests/platform-operator-surfaces.test.ts` (8 cases; 7 fail on `aa670d7`, 8 pass on the head). No contract,
+schema or migration change. Independent of #154 (F-AUTHZ-1/2/3).
+
 ## 2026-12-16 — Identity: concurrent first contact answers 200, not 500
 
 **Why:** Core `main` `9c6ae5f` failed *Consumer compatibility (wasla-market core-e2e)* in run
@@ -9003,6 +9021,18 @@ in a change that touches no verifier file, and the next change moves the files t
   ويُرفعان حين يرفعُ المستهلكُ دبّوسَه أو يُحدِّثُ نسخته.
 - 2026-12-14 · مراجعة: تعليقُ `authorize()` (عزلُ المستأجر) كان قد انفصلَ عن دالّته بإدراجِ `hasToolPermission()` بينهما؛ أُعيدَ فوقَ
   `authorize()`. لا تغييرَ سلوك.
+## 2026-12-13 · الجغرافيا: مستوى المحافظة ونقاطُ الأحياء (ADR 0034)
+
+- الهجرة `0031_geography_governorate_tier`: جدولُ `governorate` بين المنطقةِ والمدينة، و`city.governorate_id` قابلٌ للفراغ،
+  ونقطةٌ مرجعيّةٌ للحيِّ (`latitude`/`longitude`/`coordinate_source` معاً أو لا شيء). إضافيّة؛ التراجعُ يُسقطُها.
+- المستوردُ يحملُ المحافظاتِ اختياريّاً بالقواعدِ نفسِها (إنشاء وملء، والانحرافُ يرفضُ الكلّ)، ويتطلّبُ رخصةً ورابطاً؛ بصمةُ السجلِّ
+  المشحونِ لم تتغيّر. العقدُ `core-v1` لم يتغيّر.
+- **لا محافظاتٍ حقيقيّة:** اختيارُ المصدرِ (سبل / الإحصاء / data.gov.sa) ورخصتُه وجدولُ تقابلِ الرموزِ قراراتُ مالك؛ حدودُ مناطقِ الخدمة
+  قرارٌ تجاريّ. التفاصيلُ في [`docs/geography-registry.md`](docs/geography-registry.md) §٨ و§١١.
+- غطاءُ حلقةِ التراجعِ في `migration-0011-lifecycle` رُفِعَ من ٢٠ إلى ٢٠٠ لأنّ 0031 هي الهجرةُ الحاديةُ والعشرونَ بعدَ 0011؛
+  الغطاءُ يمنعُ الحلقةَ اللانهائيّةَ فقط ولا يُرخي أيَّ تأكيد.
+- 2026-12-15 · مراجعة: ستّةُ تعليقاتٍ كانت تنسبُ مستوى المحافظةِ إلى ADR 0033 (`tool-permissions-checked-by-core`)؛ صُحِّحت إلى ADR 0034
+  في الهجرة `0031` و`src/modules/geography/service.ts` وأربعةِ اختباراتِ تكافؤ. تعليقاتٌ فقط، لا تغييرَ سلوك.
 
 ## 2026-12-14 · سجلُّ العقود: اختبارُ مرونةِ ناقلِ Trust (#85)
 

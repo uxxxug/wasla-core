@@ -1,4 +1,4 @@
-import { unauthenticated } from "../../platform/errors.js";
+import { forbidden, unauthenticated } from "../../platform/errors.js";
 import { AUTHENTICATED, anonymous } from "../../platform/http/authentication.js";
 import { objectBody } from "../../platform/http/body.js";
 import { natural, newEachTime } from "../../platform/http/retry.js";
@@ -47,6 +47,33 @@ export async function requirePrincipal(
 ): Promise<AuthenticatedPrincipal> {
   const actor = currentPrincipal(ctx);
   await identity.authorize(actor, permission, organizationId);
+  return actor;
+}
+
+/**
+ * A platform operator surface: the permission is necessary, and so is the
+ * `platform_admin` role (audit finding F-AUTHZ-4, 2026-12-16).
+ *
+ * `requirePrincipal` without an organization checks only that the permission
+ * appears in the union of the caller's roles. `organization.write` is held by
+ * every `org_admin` and `organization.read` by every `org_member` of every
+ * tenant, so a route that is not about one organization — event
+ * subscriptions, the delivery queue, the national geography reference data,
+ * the notification log — was open to any tenant's administrator (and, for the
+ * reads, to any tenant's member). Measured on `main` @ aa670d7: an `org_admin`
+ * of tenant A registered `https://attacker.example/hook` for
+ * `core.payment.captured` (201) and renamed country `SA` with currency `USD`
+ * (201); an `org_member` of A listed tenant B's notifications (200).
+ */
+export async function requirePlatformOperator(
+  ctx: RequestContext<AuthenticatedPrincipal>,
+  identity: IdentityService,
+  permission: Permission,
+): Promise<AuthenticatedPrincipal> {
+  const actor = await requirePrincipal(ctx, identity, permission);
+  if (!actor.roles.includes("platform_admin")) {
+    throw forbidden("platform operator surface: requires platform_admin", { permission });
+  }
   return actor;
 }
 
