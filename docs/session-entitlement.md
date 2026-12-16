@@ -181,6 +181,10 @@ caller exists, so a new HTTP path cannot skip the check. An issuance with no
 caller (`bootstrap:credential`) is still the system. People, `org_member` and
 `org_admin` subjects are unchanged (`201`). Tests:
 `tests/session-issue-role-ceiling.test.ts` (11 cases; 4 fail on `1e1575d`).
+The matrix `tests/session-issue-role-ceiling-matrix.test.ts` runs the same
+rule on memory and on real PostgreSQL (every issuer kind, role, channel and
+identity type, plus a role held in a second membership): 48 of 106 fail on
+`1e1575d`, 106 pass after.
 What stays open as **B-42** is the general scope: whether MARKET's adapter may
 issue for a MOVE courier or for a tenant's `org_admin`.
 

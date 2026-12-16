@@ -17,7 +17,10 @@ subject holds `platform_admin`, `service` or `support_agent` in any membership (
 `issued_by` carries the issuer's roles, required by type; the bootstrap CLI (no caller) is unchanged.
 `403` is already in the contract for `POST /v1/sessions`. **Tests:** `tests/session-issue-role-ceiling.test.ts`,
 11 cases, 4 failing on `1e1575d` and passing after; mutation (drop `service` from the set) fails 1.
-Record: `docs/session-entitlement.md` §"What this does not claim". **Still open:** B-42 (general scope).
+Record: `docs/session-entitlement.md` §"What this does not claim". **Matrix:** `tests/session-issue-role-ceiling-matrix.test.ts`,
+53 cases per backend (memory, and real PostgreSQL when `DATABASE_URL` is set): every issuer kind, role, channel
+and identity type, and a role in a second membership; measured 48 of 106 failing on `1e1575d`, 106/106 after.
+**Still open:** B-42 (general scope).
 
 ## 2026-12-16 — Registry: Tools' malformed-target test is not a Core reference
 
