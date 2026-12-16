@@ -5,6 +5,19 @@
 > `docs/governance/DOCUMENTATION_RULE.md`. This file is the Core ledger the gate requires for every
 > implementation change.
 
+## 2026-12-16 — Registry: drop the Move Pro vendored waiver after Move Pro #83
+
+**Why:** Move Pro #83 (merged `814c45ff`) re-vendored `docs/contracts/core/transport/core-v1.yaml` at
+Core `38d4275`; the copy is byte-equal to Core main `1e1575d`. The `vendored` waiver for that file
+(`coreSha` `1e817af5`, ADR 0035) then matched nothing, and the W step of "Contract registry matches all
+five repositories" failed on every Core PR (measured on #154, run 49832567013:
+`W waiver[0] vendored wasla-move-pro: matches nothing`).
+**Change:** `contracts/registry.json` removes that waiver. The Trust `pin` waiver stays: it still matches.
+`docs/governance/CONTRACT_REGISTRY.md` §3 records the removal. No contract, route or party changes.
+**Measured:** `node scripts/check-contract-registry.mjs --repos` against the main of all four product
+repositories (market `cfa1d96`, move-pro `814c45f`, trust `b51152f`, tools `f3ca8d6`): before, 1 problem;
+after, "cross-repository checks passed".
+
 ## 2026-12-16 — Registry: Tools' malformed-target test is not a Core reference
 
 **Why:** Tools PR #29 (merged `a6f09f6`) added `tests/http-malformed-target.test.ts`, which posts to the
