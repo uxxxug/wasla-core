@@ -5,6 +5,18 @@
 > `docs/governance/DOCUMENTATION_RULE.md`. This file is the Core ledger the gate requires for every
 > implementation change.
 
+## 2026-12-16 — Docs: current names and `waslah-app` paths in current-facing text
+
+**Why:** directive §4 (file-tree notes): the README still said "formerly Ceezr/SkyOSV10" in the product
+column and linked the product repositories under `uxxxug/` although they now live under `waslah-app`
+(`gh repo list waslah-app`: core, market, move-pro, trust, tools).
+**Change:** README "Related repositories", ADR 0028's repository table and `docs/data-ownership.md`
+headings use the current names and `waslah-app/<repo>`; two code comments and two test comments/fixtures
+name `waslah-app/tools` and `waslah-app/core` (the fixture now matches Tools' real `schemas/PIN.json`).
+`docs/governance/LEGACY_IDENTIFIERS.md` registers what stays on purpose: dated evidence links, the
+hash-pinned doc-gate policy (two-step change), the CI clone URLs (#144) and the archive
+`uxxxug/waslah-move`, which was not transferred. No behaviour, contract, schema or migration change.
+
 ## 2026-12-16 — Registry: Tools' malformed-target test is not a Core reference
 
 **Why:** Tools PR #29 (merged `a6f09f6`) added `tests/http-malformed-target.test.ts`, which posts to the

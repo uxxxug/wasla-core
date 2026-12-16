@@ -1,7 +1,7 @@
 /**
  * `tools.execute` and `tools.approve` — the Tool Plane's CORE permissions.
  *
- * The Tool Plane (uxxxug/wasla-tools) runs externally sourced tools in
+ * The Tool Plane (waslah-app/tools) runs externally sourced tools in
  * isolated runners. Before every run it asks CORE whether the caller holds
  * `tools.execute`; before accepting a human approval of a `high`/`critical`
  * run it asks for `tools.approve`.
