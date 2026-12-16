@@ -34,6 +34,58 @@ the relay's four workers, `organization-main.js` and `bootstrap/main.js` as `was
 PostgreSQL ties that to ownership; the superuser still exists for the image and for
 `deploy/backup` defaults; hosts already running need D-4b applied by hand.
 
+## 2026-12-16 — Identity: concurrent first contact answers 200, not 500
+
+**Why:** Core `main` `9c6ae5f` failed *Consumer compatibility (wasla-market core-e2e)* in run
+49735968672: Market S18's eight simultaneous `POST /v1/identities` for one new channel account got
+`500 internal` on the losers of `UNIQUE (channel_type, external_id)`, which opened Market's circuit
+breaker. Measured locally: 91 of 320 answers were 500.
+**Change:** `IdentityService.registerIdentity` takes the channel advisory key `AccountLinkService` already
+uses and re-reads the link inside the transaction. A caller that lost the race answers
+`200, created: false` with the winner's identity and writes nothing. Two herd tests (PostgreSQL and memory)
+were added to `tests/account-link-race.test.ts`. They fail on `9c6ae5f` and pass with the fix
+(250 iterations on PostgreSQL 17.12 and 18.7). Record: `docs/governance/ACCOUNT-LINK-CONCURRENCY.md` §7. The anonymous-route
+record `docs/anonymous-privilege-escalation.md` notes the new lock and how it is bounded. Review on #151: the
+fix depends on READ COMMITTED (a plain `begin`, `postgres.ts:98`). A comment at the lock and §7 say so, and
+the herd tests are the alarm if the level is ever raised. No contract, schema or
+migration change.
+## 2026-12-16 — Registry: retire the Tools pin waiver; GET /v1/plans is an ignored reference (review on #145, #26)
+
+**Why:** Tools #26 merged (`4d7effbd`), moving the Tools pin to `ebfad787`. The `wasla-tools` pin
+waiver (expires 2026-12-27) then matched nothing, and `main` (`9c6ae5fd`) failed
+"Contract registry matches all five repositories" with `W waiver[0] pin wasla-tools: matches nothing`
+(measured locally with the five default branches). The review approving #145 (`64ff2eaf`) also noted
+that the `POST /v1/plans` note still said X1 fails until Move Pro #64 merges (#64 merged as `a3daff7d`),
+and that `GET /v1/plans` was declared a Move Pro `planned` consumer only because the path text
+matched a migration comment, with no read intent.
+**Change:** `contracts/registry.json`: `waivers` is empty; the `POST /v1/plans` note drops the stale X1
+sentence; `GET /v1/plans` has no Move Pro party and instead an `ignoreReferences` entry with a reason.
+`POST /v1/plans` and `POST /v1/subscriptions` stay `planned`. Generated tables in
+`docs/governance/CONTRACT_REGISTRY.md` §2 and `docs/integration-matrix.md` §2 regenerated.
+`tests/contract-registry.test.ts` adds two cases: the path-text match must stay an ignored reference
+(not a party), and an ignored reference without a reason is refused.
+**Measured:** `node scripts/check-contract-registry.mjs --repos <five default branches> --base auto`
+returns `104 entries, 104 published contracts, cross-repository checks passed`.
+
+## 2026-12-15 — Registry: declare Move Pro as planned consumer of plans and subscriptions (DEC-05)
+
+> **Update 2026-12-16:** Move Pro #64 merged (`a3daff7d`) and this PR merged as `9c6ae5fd`; the "open" and "X1 fails" wording below is historical.
+
+**Why:** Move Pro #64 (WR-91, open) adds
+`supabase/migrations/20261224100000_wr_91_provider_subscriptions.sql`, whose comments name
+`POST /v1/plans` (line 131) and `POST /v1/subscriptions` (line 201) as the Core source a future move
+would use; the path text also matches `GET /v1/plans`. Without a party, X2 fails on every Core PR as
+soon as #64 merges (measured against the #64 head: 3 X2 problems).
+**Change:** `contracts/registry.json` lists `wasla-move-pro` as `consumer`, status `planned`, evidence
+that migration, with a note that Move Pro owns plans and subscriptions today and no HTTP call exists.
+This does not move data ownership; that stays an owner decision. `docs/governance/CONTRACT_REGISTRY.md`
+§2 and `docs/integration-matrix.md` §2 regenerated.
+**Order:** X1 requires a listed path to exist on the consumer's default branch, and X2 requires every
+reference to be listed, so neither PR can merge first with the registry check green. Against Move Pro
+`main` this PR fails X1 (3 problems) until #64 merges; once #64 is on `main` this PR is green and
+should merge next. Measured with the #64 head and #143 merged locally: `104 entries, 104 published
+contracts, cross-repository checks passed`.
+
 ## 2026-12-15 — Registry: declare Move Pro as consumer of the regions read
 
 **Why:** Move Pro #62 (WR-88, merged `c4d3ca1b`) added
