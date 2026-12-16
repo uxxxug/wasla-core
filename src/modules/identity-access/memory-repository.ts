@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import type { ReferenceKeys } from "../../platform/persistence/reference-keys.js";
 import {
   journalMapWrite,
@@ -41,10 +42,6 @@ export class InMemoryIdentityRepository implements IdentityRepository {
     keys?.attach("identity_public_handle", this.publicHandles);
     keys?.attach("account_link", this.accountLinks);
     keys?.attach("account_link_review_case", this.reviewCases);
-  }
-
-  private linkKey(channelType: ChannelType, externalId: string) {
-    return `${channelType}::${externalId}`;
   }
 
   /**
@@ -96,17 +93,35 @@ export class InMemoryIdentityRepository implements IdentityRepository {
   }
 
   async insertLink(link: IdentityLink, _scope?: TransactionScope): Promise<void> {
-    const key = this.linkKey(link.channel_type, link.external_id);
-    if (this.links.has(key)) {
+    if (this.channelLink(link.channel_type, link.external_id)) {
       throw this.duplicate("identity_link_channel_type_external_id_key");
     }
-    journalMapWrite(_scope, this.links, key);
-    putRow("identity_link", this.links, key, link);
+    if (this.links.has(link.identity_link_id)) throw this.duplicate("identity_link_pkey");
+    journalMapWrite(_scope, this.links, link.identity_link_id);
+    putRow("identity_link", this.links, link.identity_link_id, link);
   }
   async findLink(channelType: ChannelType, externalId: string): Promise<IdentityLink | undefined> {
-    return this.links.get(this.linkKey(channelType, externalId));
+    return this.channelLink(channelType, externalId);
   }
-  async listLinksForIdentity(identityId: string): Promise<IdentityLink[]> {
+  /**
+   * Keyed by `identity_link_id`, as the table's primary key is, and searched
+   * by channel: erasure (ADR 0035) rewrites `external_id` in place, so a key
+   * built from the value would have to be removed and would hold the raw
+   * contact until it was.
+   */
+  private channelLink(channelType: ChannelType, externalId: string): IdentityLink | undefined {
+    for (const l of this.links.values()) {
+      if (l.channel_type === channelType && l.external_id === externalId) return l;
+    }
+    return undefined;
+  }
+  async findIdentityByLegacyId(sourceSystem: string, legacyId: string): Promise<Identity | undefined> {
+    for (const identity of this.identities.values()) {
+      if (identity.source_system === sourceSystem && identity.legacy_id === legacyId) return identity;
+    }
+    return undefined;
+  }
+  async listLinksForIdentity(identityId: string, _scope?: TransactionScope): Promise<IdentityLink[]> {
     return orderedBy(
       [...this.links.values()].filter((l) => l.identity_id === identityId),
       (l) => l.created_at,
@@ -159,7 +174,11 @@ export class InMemoryIdentityRepository implements IdentityRepository {
   async lockAccountLinkKeys(scope: TransactionScope, keys: readonly string[]): Promise<void> {
     const journal = journalOf(scope);
     if (!journal) throw new Error("an account-link lock must be taken inside a transaction");
-    for (const key of [...new Set(keys)].sort()) {
+    for (const name of [...new Set(keys)].sort()) {
+      // Held by digest, as Postgres holds `hashtextextended(key)`: a channel
+      // key carries a raw contact, and the registry keeps settled keys, so a
+      // plain key would outlive the contact's erasure (ADR 0035).
+      const key = createHash("sha256").update(name).digest("hex");
       const tail = this.accountLinkLocks.get(key) ?? Promise.resolve();
       let release!: () => void;
       const held = new Promise<void>((resolve) => {
@@ -206,6 +225,49 @@ export class InMemoryIdentityRepository implements IdentityRepository {
     }
   }
 
+  async listAccountLinksForAccount(system: AccountSystem, accountId: string): Promise<AccountLink[]> {
+    return orderedBy(
+      [...this.accountLinks.values()].filter((l) => l.system === system && l.account_id === accountId),
+      (l) => l.linked_at,
+      (l) => l.account_link_id,
+    );
+  }
+  async listReviewCasesForAccount(system: AccountSystem, accountId: string): Promise<AccountLinkReviewCase[]> {
+    return orderedBy(
+      [...this.reviewCases.values()].filter((c) => c.system === system && c.account_id === accountId),
+      (c) => c.opened_at,
+      (c) => c.review_case_id,
+    );
+  }
+  async eraseIdentityLink(link: IdentityLink, scope?: TransactionScope): Promise<void> {
+    const stored = this.links.get(link.identity_link_id);
+    if (!stored || stored.external_id.startsWith("erased:")) return;
+    journalMapWrite(scope, this.links, stored.identity_link_id);
+    putRow("identity_link", this.links, stored.identity_link_id, {
+      ...stored,
+      external_id: `erased:${stored.identity_link_id}`,
+    });
+  }
+  async activeAccountLinkSystemsOnBasis(channelType: ChannelType, externalId: string): Promise<AccountSystem[]> {
+    const systems = new Set<AccountSystem>();
+    for (const l of this.accountLinks.values()) {
+      if (l.status === "active" && l.basis_channel_type === channelType && l.basis_external_id === externalId) systems.add(l.system);
+    }
+    return [...systems].sort();
+  }
+  async requestIdentityLinkErasure(identityLinkId: string, at: string, scope?: TransactionScope): Promise<boolean> {
+    const stored = this.links.get(identityLinkId);
+    if (!stored || stored.external_id.startsWith("erased:") || stored.erasure_requested_at !== null) return false;
+    journalMapWrite(scope, this.links, identityLinkId);
+    putRow("identity_link", this.links, identityLinkId, { ...stored, erasure_requested_at: at });
+    return true;
+  }
+  async listIdentityLinksAwaitingErasure(identityIds: readonly string[]): Promise<IdentityLink[]> {
+    const wanted = new Set(identityIds);
+    return [...this.links.values()]
+      .filter((l) => wanted.has(l.identity_id) && l.erasure_requested_at !== null && !l.external_id.startsWith("erased:"))
+      .sort((a, b) => a.identity_link_id.localeCompare(b.identity_link_id));
+  }
   async insertReviewCase(reviewCase: AccountLinkReviewCase, _scope?: TransactionScope): Promise<void> {
     if (this.reviewCases.has(reviewCase.review_case_id)) throw this.duplicate("account_link_review_case_pkey");
     this.assertReviewCaseFree(reviewCase);

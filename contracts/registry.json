@@ -1292,6 +1292,50 @@
       ]
     },
     {
+      "id": "POST /v1/account-links/erase",
+      "kind": "http",
+      "file": "contracts/openapi/core-v1.yaml",
+      "owner": "wasla-core",
+      "version": "v1",
+      "compatibility": "OpenAPI v1: additive changes only (new optional request fields, new response fields, new operations); breaking changes require /v2 (R-2).",
+      "parties": [
+        {
+          "repo": "wasla-trust",
+          "role": "consumer",
+          "status": "planned",
+          "evidence": [],
+          "tests": [],
+          "note": "ADR 0035 §12: Trust calls this when it erases a verified account. waslah-app/trust PR #100 (branch feat/core-erasure-party, not merged): src/verification/core-erasure.ts, src/verification/core-erasure-pg.ts, src/ops/core-erasure-retry.ts, ledger migrations/0013_core_erasure_ledger.sql (pending|retained|complete|failed_contract); tests tests/core-erasure.test.ts, tests/pg/core-erasure.test.ts. Re-mark implemented with evidence once on Trust main with a Core pin that includes this route."
+        },
+        {
+          "repo": "wasla-move-pro",
+          "role": "consumer",
+          "status": "planned",
+          "evidence": [],
+          "tests": [],
+          "note": "ADR 0035 §12: Move Pro calls this for accounts it linked through POST /v1/account-links, as part of its own erasure. waslah-app/move-pro PR #81 (head 9a0e773, not merged): packages/infrastructure/wasla/core-erasure-client.ts, packages/application/privacy/core-erasure-dispatch.ts, supabase/migrations/20261227100000_wr_87_core_erasure_requests.sql, worker job dispatch-core-erasures behind MOVE_CORE_ERASURE=enabled (off by default); tests tests/unit/core-erasure-client.test.ts, tests/unit/core-erasure-dispatch.test.ts, tests/integration/core-erasure-requests-db.test.ts. Re-mark implemented with evidence once on Move Pro main and re-vendored."
+        }
+      ]
+    },
+    {
+      "id": "POST /v1/legacy-identities/erase",
+      "kind": "http",
+      "file": "contracts/openapi/core-v1.yaml",
+      "owner": "wasla-core",
+      "version": "v1",
+      "compatibility": "OpenAPI v1: additive changes only (new optional request fields, new response fields, new operations); breaking changes require /v2 (R-2).",
+      "parties": [
+        {
+          "repo": "wasla-move-pro",
+          "role": "consumer",
+          "status": "planned",
+          "evidence": [],
+          "tests": [],
+          "note": "ADR 0035 MOVE path: Move Pro's independent erase path for a person Core knows only by MOVE's legacy_id. Only a wasla-move credential may call it. waslah-app/move-pro PR #81 (head 9a0e773, not merged): packages/infrastructure/wasla/core-erasure-client.ts, packages/application/privacy/core-erasure-dispatch.ts, supabase/migrations/20261227100000_wr_87_core_erasure_requests.sql, worker job dispatch-core-erasures behind MOVE_CORE_ERASURE=enabled (off by default); tests tests/unit/core-erasure-client.test.ts, tests/unit/core-erasure-dispatch.test.ts, tests/integration/core-erasure-requests-db.test.ts. Re-mark implemented with evidence once on Move Pro main and re-vendored."
+        }
+      ]
+    },
+    {
       "id": "GET /v1/sessions/current",
       "kind": "http",
       "file": "contracts/openapi/core-v1.yaml",
@@ -2343,5 +2387,24 @@
       "pattern": "\"commit\":\\s*\"([0-9a-f]{40})\""
     }
   ],
-  "waivers": []
+  "waivers": [
+    {
+      "kind": "vendored",
+      "repo": "wasla-move-pro",
+      "path": "docs/contracts/core/transport/core-v1.yaml",
+      "coreSha": "1e817af5a20522db7c1bfbcfea4ae5f007a58899",
+      "reason": "ADR 0035 adds the operation POST /v1/account-links/erase (additive). Move Pro can only re-vendor after this merges, because its freshness step reads Core main; this covers the window between the two merges and is removed in the follow-up once Move Pro refreshes.",
+      "expires": "2026-12-30"
+    },
+    {
+      "kind": "pin",
+      "repo": "wasla-trust",
+      "coreSha": "0453cb3384730d8b45a03293c62b9810d384e7f1",
+      "contracts": [
+        "POST /v1/account-links/erase"
+      ],
+      "reason": "Trust is registered as a planned consumer of POST /v1/account-links/erase (ADR 0035), which this PR adds. Trust can pin a Core commit that has the route only after this PR merges, and Trust PR #100 will not bump the pin before then. This waiver covers that window and is removed once the pin includes the merge.",
+      "expires": "2026-12-30"
+    }
+  ]
 }
