@@ -51,6 +51,13 @@ import { registerSubscriptionRoutes } from "./modules/subscription/http.js";
 import { ReputationService } from "./modules/reputation/service.js";
 import { registerReputationRoutes } from "./modules/reputation/http.js";
 import { TrustService } from "./modules/trust/service.js";
+import { FinanceBooksService } from "./modules/books/service.js";
+import { FinanceDocumentsService } from "./modules/books/documents-service.js";
+import type { DeploymentMode } from "./modules/money/policy.js";
+import { DISABLED_PAYMENTS, type PaymentsConfig } from "./modules/payments/config.js";
+import { PaymentGateway, adaptersFromConfig } from "./modules/payments/gateway.js";
+import { FinanceAccess } from "./modules/payments/finance-access.js";
+import { fetchTransport, type HttpTransport } from "./modules/payments/provider.js";
 import { registerTrustRoutes } from "./modules/trust/http.js";
 import {
   NotificationDispatcher,
@@ -135,6 +142,17 @@ export interface CoreApp {
    * MOVE's WR-64; nothing here reads a MOVE table.
    */
   trust: TrustService;
+  /**
+   * ADR 0029: the finance books, their documents and the sandbox-only payment
+   * layer, behind the one authorised surface. The book is derived from the
+   * caller's service credential; there is no route here that takes a book.
+   * `financeBooks` and `financeDocuments` are exposed for tests and operator
+   * tooling, not for request handlers — those go through `finance`.
+   */
+  finance: FinanceAccess;
+  financeBooks: FinanceBooksService;
+  financeDocuments: FinanceDocumentsService;
+  paymentGateway: PaymentGateway;
   geography: GeographyService;
   clock: Clock;
   /**
@@ -182,6 +200,21 @@ export function createCoreApp(
      * that assert unthrottled behaviour; a deployment always wants the limit.
      */
     rateLimit?: boolean;
+    /**
+     * The payment layer's configuration, parsed by `parsePaymentsConfig` from
+     * the environment at start-up. Defaults to `disabled`: no provider is
+     * reachable and every provider operation answers 503 `unavailable`, while
+     * the books and documents keep working. There is no production mode.
+     */
+    payments?: PaymentsConfig;
+    /** The transport the provider adapters use. Tests inject a fake; nothing here reaches the network unless sandbox credentials are configured. */
+    paymentsTransport?: HttpTransport;
+    /**
+     * The pricing mode invoices are computed in. `production` (the default)
+     * refuses any schedule without an owner approval record; `sandbox` admits
+     * `non_production` fixtures. A caller never chooses it.
+     */
+    chargeMode?: DeploymentMode;
   } = {},
 ): CoreApp {
   const clock = options.clock ?? systemClock;
@@ -330,6 +363,27 @@ export function createCoreApp(
   // it still needs the boundary, because every graph write commits with the
   // consent entry and audit entry that describe it.
   const trust = new TrustService(store.trust, audit, boundary, clock);
+  // Finance (ADR 0029). One books service and one documents service per
+  // process, on the same bundle and transaction boundary as everything else, so
+  // a document and its journal commit together. Payments default to disabled.
+  const financeBooks = new FinanceBooksService(store.books, boundary, clock);
+  const financeDocuments = new FinanceDocumentsService(store.books, financeBooks, boundary, clock);
+  const paymentsConfig = options.payments ?? DISABLED_PAYMENTS;
+  const paymentGateway = new PaymentGateway(
+    paymentsConfig,
+    adaptersFromConfig(paymentsConfig, options.paymentsTransport ?? fetchTransport()),
+    financeDocuments,
+    store.books,
+    boundary,
+    clock,
+  );
+  const finance = new FinanceAccess(
+    financeDocuments,
+    financeBooks,
+    paymentGateway,
+    paymentsConfig,
+    options.chargeMode ?? "production",
+  );
   // Two subscriptions rather than one handler branching on the event type: each
   // consumer name is a separate delivery position, so a poisoned retraction
   // cannot stall the ingestion of new ratings behind it.
@@ -516,6 +570,10 @@ export function createCoreApp(
     fulfillment,
     reputation,
     trust,
+    finance,
+    financeBooks,
+    financeDocuments,
+    paymentGateway,
     geography,
     clock,
     persistence: store.kind,

@@ -208,6 +208,16 @@ export const FOREIGN_KEYS = {
     fk("finance_journal_line_journal_id_fkey", "journal_id", "finance_journal"),
     fk("finance_journal_line_account_id_fkey", "account_id", "finance_account"),
   ],
+  // ---- finance documents (migration 0032) ---------------------------------
+  finance_document: [
+    fk("finance_document_related_document_id_fkey", "related_document_id", "finance_document", true),
+    fk("finance_document_follows_document_id_fkey", "follows_document_id", "finance_document", true),
+    fk("finance_document_resolves_document_id_fkey", "resolves_document_id", "finance_document", true),
+    fk("finance_document_journal_id_fkey", "journal_id", "finance_journal", true),
+  ],
+  finance_provider_event: [
+    fk("finance_provider_event_document_id_fkey", "document_id", "finance_document", true),
+  ],
   trust_endorsement: [
     fk("trust_endorsement_endorser_identity_id_fkey", "endorser_identity_id", "identity"),
     fk("trust_endorsement_subject_identity_id_fkey", "subject_identity_id", "identity"),

@@ -84,7 +84,7 @@
 | `GET /v1/fulfillments/reconciliation/pending-financial-decision` | http | core | v1 | core | لا مستهلك خارجي | — | — |
 | `GET /v1/fulfillments/reconciliation/stale-holds` | http | core | v1 | core | لا مستهلك خارجي | — | — |
 | `GET /v1/geography/countries` | http | core | v1 | core | لا مستهلك خارجي | — | — |
-| `GET /v1/geography/countries/{country_code}/regions` | http | core | v1 | core | لا مستهلك خارجي | — | — |
+| `GET /v1/geography/countries/{country_code}/regions` | http | core | v1 | core | move-pro (planned) | — | — |
 | `GET /v1/geography/regions/{region_id}/cities` | http | core | v1 | core | لا مستهلك خارجي | — | — |
 | `GET /v1/geography/service-areas/resolve` | http | core | v1 | core | لا مستهلك خارجي | — | — |
 | `GET /v1/identities/{identity_id}` | http | core | v1 | core | market (implemented) | — | market:`services/marketplace/src/__tests__/core-owner-http.integration.test.ts`<br>market:`services/marketplace/src/__tests__/customer-reviews-core.e2e.test.ts` |
@@ -138,13 +138,13 @@
 | `POST /v1/payment-authorizations/{authorization_id}/capture` | http | core | v1 | core | لا مستهلك خارجي | — | — |
 | `POST /v1/payment-authorizations/{authorization_id}/refund` | http | core | v1 | core | لا مستهلك خارجي | — | — |
 | `POST /v1/payment-authorizations/{authorization_id}/void` | http | core | v1 | core | لا مستهلك خارجي | — | — |
-| `POST /v1/plans` | http | core | v1 | core | لا مستهلك خارجي | — | — |
+| `POST /v1/plans` | http | core | v1 | core | move-pro (planned) | — | — |
 | `POST /v1/plans/{plan_id}/activate` | http | core | v1 | core | لا مستهلك خارجي | — | — |
 | `POST /v1/plans/{plan_id}/retire` | http | core | v1 | core | لا مستهلك خارجي | — | — |
 | `POST /v1/sessions` | http | core | v1 | core | market (deferred) | trust (test-only) | trust:`tests/core-live/real-core.test.ts`<br>trust:`tests/core-live/identity-events.test.ts`<br>trust:`tests/core-live/account-links.test.ts` |
 | `POST /v1/sessions/revoke` | http | core | v1 | core | market (deferred) | trust (test-only) | trust:`tests/core-live/real-core.test.ts` |
 | `POST /v1/subscription-periods/{period_id}/collect` | http | core | v1 | core | لا مستهلك خارجي | — | — |
-| `POST /v1/subscriptions` | http | core | v1 | core | لا مستهلك خارجي | — | — |
+| `POST /v1/subscriptions` | http | core | v1 | core | move-pro (planned) | — | — |
 | `POST /v1/subscriptions/{subscription_id}/cancel` | http | core | v1 | core | لا مستهلك خارجي | — | — |
 | `POST /v1/subscriptions/{subscription_id}/usage` | http | core | v1 | core | لا مستهلك خارجي | — | — |
 | `POST /v1/tools/access/check` | http | core | v1 | core | tools (implemented) | — | tools:`tests/tool-access.test.ts`<br>tools:`tests/contract-parity.test.ts` |
@@ -177,3 +177,4 @@
 - **Move Pro:** لا اختبار تشغيلي آلي ضد Core حقيقي في CI (السكربتات الحيّة يدوية). هجرات `deferred/core-integration` لا تُطبّق في الإنتاج.
 - **قراءة الهوية غير محصورة بالمنظمة:** أي خدمة تحمل `identity.read` تقرأ أي هوية. يلزم قرار مالك (حصر بالمنظمة أو بالعلاقة) قبل أن يستهلكها مستهلك ثانٍ.
 - **دقة X4:** المقارنة الآن دلالية لكل عملية HTTP على حدة (بعد حل `$ref`) ولكل مخطط حدث مع الغلاف، وتُهمَل التعديلات الوصفية (`description`/`summary`/`examples`). أي تغيير غير وصفي في عملية يستعملها المستهلك — حتى الإضافي — يُلزمه برفع التثبيت أو بإعفاء مؤقت مبرَّر.
+- **إعفاءُ النسخةِ المنقولةِ في Move Pro (`vendored`، `docs/contracts/core/transport/core-v1.yaml`): أُزيل (2026-12-15).** أعادَ Move Pro #69 (`a28d680b`) نسخَ الملفِّ فطابقَ رأسَ Core بايتيًّا، فصارَ الإعفاءُ غيرَ مستعملٍ وأفشلَ X3 كلَّ PR في Core. يبقى إعفاءُ تثبيتِ Tools (`pin`) لأنّه ما زالَ يطابق، وينتهي في 2026-12-27.

@@ -12,6 +12,7 @@ import type {
   FinanceJournalLine,
   PostedJournal,
 } from "./domain.js";
+import { UNWIND_KINDS, type FinanceDocument, type FinanceDocumentKind, type FinanceProviderEvent, type PaymentProviderName } from "./documents.js";
 
 /**
  * Storage for the finance books.
@@ -48,6 +49,34 @@ export interface BooksRepository {
   headOf(book: FinanceBook, scope?: TransactionScope): Promise<FinanceJournal | undefined>;
   /** Every journal of a book with its lines, in sequence order. */
   listJournals(book: FinanceBook): Promise<readonly PostedJournal[]>;
+
+  // ---- documents (migration 0032) ----------------------------------------
+  insertDocument(document: FinanceDocument, scope: TransactionScope): Promise<void>;
+  getDocument(documentId: string, scope?: TransactionScope): Promise<FinanceDocument | undefined>;
+  findDocumentByKey(book: FinanceBook, idempotencyKey: string, scope?: TransactionScope): Promise<FinanceDocument | undefined>;
+  findProviderDocument(
+    book: FinanceBook,
+    provider: PaymentProviderName,
+    kind: FinanceDocumentKind,
+    providerReference: string,
+    scope?: TransactionScope,
+  ): Promise<FinanceDocument | undefined>;
+  /** The newest unwind (refund, lost dispute) of a payment: the one nothing follows yet. */
+  unwindHeadOf(paymentId: string, scope?: TransactionScope): Promise<FinanceDocument | undefined>;
+  findResolutionOf(disputeId: string, scope?: TransactionScope): Promise<FinanceDocument | undefined>;
+  /** A book's documents, oldest first, optionally of one kind or of one payment. */
+  listDocuments(
+    book: FinanceBook,
+    filter?: { readonly kind?: FinanceDocumentKind; readonly related_document_id?: string },
+  ): Promise<readonly FinanceDocument[]>;
+
+  insertProviderEvent(event: FinanceProviderEvent, scope: TransactionScope): Promise<void>;
+  findProviderEvent(
+    book: FinanceBook,
+    provider: PaymentProviderName,
+    providerEventId: string,
+    scope?: TransactionScope,
+  ): Promise<FinanceProviderEvent | undefined>;
 }
 
 export const OUTSIDE_TRANSACTION =
@@ -62,12 +91,16 @@ export class InMemoryBooksRepository implements BooksRepository {
   private readonly accounts = new Map<string, FinanceAccount>();
   private readonly journals = new Map<string, FinanceJournal>();
   private readonly lines = new Map<string, FinanceJournalLine>();
+  private readonly documents = new Map<string, FinanceDocument>();
+  private readonly providerEvents = new Map<string, FinanceProviderEvent>();
   private readonly bookLocks = new Map<string, Promise<void>>();
 
   constructor(keys?: ReferenceKeys) {
     keys?.attach("finance_account", this.accounts);
     keys?.attach("finance_journal", this.journals);
     keys?.attach("finance_journal_line", this.lines);
+    keys?.attach("finance_document", this.documents);
+    keys?.attach("finance_provider_event", this.providerEvents);
   }
 
   async insertAccount(account: FinanceAccount, scope?: TransactionScope): Promise<void> {
@@ -242,6 +275,116 @@ export class InMemoryBooksRepository implements BooksRepository {
       .filter((j) => j.book === book)
       .sort((a, b) => (a.sequence < b.sequence ? -1 : a.sequence > b.sequence ? 1 : 0))
       .map((journal) => ({ journal, lines: this.linesOf(journal.journal_id) }));
+  }
+
+  async insertDocument(document: FinanceDocument, scope?: TransactionScope): Promise<void> {
+    // Synchronous from here to the write, as every reference store is. The
+    // uniqueness rules are 0032's; NULLs are distinct, as in Postgres.
+    if (this.documents.has(document.document_id)) throw unique("finance_document_pkey");
+    for (const existing of this.documents.values()) {
+      if (existing.book === document.book && existing.idempotency_key === document.idempotency_key) {
+        throw unique("finance_document_book_idempotency_key_key");
+      }
+    }
+    for (const existing of this.documents.values()) {
+      if (document.journal_id !== null && existing.journal_id === document.journal_id) {
+        throw unique("finance_document_journal_id_key");
+      }
+    }
+    for (const existing of this.documents.values()) {
+      if (
+        document.provider !== null &&
+        document.provider_reference !== null &&
+        existing.book === document.book &&
+        existing.provider === document.provider &&
+        existing.kind === document.kind &&
+        existing.provider_reference === document.provider_reference
+      ) {
+        throw unique("finance_document_provider_object_key");
+      }
+    }
+    for (const existing of this.documents.values()) {
+      if (document.follows_document_id !== null && existing.follows_document_id === document.follows_document_id) {
+        throw unique("finance_document_follows_document_id_key");
+      }
+    }
+    for (const existing of this.documents.values()) {
+      if (document.resolves_document_id !== null && existing.resolves_document_id === document.resolves_document_id) {
+        throw unique("finance_document_resolves_document_id_key");
+      }
+    }
+    journalMapWrite(scope, this.documents, document.document_id);
+    putRow("finance_document", this.documents, document.document_id, document);
+  }
+
+  async getDocument(documentId: string): Promise<FinanceDocument | undefined> {
+    return this.documents.get(documentId);
+  }
+
+  async findDocumentByKey(book: FinanceBook, idempotencyKey: string): Promise<FinanceDocument | undefined> {
+    return [...this.documents.values()].find((d) => d.book === book && d.idempotency_key === idempotencyKey);
+  }
+
+  async findProviderDocument(
+    book: FinanceBook,
+    provider: PaymentProviderName,
+    kind: FinanceDocumentKind,
+    providerReference: string,
+  ): Promise<FinanceDocument | undefined> {
+    return [...this.documents.values()].find(
+      (d) => d.book === book && d.provider === provider && d.kind === kind && d.provider_reference === providerReference,
+    );
+  }
+
+  async unwindHeadOf(paymentId: string): Promise<FinanceDocument | undefined> {
+    let head: FinanceDocument | undefined;
+    for (const d of this.documents.values()) {
+      if (d.related_document_id !== paymentId || !UNWIND_KINDS.includes(d.kind)) continue;
+      if (head === undefined || (d.unwound_minor ?? 0n) > (head.unwound_minor ?? 0n)) head = d;
+    }
+    return head;
+  }
+
+  async findResolutionOf(disputeId: string): Promise<FinanceDocument | undefined> {
+    return [...this.documents.values()].find((d) => d.resolves_document_id === disputeId);
+  }
+
+  async listDocuments(
+    book: FinanceBook,
+    filter: { readonly kind?: FinanceDocumentKind; readonly related_document_id?: string } = {},
+  ): Promise<readonly FinanceDocument[]> {
+    // Insertion order is recording order: a Map iterates in insertion order.
+    return [...this.documents.values()].filter(
+      (d) =>
+        d.book === book &&
+        (filter.kind === undefined || d.kind === filter.kind) &&
+        (filter.related_document_id === undefined || d.related_document_id === filter.related_document_id),
+    );
+  }
+
+  async insertProviderEvent(event: FinanceProviderEvent, scope?: TransactionScope): Promise<void> {
+    if (this.providerEvents.has(event.event_id)) throw unique("finance_provider_event_pkey");
+    for (const existing of this.providerEvents.values()) {
+      if (
+        existing.book === event.book &&
+        existing.provider === event.provider &&
+        existing.provider_event_id === event.provider_event_id
+      ) {
+        throw unique("finance_provider_event_book_provider_event_key");
+      }
+    }
+    journalMapWrite(scope, this.providerEvents, event.event_id);
+    putRow("finance_provider_event", this.providerEvents, event.event_id, event);
+  }
+
+  async findProviderEvent(
+    book: FinanceBook,
+    provider: PaymentProviderName,
+    providerEventId: string,
+  ): Promise<FinanceProviderEvent | undefined> {
+    return [...this.providerEvents.values()].find(
+      (e) => e.book === book && e.provider === provider && e.provider_event_id === providerEventId,
+    );
   }
 }
 
