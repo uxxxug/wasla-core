@@ -279,7 +279,24 @@ const accountLinkTransition: TransitionRule = {
   refusal(_op, next, previous) {
     if (!previous) return undefined;
     const id = text(previous, "account_link_id");
+    // Migration 0034 (ADR 0035): an unlinked link has one move left — its raw
+    // basis becomes `erased:<id>` with nothing else changed — and an erased
+    // link has none.
+    const marker = `erased:${id}`;
+    if (previous["basis_external_id"] === marker) {
+      return `account_link ${id}: an erased link is final`;
+    }
     if (previous["status"] === "unlinked") {
+      const unchanged = [
+        "identity_id",
+        "system",
+        "account_id",
+        "basis_channel_type",
+        "basis_verified_at",
+        "linked_at",
+        "unlinked_at",
+      ].every((field) => sameValue(previous[field], next[field]));
+      if (next["basis_external_id"] === marker && next["status"] === "unlinked" && unchanged) return undefined;
       return `account_link ${id}: an unlinked link is final`;
     }
     const frozen = [
@@ -312,6 +329,21 @@ const accountLinkReviewTransition: TransitionRule = {
   refusal(_op, next, previous) {
     if (!previous) return undefined;
     const id = text(previous, "review_case_id");
+    // Migration 0034 (ADR 0035): the raw channel identifier may become
+    // `erased:<id>`, once, with nothing else about the case moving.
+    if (
+      "channel_external_id" in next &&
+      !sameValue(previous["channel_external_id"], next["channel_external_id"]) &&
+      next["channel_external_id"] === `erased:${id}`
+    ) {
+      const others = [...new Set([...Object.keys(previous), ...Object.keys(next)])].filter(
+        (field) => field !== "channel_external_id",
+      );
+      if (others.some((field) => field in next && !sameValue(previous[field], next[field]))) {
+        return `account_link_review_case ${id}: an erasure changes only the channel identifier`;
+      }
+      return undefined;
+    }
     const identity = [
       "review_case_id",
       "system",
