@@ -45,6 +45,12 @@ export interface IdentityLink {
   external_id: string;
   verified_at: string | null;
   created_at: string;
+  /**
+   * Set once when a product erased an account resting on this link while
+   * something still held it (migration 0034, review on #153); a later erasure
+   * re-checks it. `null`: no erasure has asked for this link.
+   */
+  erasure_requested_at: string | null;
 }
 
 /**

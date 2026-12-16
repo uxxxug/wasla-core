@@ -94,6 +94,22 @@ claim in `ROADMAP.md` and pushed as its own change before implementation began.
    answer `429`; the three `UNLIMITED_ROUTES` are driven past every budget in the
    policy and must never answer one.
 
+### Refusals added with ADR 0035
+
+`POST /v1/account-links/erase` joins the matrix like every route: `400` for a
+body it does not declare or a missing `account_id`/`reason`, `401` anonymous,
+`403` for a credential that is not a product's. It documents no `409`: a
+review case moved by a reviewer during erasure is re-read and written again,
+because erasure does not depend on how the case is handled. `POST
+/v1/account-links` gains a `400` for a basis starting with `erased:`, so no
+link can imitate an erased one; it is driven by `tests/account-link-erasure.test.ts`.
+
+`POST /v1/legacy-identities/erase` joins the matrix the same way: `400` for an
+undeclared body, a missing `legacy_id`/`reason`, or a key starting with
+`erased:`; `401` anonymous; `403` for any credential that is not `wasla-move`'s
+(driven by `tests/account-link-erasure.test.ts`). Like the account erasure it
+documents `503` and no `409`.
+
 ### What this gate does not claim
 
 The matrix reaches `400`, `401`, `403` and `404`. It does **not** reach `409` or
@@ -132,6 +148,29 @@ cycles, because they mutate the tree they run against.
 cluster pass, all green. Without a database: 806 passed, 147 skipped.
 
 
+## 2026-12-16 — `POST /v1/account-links/erase` documents `503` (review on #153)
+
+The erasure re-reads a review case that a reviewer moves at the same time.
+After `LINK_MAX_ATTEMPTS` failed rewrites, the loop gives up. It now gives up as
+`503 unavailable`, which is `retryable: true` from the code alone, and the
+transaction rolls back so nothing is half-erased. Before this change it threw an
+untyped `Error`, which surfaced as `500`. The re-read now carries the
+transaction scope (`getReviewCase(id, scope)`).
+
+The legacy erasure (`POST /v1/legacy-identities/erase`) answers the same
+`503 unavailable` (review on #153, `adc5064`). It reads the identity's channel
+links without a lock, locks them with the legacy key in one sorted call, and
+reads them again under the lock. A channel that appeared in between is not
+covered by the locks it holds, so the attempt rolls back and starts over. After
+`LINK_MAX_ATTEMPTS` such attempts it gives up as `503`, retryable, with nothing
+written. The driver is `tests/account-link-lock-order.test.ts` ("re-reads under
+the lock …").
+
+The driver is in `tests/account-link-erasure.test.ts` ("re-reads a moving review
+case …"). It makes every rewrite report "moved" and expects `503`, retryable,
+no audit, and the raw value still present. Then it lets the case move once and
+expects the retry to succeed with `200`.
+
 ## 2026-12-16 — `POST /v1/identities` gains `409`
 
 `contracts/openapi/core-v1.yaml` now lists `409` (shared `Error` response) for
@@ -144,5 +183,5 @@ refusals are `retryable: false` — retrying cannot change who owns the key. See
 
 Move Pro vendors this contract. Until it re-vendors from the merge of this
 change, `contracts/registry.json` carries one `vendored` waiver for
-`docs/contracts/core/transport/core-v1.yaml` at `1e817af` (additive only,
+`docs/contracts/core/transport/core-v1.yaml` at `1e1575d` (additive only,
 expires 2026-12-30); the follow-up that removes it is part of the same track.

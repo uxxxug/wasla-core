@@ -304,9 +304,13 @@ describe.skipIf(!url)("column parity against the live schema", () => {
     // `source_import_id`), 1 on `service_area`, 8 on `district` and 14 on
     // `geography_import`. 404 since 0030 (finance books, ADR 0029): 6 on
     // `finance_account`, 16 on `finance_journal`, 5 on `finance_journal_line`.
+    // 416 since 0031 (governorate tier, ADR 0034): 8 on `governorate`, 1 on
+    // `city` (`governorate_id`), 3 on `district` (`latitude`, `longitude`,
+    // `coordinate_source`).
     // 431 since 0032 (finance documents, ADR 0029): 17 on `finance_document`,
-    // 10 on `finance_provider_event`.
-    expect(columns.length, "no columns read: the gate would pass vacuously").toBe(431);
+    // 10 on `finance_provider_event`. Both together: 443. 444 since 0034
+    // (erasure, ADR 0035, review on #153): `identity_link.erasure_requested_at`.
+    expect(columns.length, "no columns read: the gate would pass vacuously").toBe(444);
     const problems: string[] = [];
     for (const column of columns) {
       const shapes = COLUMN_SHAPES[column.table] ?? [];
@@ -403,8 +407,12 @@ describe.skipIf(!url)("column parity against the live schema", () => {
     // column (6 + 5), and 12 of `finance_journal`'s 16 — the four nullable ones
     // are the settlement it may not have yet, and the reversal target, reason
     // and predecessor that only a reversal or a non-genesis journal carries.
+    // 311 since 0031: six of `governorate`'s eight (all but `name_en` and
+    // `source_import_id`); the city's governorate and the district point are
+    // nullable because "no source has said" is a real state.
     // 322 since 0032: 11 not-null on `finance_document`, 6 on `finance_provider_event`.
-    expect(live).toBe(322);
+    // Both together: 328.
+    expect(live).toBe(328);
   });
 
   it("raises the same message the database raises for the same bad value", async () => {

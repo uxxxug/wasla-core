@@ -34,6 +34,7 @@ interface LinkRow {
   external_id: string;
   verified_at: Date | null;
   created_at: Date;
+  erasure_requested_at: Date | null;
 }
 
 interface PrincipalRow {
@@ -95,6 +96,7 @@ const toLink = (row: LinkRow): IdentityLink => ({
   external_id: row.external_id,
   verified_at: iso(row.verified_at),
   created_at: isoRequired(row.created_at),
+  erasure_requested_at: iso(row.erasure_requested_at),
 });
 
 const toPrincipal = (row: PrincipalRow): Principal => ({
@@ -155,7 +157,7 @@ function toAccountLink(row: AccountLinkRow): AccountLink {
   };
 }
 
-const LINK_COLUMNS = `identity_link_id, identity_id, channel_type, external_id, verified_at, created_at`;
+const LINK_COLUMNS = `identity_link_id, identity_id, channel_type, external_id, verified_at, created_at, erasure_requested_at`;
 const SESSION_COLUMNS = `session_id, principal_id, token_hash, channel_type, issued_at, expires_at, revoked_at`;
 const PUBLIC_HANDLE_COLUMNS = `identity_id, wasla_code, qr_token_version, qr_rotated_at, created_at`;
 const MEMBERSHIP_COLUMNS = `membership_id, principal_id, organization_id, roles, created_at`;
@@ -291,7 +293,7 @@ export class PgIdentityRepository implements IdentityRepository {
 
   async insertLink(link: IdentityLink, scope: TransactionScope = NO_SCOPE): Promise<void> {
     await runner(this.pool, scope).query(
-      `insert into identity_link (${LINK_COLUMNS}) values ($1,$2,$3,$4,$5,$6)`,
+      `insert into identity_link (${LINK_COLUMNS}) values ($1,$2,$3,$4,$5,$6,$7)`,
       [
         link.identity_link_id,
         link.identity_id,
@@ -299,6 +301,7 @@ export class PgIdentityRepository implements IdentityRepository {
         link.external_id,
         link.verified_at,
         link.created_at,
+        link.erasure_requested_at,
       ],
     );
   }
@@ -316,8 +319,21 @@ export class PgIdentityRepository implements IdentityRepository {
     return row ? toLink(row) : undefined;
   }
 
-  async listLinksForIdentity(identityId: string): Promise<IdentityLink[]> {
-    const result = await this.pool.query<LinkRow>(
+  async findIdentityByLegacyId(
+    sourceSystem: string,
+    legacyId: string,
+    scope: TransactionScope = NO_SCOPE,
+  ): Promise<Identity | undefined> {
+    const result = await runner(this.pool, scope).query<IdentityRow>(
+      `select ${IDENTITY_COLUMNS} from identity where source_system = $1 and legacy_id = $2`,
+      [sourceSystem, legacyId],
+    );
+    const row = result.rows[0];
+    return row ? toIdentity(row) : undefined;
+  }
+
+  async listLinksForIdentity(identityId: string, scope: TransactionScope = NO_SCOPE): Promise<IdentityLink[]> {
+    const result = await runner(this.pool, scope).query<LinkRow>(
       `select ${LINK_COLUMNS} from identity_link where identity_id = $1 order by created_at, identity_link_id`,
       [identityId],
     );
@@ -422,6 +438,76 @@ export class PgIdentityRepository implements IdentityRepository {
     return result.rows.map(toAccountLink);
   }
 
+  async listAccountLinksForAccount(
+    system: AccountSystem,
+    accountId: string,
+    scope: TransactionScope = NO_SCOPE,
+  ): Promise<AccountLink[]> {
+    const result = await runner(this.pool, scope).query<AccountLinkRow>(
+      `select ${ACCOUNT_LINK_COLUMNS} from account_link
+       where system = $1 and account_id = $2 order by linked_at, account_link_id`,
+      [system, accountId],
+    );
+    return result.rows.map(toAccountLink);
+  }
+
+  async listReviewCasesForAccount(
+    system: AccountSystem,
+    accountId: string,
+    scope: TransactionScope = NO_SCOPE,
+  ): Promise<AccountLinkReviewCase[]> {
+    const result = await runner(this.pool, scope).query<ReviewCaseRow>(
+      `select ${REVIEW_CASE_COLUMNS} from account_link_review_case
+       where system = $1 and account_id = $2 order by opened_at, review_case_id`,
+      [system, accountId],
+    );
+    return result.rows.map(toReviewCase);
+  }
+
+  async eraseIdentityLink(link: IdentityLink, scope: TransactionScope = NO_SCOPE): Promise<void> {
+    await runner(this.pool, scope).query(
+      `update identity_link set external_id = 'erased:' || identity_link_id::text
+       where identity_link_id = $1`,
+      [link.identity_link_id],
+    );
+  }
+
+  async activeAccountLinkSystemsOnBasis(
+    channelType: ChannelType,
+    externalId: string,
+    scope: TransactionScope = NO_SCOPE,
+  ): Promise<AccountSystem[]> {
+    const result = await runner(this.pool, scope).query<{ system: AccountSystem }>(
+      `select distinct system from account_link
+       where status = 'active' and basis_channel_type = $1 and basis_external_id = $2
+       order by system`,
+      [channelType, externalId],
+    );
+    return result.rows.map((r) => r.system);
+  }
+
+  async requestIdentityLinkErasure(identityLinkId: string, at: string, scope: TransactionScope = NO_SCOPE): Promise<boolean> {
+    const result = await runner(this.pool, scope).query(
+      `update identity_link set erasure_requested_at = $2
+       where identity_link_id = $1 and erasure_requested_at is null
+         and external_id <> 'erased:' || identity_link_id::text`,
+      [identityLinkId, at],
+    );
+    return (result.rowCount ?? 0) > 0;
+  }
+
+  async listIdentityLinksAwaitingErasure(identityIds: readonly string[], scope: TransactionScope = NO_SCOPE): Promise<IdentityLink[]> {
+    if (identityIds.length === 0) return [];
+    const result = await runner(this.pool, scope).query<LinkRow>(
+      `select ${LINK_COLUMNS} from identity_link
+       where identity_id = any($1::uuid[]) and erasure_requested_at is not null
+         and external_id <> 'erased:' || identity_link_id::text
+       order by identity_link_id`,
+      [[...identityIds]],
+    );
+    return result.rows.map(toLink);
+  }
+
   async insertReviewCase(reviewCase: AccountLinkReviewCase, scope: TransactionScope = NO_SCOPE): Promise<void> {
     await runner(this.pool, scope).query(
       `insert into account_link_review_case (${REVIEW_CASE_COLUMNS})
@@ -449,8 +535,8 @@ export class PgIdentityRepository implements IdentityRepository {
     );
   }
 
-  async getReviewCase(reviewCaseId: string): Promise<AccountLinkReviewCase | undefined> {
-    const result = await this.pool.query<ReviewCaseRow>(
+  async getReviewCase(reviewCaseId: string, scope: TransactionScope = NO_SCOPE): Promise<AccountLinkReviewCase | undefined> {
+    const result = await runner(this.pool, scope).query<ReviewCaseRow>(
       `select ${REVIEW_CASE_COLUMNS} from account_link_review_case where review_case_id = $1`,
       [reviewCaseId],
     );

@@ -414,6 +414,13 @@ export async function runScenario(): Promise<Scenario> {
     account_id: "response-gate-former-account",
     reason: "response gate",
   });
+  // ADR 0035: the product then erases the person behind the former account,
+  // so the unlinked row's raw basis becomes a marker. Idempotent, so a file
+  // that re-sends this request gets the same 200 with zero counts.
+  await asMarket("POST", "/v1/account-links/erase", "/v1/account-links/erase", {
+    account_id: "response-gate-former-account",
+    reason: "response gate",
+  });
   await asMarket("POST", "/v1/account-links", "/v1/account-links", {
     account_id: "response-gate-account",
     channel_type: "telegram",
@@ -425,6 +432,46 @@ export async function runScenario(): Promise<Scenario> {
     "/v1/account-links/:account_id",
     "/v1/account-links/response-gate-account",
   );
+
+  // ── MOVE's legacy erase path (ADR 0035): MOVE's own service credential ──
+  const move = await core.identity.registerIdentity({
+    channel_type: "partner_api",
+    external_id: "wasla-move-credential",
+    display_name: "wasla-move",
+    service_name: "wasla-move",
+    correlation_id: CORR,
+  });
+  await core.identity.grantMembership({
+    principal_id: move.principal.principal_id,
+    organization_id: organizationId,
+    roles: ["service"],
+    correlation_id: CORR,
+  });
+  const moveSession = await core.identity.issueSession({
+    principal_id: move.principal.principal_id,
+    channel_type: "partner_api",
+    correlation_id: CORR,
+  });
+  await core.identity.registerIdentity({
+    channel_type: "telegram",
+    external_id: "response-gate-move-subject",
+    source_system: "wasla-move",
+    legacy_id: "response-gate-move-user",
+    correlation_id: CORR,
+  });
+  {
+    const url = "/v1/legacy-identities/erase";
+    const body = { legacy_id: "response-gate-move-user", reason: "response gate" };
+    const headers = { authorization: `Bearer ${moveSession.token}`, ...retryKey("POST") };
+    const response = await core.router.handle({ method: "POST", url, headers, body });
+    answers.set(`POST ${url}`, {
+      label: `POST ${url}`,
+      request: { method: "POST", template: url, url, body, headers },
+      status: response.status,
+      body: response.body,
+      headers: response.headers as Record<string, string> | undefined,
+    });
+  }
 
   // ── account-link review (ADR 0031) ──
   // A conflict is made against the account linked above, on a different
