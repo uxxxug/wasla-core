@@ -5,7 +5,27 @@
 > `docs/governance/DOCUMENTATION_RULE.md`. This file is the Core ledger the gate requires for every
 > implementation change.
 
+## 2026-12-16 — Registry: retire the Tools pin waiver; GET /v1/plans is an ignored reference (review on #145, #26)
+
+**Why:** Tools #26 merged (`4d7effbd`), moving the Tools pin to `ebfad787`. The `wasla-tools` pin
+waiver (expires 2026-12-27) then matched nothing, and `main` (`9c6ae5fd`) failed
+"Contract registry matches all five repositories" with `W waiver[0] pin wasla-tools: matches nothing`
+(measured locally with the five default branches). The review approving #145 (`64ff2eaf`) also noted
+that the `POST /v1/plans` note still said X1 fails until Move Pro #64 merges (#64 merged as `a3daff7d`),
+and that `GET /v1/plans` was declared a Move Pro `planned` consumer only because the path text
+matched a migration comment, with no read intent.
+**Change:** `contracts/registry.json`: `waivers` is empty; the `POST /v1/plans` note drops the stale X1
+sentence; `GET /v1/plans` has no Move Pro party and instead an `ignoreReferences` entry with a reason.
+`POST /v1/plans` and `POST /v1/subscriptions` stay `planned`. Generated tables in
+`docs/governance/CONTRACT_REGISTRY.md` §2 and `docs/integration-matrix.md` §2 regenerated.
+`tests/contract-registry.test.ts` adds two cases: the path-text match must stay an ignored reference
+(not a party), and an ignored reference without a reason is refused.
+**Measured:** `node scripts/check-contract-registry.mjs --repos <five default branches> --base auto`
+returns `104 entries, 104 published contracts, cross-repository checks passed`.
+
 ## 2026-12-15 — Registry: declare Move Pro as planned consumer of plans and subscriptions (DEC-05)
+
+> **Update 2026-12-16:** Move Pro #64 merged (`a3daff7d`) and this PR merged as `9c6ae5fd`; the "open" and "X1 fails" wording below is historical.
 
 **Why:** Move Pro #64 (WR-91, open) adds
 `supabase/migrations/20261224100000_wr_91_provider_subscriptions.sql`, whose comments name

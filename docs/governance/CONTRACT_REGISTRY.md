@@ -91,7 +91,7 @@
 | `GET /v1/notification-recipients` | http | core | v1 | core | لا مستهلك خارجي | market (test-only) | market:`services/delivery/src/__tests__/core-cross-system.integration.test.ts` |
 | `GET /v1/notifications` | http | core | v1 | core | لا مستهلك خارجي | market (test-only) | market:`services/delivery/src/__tests__/core-cross-system.integration.test.ts` |
 | `GET /v1/organizations/{organization_id}` | http | core | v1 | core | لا مستهلك خارجي | — | — |
-| `GET /v1/plans` | http | core | v1 | core | move-pro (planned) | — | — |
+| `GET /v1/plans` | http | core | v1 | core | لا مستهلك خارجي | — | — |
 | `GET /v1/plans/{plan_id}` | http | core | v1 | core | لا مستهلك خارجي | — | — |
 | `GET /v1/reputation/{subject_type}/{subject_id}` | http | core | v1 | core | market (deferred) | — | — |
 | `GET /v1/reputation/{subject_type}/{subject_id}/signals` | http | core | v1 | core | لا مستهلك خارجي | — | — |
