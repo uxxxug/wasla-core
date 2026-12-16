@@ -41,7 +41,7 @@ import { loadContract, violations, type Yaml } from "./support/openapi.js";
 
 const url = process.env["DATABASE_URL"];
 const START = new Date("2026-12-13T09:00:00.000Z");
-const TABLES = `geography_import, district, service_area, city, region, country, audit_entry`;
+const TABLES = `geography_import, district, service_area, city, governorate, region, country, audit_entry`;
 
 interface Backend {
   readonly name: string;
@@ -129,11 +129,58 @@ function fixture(): GeographyDataset {
   };
 }
 
+/**
+ * FICTIONAL. The city fixture plus two invented governorates (one in SA-01,
+ * one in SA-02), the first city placed in the first governorate, and a point
+ * on the first district. None of it describes a real place.
+ */
+function governorateFixture(): GeographyDataset {
+  const base = fixture();
+  return {
+    ...base,
+    dataset: "test.sa.governorates",
+    governorates: [
+      { region_code: "SA-01", code: "TEST-G-01", name_ar: "محافظة الاختبار الأولى", name_en: "Test Governorate One" },
+      { region_code: "SA-02", code: "TEST-G-02", name_ar: "محافظة الاختبار الثانية", name_en: null },
+    ],
+    cities: [{ ...base.cities[0]!, governorate_code: "TEST-G-01" }, { ...base.cities[1]!, governorate_code: null }],
+    districts: [
+      { ...base.districts[0]!, latitude: 24.51, longitude: 46.51, coordinate_source: "fictional test coordinate" },
+      base.districts[1]!,
+    ],
+  };
+}
+
 describe("geography dataset validation (pure)", () => {
   it("accepts the shipped registry and the fictional fixture", () => {
     expect(datasetProblems(registryDataset())).toEqual([]);
     expect(datasetProblems(fixture())).toEqual([]);
+    expect(datasetProblems(governorateFixture())).toEqual([]);
   });
+
+  it("an absent governorate list leaves the shipped registry's fingerprint unchanged", () => {
+    expect(registryDataset().governorates).toBeUndefined();
+    expect(datasetSha256(registryDataset())).toBe("aec7417fe946480cce3140d24fd11a70b7a6c5cf1db62941d204db4fc5fc754c");
+  });
+
+  const gcases: [string, (d: GeographyDataset) => GeographyDataset, RegExp][] = [
+    ["non-test governorate data without a licence", (d) => ({ ...d, cities: [], districts: [], provenance: { ...d.provenance, test_only: false } }), /needs provenance\.licence/],
+    ["a malformed governorate code", (d) => ({ ...d, governorates: [{ ...d.governorates![0]!, code: "bad code" }, d.governorates![1]!] }), /code is malformed/],
+    ["a duplicate governorate code", (d) => ({ ...d, governorates: [d.governorates![0]!, { ...d.governorates![1]!, code: "TEST-G-01" }] }), /duplicate code/],
+    ["a governorate in a region the dataset lacks", (d) => ({ ...d, governorates: [d.governorates![0]!, { ...d.governorates![1]!, region_code: "SA-99" }] }), /region SA-99 is not in the dataset/],
+    ["a governorate without an Arabic name", (d) => ({ ...d, governorates: [{ ...d.governorates![0]!, name_ar: " " }, d.governorates![1]!] }), /name_ar is required/],
+    ["a city in a governorate the dataset lacks", (d) => ({ ...d, cities: [{ ...d.cities[0]!, governorate_code: "TEST-G-99" }, d.cities[1]!] }), /governorate TEST-G-99 is not in the dataset/],
+    ["a city whose governorate is in another region", (d) => ({ ...d, cities: [{ ...d.cities[0]!, governorate_code: "TEST-G-02" }, d.cities[1]!] }), /is in region SA-02, not SA-01/],
+    ["a district point without a source", (d) => ({ ...d, districts: [{ ...d.districts[0]!, coordinate_source: null }, d.districts[1]!] }), /come together or not at all/],
+    ["a district point with only a latitude", (d) => ({ ...d, districts: [{ ...d.districts[1]!, latitude: 24.5 }] }), /come together or not at all/],
+    ["a district at the (0,0) missing-value point", (d) => ({ ...d, districts: [{ ...d.districts[0]!, latitude: 0, longitude: 0 }, d.districts[1]!] }), /\(0, 0\)/],
+    ["a district latitude off the planet", (d) => ({ ...d, districts: [{ ...d.districts[0]!, latitude: -91 }, d.districts[1]!] }), /latitude must be between/],
+  ];
+  for (const [what, mutate, message] of gcases) {
+    it(`refuses ${what}`, () => {
+      expect(datasetProblems(mutate(governorateFixture())).join("\n")).toMatch(message);
+    });
+  }
 
   it("hashes canonically: key order does not change the hash, content does", () => {
     const a = registryDataset();
@@ -204,6 +251,7 @@ describe("v1 projections keep core-v1 response shapes closed", () => {
     const city = {
       city_id: "00000000-0000-4000-8000-000000000003",
       region_id: region.region_id,
+      governorate_id: null,
       country_code: "SA",
       name: "x",
       name_en: "x",
@@ -285,7 +333,7 @@ for (const backend of backends) {
     it("persists Arabic and English names, locale, time zone and provenance (D1, D4)", async () => {
       const report = await seedSaudiGeography(core.geography, "seed-1");
       expect(report.outcome).toBe("applied");
-      expect(report.created).toEqual({ country: 1, regions: 13, cities: 0, districts: 0 });
+      expect(report.created).toEqual({ country: 1, regions: 13, governorates: 0, cities: 0, districts: 0 });
       expect(report.drift).toEqual([]);
 
       const country = await store.geography.getCountry("SA");
@@ -350,7 +398,7 @@ for (const backend of backends) {
 
       const report = await seedSaudiGeography(core.geography, "backfill");
       expect(report.outcome).toBe("applied");
-      expect(report.created).toEqual({ country: 0, regions: 0, cities: 0, districts: 0 });
+      expect(report.created).toEqual({ country: 0, regions: 0, governorates: 0, cities: 0, districts: 0 });
       expect(report.fills).toHaveLength(3 + 13);
       const regions = await store.geography.listRegions("SA");
       expect(regions.map((r) => r.region_id)).toEqual(ids);
@@ -429,7 +477,7 @@ for (const backend of backends) {
       const report = await core.geography.importDataset(fixture(), { correlation_id: "fx" });
       expect(report.outcome).toBe("applied");
       expect(report.test_only).toBe(true);
-      expect(report.created).toEqual({ country: 1, regions: 13, cities: 2, districts: 2 });
+      expect(report.created).toEqual({ country: 1, regions: 13, governorates: 0, cities: 2, districts: 2 });
       const cities = await store.geography.listCountryCities("SA");
       const one = cities.find((c) => c.city_code === "TEST-C-0001")!;
       expect(one).toMatchObject({
@@ -482,6 +530,82 @@ for (const backend of backends) {
       const after = await store.geography.listCountryCities("SA");
       expect(after.map((c) => c.city_code).sort()).toEqual(["TEST-C-0001", "TEST-C-0002"]);
       expect(after.find((c) => c.city_code === "TEST-C-0001")?.latitude).toBe(24.5);
+    });
+
+    it("imports fictional governorates, places a city in one, and stores a district point", async () => {
+      const report = await core.geography.importDataset(governorateFixture(), { correlation_id: "gov" });
+      expect(report.outcome).toBe("applied");
+      expect(report.created).toEqual({ country: 1, regions: 13, governorates: 2, cities: 2, districts: 2 });
+      const governorates = await core.geography.governorates("SA");
+      expect(governorates.map((g) => [g.code, g.name, g.name_en, g.status])).toEqual([
+        ["TEST-G-01", "محافظة الاختبار الأولى", "Test Governorate One", "active"],
+        ["TEST-G-02", "محافظة الاختبار الثانية", null, "active"],
+      ]);
+      const regions = await store.geography.listRegions("SA");
+      const byCode = new Map(regions.map((r) => [r.code, r.region_id]));
+      expect(governorates[0]!.region_id).toBe(byCode.get("SA-01"));
+      expect(governorates[1]!.region_id).toBe(byCode.get("SA-02"));
+      expect(governorates.every((g) => g.source_import_id === report.import_id)).toBe(true);
+      const cities = await store.geography.listCountryCities("SA");
+      const one = cities.find((c) => c.city_code === "TEST-C-0001")!;
+      expect(one.governorate_id).toBe(governorates[0]!.governorate_id);
+      expect(cities.find((c) => c.city_code === "TEST-C-0002")?.governorate_id).toBeNull();
+      const districts = await core.geography.districts(one.city_id);
+      expect(districts.map((d) => [d.code, d.latitude, d.longitude, d.coordinate_source])).toEqual([
+        ["TEST-D-01", 24.51, 46.51, "fictional test coordinate"],
+        ["TEST-D-02", null, null, null],
+      ]);
+      expect((await core.geography.importDataset(governorateFixture(), { correlation_id: "gov2" })).outcome).toBe("unchanged");
+    });
+
+    it("upgrades a pre-governorate import: fills governorates and district points once, never overwrites", async () => {
+      await core.geography.importDataset(fixture(), { correlation_id: "old" });
+      const upgraded = await core.geography.importDataset(governorateFixture(), { correlation_id: "upgrade" });
+      expect(upgraded.outcome).toBe("applied");
+      expect(upgraded.created).toMatchObject({ governorates: 2, cities: 0, districts: 0 });
+      expect(upgraded.fills.map((f) => `${f.entity}:${f.key}:${f.field}`).sort()).toEqual([
+        "city:TEST-C-0001:governorate_code",
+        "district:TEST-C-0001/TEST-D-01:coordinates",
+      ]);
+      const one = (await store.geography.listCountryCities("SA")).find((c) => c.city_code === "TEST-C-0001")!;
+      expect(one.governorate_id).not.toBeNull();
+      // A dataset without governorates says nothing about them: no drift, no change.
+      expect((await core.geography.importDataset(fixture(), { correlation_id: "old-again" })).outcome).toBe("unchanged");
+    });
+
+    it("refuses a renamed or moved governorate, a city moved between governorates, and a moved district point", async () => {
+      await core.geography.importDataset(governorateFixture(), { correlation_id: "gov" });
+      const base = governorateFixture();
+      const [g1, g2] = [base.governorates![0]!, base.governorates![1]!];
+      const attempts: [string, GeographyDataset, string][] = [
+        ["rename", { ...base, governorates: [{ ...g1, name_ar: "اسم آخر" }, g2] }, "name"],
+        ["english rename", { ...base, governorates: [{ ...g1, name_en: "Other" }, g2] }, "name_en"],
+        ["region move", { ...base, governorates: [g1, { ...g2, region_code: "SA-03" }] }, "region_code"],
+        ["city move", { ...base, governorates: [g1, { ...g2, region_code: "SA-01" }], cities: [{ ...base.cities[0]!, governorate_code: "TEST-G-02" }, base.cities[1]!] }, "governorate_code"],
+        ["point move", { ...base, districts: [{ ...base.districts[0]!, latitude: 24.52 }, base.districts[1]!] }, "coordinates"],
+      ];
+      for (const [what, dataset, field] of attempts) {
+        const report = await core.geography.importDataset(dataset, { correlation_id: what });
+        expect(report.outcome, what).toBe("refused");
+        expect(report.drift.map((d) => d.field), what).toContain(field);
+      }
+      // Nothing of the refused imports reached storage.
+      const governorates = await core.geography.governorates("SA");
+      expect(governorates.map((g) => [g.code, g.name, g.name_en])).toEqual([
+        ["TEST-G-01", "محافظة الاختبار الأولى", "Test Governorate One"],
+        ["TEST-G-02", "محافظة الاختبار الثانية", null],
+      ]);
+      const one = (await store.geography.listCountryCities("SA")).find((c) => c.city_code === "TEST-C-0001")!;
+      expect(one.governorate_id).toBe(governorates[0]!.governorate_id);
+      expect((await core.geography.districts(one.city_id))[0]?.latitude).toBe(24.51);
+    });
+
+    it("reports a stored governorate the source no longer lists, without deleting it", async () => {
+      await core.geography.importDataset(governorateFixture(), { correlation_id: "gov" });
+      const base = governorateFixture();
+      const report = await core.geography.importDataset({ ...base, governorates: [base.governorates![0]!] }, { correlation_id: "fewer" });
+      expect(report.absent_from_source).toContainEqual({ entity: "governorate", key: "TEST-G-02" });
+      expect(await core.geography.governorates("SA")).toHaveLength(2);
     });
 
     it("refuses to link a hand-entered city to a source code on its own", async () => {

@@ -38,9 +38,27 @@ export interface Region {
   source_import_id: string | null;
 }
 
+/**
+ * A governorate (محافظة) of a region: Saudi Arabia's second administrative
+ * tier (migration 0031). Keyed by the licensed source's code inside the
+ * country; CORE ships none.
+ */
+export interface Governorate {
+  governorate_id: string;
+  region_id: string;
+  country_code: string;
+  code: string;
+  name: string;
+  name_en: string | null;
+  status: GeoStatus;
+  source_import_id: string | null;
+}
+
 export interface City {
   city_id: string;
   region_id: string;
+  /** The governorate this city lies in; `null` until a source says (0031). */
+  governorate_id: string | null;
   country_code: string;
   name: string;
   name_en: string | null;
@@ -64,6 +82,10 @@ export interface District {
   code: string;
   name: string;
   name_en: string | null;
+  /** The district's reference point, all three or none (migration 0031). */
+  latitude: number | null;
+  longitude: number | null;
+  coordinate_source: string | null;
   status: GeoStatus;
   source_import_id: string | null;
 }
@@ -128,7 +150,7 @@ export function assertPoint(point: Point): Point {
   return point;
 }
 
-/** Shared by the code columns: `city_code`, legacy codes and district codes. */
+/** Shared by the code columns: `city_code`, legacy codes, governorate and district codes. */
 export const SOURCE_CODE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
 
 /** ISO 3166-2 subdivision code whose prefix is its own country, e.g. `SA-01`, `EG-C`. */
