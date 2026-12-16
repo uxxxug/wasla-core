@@ -156,8 +156,8 @@ export interface RouterOptions<A> {
   metrics?: MetricsRegistry;
   rateLimiter?: RateLimiter;
   /**
-   * Exact proxy addresses whose forwarding headers the limiter believes
-   * (F-RL-1). Empty by default: a direct caller's `x-forwarded-for` is ignored
+   * Proxy addresses or CIDR ranges (`CORE_TRUSTED_PROXIES`, parsed into a
+   * `BlockList`) whose forwarding headers the limiter believes (F-RL-1). Empty by default: a direct caller's `x-forwarded-for` is ignored
    * and its socket address is what it is limited by.
    */
   trustedProxies?: readonly string[];
