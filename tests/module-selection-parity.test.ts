@@ -148,6 +148,7 @@ async function populate(store: Persistence): Promise<Population> {
       {
         city_id: cities[index] as string,
         region_id: regions[0] as string,
+        governorate_id: null,
         country_code: "SA",
         name: cityNames[index] as string,
         name_en: null,
