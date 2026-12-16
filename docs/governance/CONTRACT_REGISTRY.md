@@ -119,6 +119,7 @@
 | `POST /v1/account-link-review-cases/{review_case_id}/information-request` | http | core | v1 | core (implemented) | لا مستهلك خارجي | — | — |
 | `POST /v1/account-link-review-cases/{review_case_id}/information-response` | http | core | v1 | core (implemented) | لا مستهلك خارجي | — | — |
 | `POST /v1/account-links` | http | core | v1 | core | market (planned)، trust (implemented) | move-pro (test-only) | move-pro:`tests/unit/core-account-link-client.test.ts`<br>trust:`tests/conformance/core-links.test.ts` |
+| `POST /v1/account-links/erase` | http | core | v1 | core | trust (planned)، move-pro (planned) | — | — |
 | `POST /v1/account-links/unlink` | http | core | v1 | core | market (planned)، trust (planned) | move-pro (test-only) | move-pro:`tests/unit/core-account-link-client.test.ts` |
 | `POST /v1/event-subscriptions` | http | core | v1 | core | لا مستهلك خارجي | market (test-only)، move-pro (test-only)، trust (test-only) | market:`services/delivery/src/__tests__/core-cross-system.integration.test.ts`<br>move-pro:`scripts/live/core-identity-roundtrip-live.ts`<br>move-pro:`scripts/live/core-interop-live.ts` |
 | `POST /v1/event-subscriptions/{subscription_id}/activate` | http | core | v1 | core | لا مستهلك خارجي | — | — |
@@ -130,6 +131,7 @@
 | `POST /v1/geography/regions` | http | core | v1 | core | لا مستهلك خارجي | — | — |
 | `POST /v1/geography/service-areas` | http | core | v1 | core | لا مستهلك خارجي | — | — |
 | `POST /v1/identities` | http | core | v1 | core | لا مستهلك خارجي | market (test-only)، trust (test-only) | market:`services/delivery/src/__tests__/core-cross-system.integration.test.ts`<br>trust:`tests/core-live/real-core.test.ts`<br>trust:`tests/core-live/identity-events.test.ts` |
+| `POST /v1/legacy-identities/erase` | http | core | v1 | core | move-pro (planned) | — | — |
 | `POST /v1/memberships` | http | core | v1 | core | لا مستهلك خارجي | market (test-only)، trust (test-only) | market:`packages/core-client/src/__tests__/core.integration.test.ts`<br>trust:`tests/core-live/account-links.test.ts` |
 | `POST /v1/notification-recipients` | http | core | v1 | core | لا مستهلك خارجي | market (test-only) | market:`services/delivery/src/__tests__/core-cross-system.integration.test.ts` |
 | `POST /v1/notification-recipients/{recipient_id}/deactivate` | http | core | v1 | core | لا مستهلك خارجي | — | — |
@@ -166,6 +168,8 @@
 | Core إلى Move Pro | خطوة «طزاجة العقود المنقولة مقابل رأس CORE الحقيقي» في CI لدى Move Pro، وفحص X3 هنا (مطابقة بايتية لـ `docs/contracts/core/`). التشغيل الحي ضد Core (`live:core-interop`, `live:core-identity-roundtrip`) يدوي | انحراف أي مخطط منقول. **لا اختبار تشغيلي آلي ضد Core حقيقي في CI بعد** |
 | Core إلى Tools | `tests/contract-parity.test.ts` في Tools، وX3/X4 هنا ضد `schemas/PIN.json` | تغيير الملف دون تحديث البصمة، أو تغيّر مخطط الأدوات في Core بعد التثبيت |
 | Core ⇄ الجميع | `.github/workflows/contract-registry.yml` في Core: يجلب الفروع الرئيسية للمستودعات الأربعة ويشغّل الفحوص X1–X4 وC1 (`--base auto`) | مستهلك جديد غير مسجّل، دليل قديم، نسخة منقولة منحرفة، تثبيت متأخر عن عقود يستعملها المستهلك |
+
+> **تصادمُ الأسماء في X2:** يطابقُ X2 نصَّ المسار، فمسارٌ يحملُ الاسمَ نفسَه في مستودعٍ آخرَ يُقرأُ مرجعًا لـCore. مثالُه `/v1/plans` في Tools (خططُ التنفيذ، لا خططُ الفوترة في Core): كلُّ ملفٍّ في Tools يستدعيه يُدرَجُ في `ignoreReferences` للمدخلِ مع سببِه، كما أُضيفَ `tests/http-malformed-target.test.ts` بعدَ Tools #29 (2026-12-16). الإدراجُ يخصُّ ملفًّا بعينِه، فمرجعٌ حقيقيٌّ لـCore في ملفٍّ آخرَ يبقى مرصودًا.
 
 ## ٤. الفجوات المعلنة
 

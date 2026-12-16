@@ -19,6 +19,109 @@ approves the hashes of `doc-gate.yml` / `doc-gate-integrity.yml` with the `Canon
 naming `waslah-app/core` (identical bytes to Move Pro #71). The register of the slugs that stay on
 purpose is `docs/governance/LEGACY_IDENTIFIERS.md`.
 **Measured:** `node --test tools/doc-gate/` passes; the hashes are `sha256sum` of the edited files.
+
+## 2026-12-16 — Registry: Tools' malformed-target test is not a Core reference
+
+**Why:** Tools PR #29 (merged `a6f09f6`) added `tests/http-malformed-target.test.ts`, which posts to the
+Tool Plane's own `/v1/plans`. The cross-repository check (X2) then read it as an undeclared reference to
+Core's `POST /v1/plans` and `GET /v1/plans`, and "Contract registry matches all five repositories" failed
+on every Core PR (measured on #154, run 49803146373).
+**Change:** `contracts/registry.json` adds that path to `ignoreReferences` of both entries, with the same
+reason the other Tool Plane tests carry. No contract, route or party changes.
+**Measured:** `node scripts/check-contract-registry.mjs --repos` against the main of all four product
+repositories: before, 2 problems (the two X2 lines); after, "cross-repository checks passed".
+
+## 2026-12-16 — One lock order for the legacy erasure (review on #153, adc5064)
+
+**Why:** `eraseLegacyIdentity` locked `legacy:` and then `channel:` in a second call; `registerIdentity`
+(#152) locks `[channel:C, legacy:L]` in one sorted call. On one person at once they deadlocked (40P01 → 500).
+**Change:** read the identity's channels first, lock `[legacy, ...channels]` in one sorted call, re-read
+under the lock and start over if the set grew; `503 unavailable` after `LINK_MAX_ATTEMPTS`. ADR 0035,
+ACCOUNT-LINK-CONCURRENCY.md §5.2 and documented-refusals.md updated.
+**Measured:** `tests/account-link-lock-order.test.ts` (3 cases): on `adc5064` the crossing test timed out
+(5 s, deadlock) and the order recorder saw `channel: after legacy:`; after the fix 3/3 pass on memory.
+
+## 2026-12-16 — MOVE's legacy erase path and unlink re-check (ADR 0035, review on #153)
+
+**Why:** directive §12: the `legacy_id` retention had no end (MOVE had no erase call), a channel
+retained for another product's active link waited for a later erasure call after that product
+unlinked, and Trust and Move Pro were not registered parties.
+**Change:** `POST /v1/legacy-identities/erase { legacy_id, reason }` (wasla-move credential only):
+replaces MOVE's key with `erased:<identity_id>` (audit `identity.legacy_released`, no key) and
+erases every raw channel link of the identity no product actively links; answer
+`{ legacy_released, erasure_complete, erased_identity_links, retained_identity_links }`, no values.
+`POST /v1/account-links/unlink` runs in a transaction and re-checks the identity's marked links.
+New port reads `findIdentityByLegacyId` and scoped `listLinksForIdentity`. An `erased:` legacy marker
+is not a held key (`move.identity.linked` adopts a new key). Registry: Trust and Move Pro `planned`
+parties on `POST /v1/account-links/erase`, Move Pro on the new route. Generated tables regenerated.
+**Measured:** `tests/account-link-erasure.test.ts` 36 passed (18 memory, 18 PostgreSQL 18.7), including
+a five-round race of MOVE's release against a Market erasure. Route counts 65→66 authenticated,
+39→40 writes, 69→70 scenario answers.
+**Open:** Trust/Move Pro adoption on their main; Move replay after release; see ADR 0035 §Not covered.
+**Registry note (`f8bbf5a`):** the Trust party cites waslah-app/trust PR #100 and its ledger migration
+`migrations/0013_core_erasure_ledger.sql` (0011/0012 belong to Trust #92).
+A time-boxed `pin` waiver for wasla-trust (Core `0453cb3`, `POST /v1/account-links/erase`, expires
+2026-12-30) covers X4 until Trust pins the merge of this PR; the cross-repository check passes locally with it.
+The Move Pro party notes cite waslah-app/move-pro PR #81 (client, dispatch, migration, three test files), still `planned`.
+
+## 2026-12-16 — Erasing the contact basis CORE keeps for a product account (ADR 0035, proposed)
+
+**Why:** the owner's priority after approving Trust #94: when Trust erases a person, the phone or
+email Trust sent as the link basis stays in CORE, in `account_link.basis_external_id`,
+`account_link_review_case.channel_external_id` and `identity_link.external_id`. Unlinking does not
+remove it, and the rows cannot be deleted.
+**Change:** `POST /v1/account-links/erase { account_id, reason }` (product credential). It ends the
+active link and replaces the raw value with `erased:<row id>` on every link row and review case of
+the account. It also erases the identity's channel unless another product's active link or a
+`legacy_id` still rests on it. Migration 0034 replaces `account_link_transition` and
+`account_link_review_transition` so only that move is allowed and an erased link is final. A basis
+starting with `erased:` is refused. The in-memory lock registry holds keys by digest, and memory
+`identity_link` is keyed by id, so no raw value survives in memory either. New port operation
+`eraseIdentityLink` is classified `redacts in place` in `tests/delete-parity.test.ts`. The registry
+lists the route with no party yet (each product joins when it adopts it with a pin), plus a
+time-boxed vendored waiver for Move Pro's `core-v1.yaml` until it re-vendors. Generated tables in
+`docs/governance/CONTRACT_REGISTRY.md` §2 and `docs/integration-matrix.md` §2 regenerated.
+**Measured:** `tests/account-link-erasure.test.ts`, 16 tests (8 on memory, 8 on PostgreSQL), failed
+before the change (commit 1) and pass after. On PostgreSQL every text, varchar, jsonb and array
+column is searched for the raw value after erasure. `npm run verify` on PG 17.12: 2375 passed,
+3 skipped. PG 18.7: the four account-link files, 95 passed 3 times in a row. Mutations: no
+still-used check → 2 fail; no marker refusal → 2 fail; pre-0034 triggers in the database → 6 fail.
+**Open:** channels registered through `POST /v1/identities` with no link; payloads stored from
+other systems (`inbound_event`); free-text reasons; retention of the marked rows and production
+activation are owner decisions. No product calls the route yet; Trust is next.
+**Review on `806bd4b` (2026-12-16):**
+- The answer now says whether the erasure is complete: `erasure_complete`, `erased_identity_links`,
+  and `retained_identity_links`, each retained entry with `reason` `active_link:<system>` or
+  `legacy_id` and never a value.
+- A retained channel link is marked `identity_link.erasure_requested_at` (migration 0034, one new
+  nullable column; column census 432). Every later erasure of the account re-checks the marked links
+  through the identities its rows point at, and erases each one once nothing holds it.
+- The review-case re-read passes the transaction scope (`getReviewCase(id, scope)`), and exhaustion
+  answers a retryable `503 unavailable` (contract and `docs/documented-refusals.md`).
+- `legacy_id` keeps the identity's key and is reported as a pending reason, released by MOVE's own erase
+  path (separate track).
+- Five new tests (×2 backends), committed failing first (5/13 fail on `806bd4b` in memory).
+- `npm run verify` on PG 17.12: 2385 passed, 3 skipped. PG 18.7: 109/109 three times.
+- Mutations: 5 of 6 caught. The basis-level active check survives because the identity-level check
+  covers the same cases; it is kept as a second layer.
+
+## 2026-12-16 — Identity: platform operator surfaces need platform_admin (audit F-AUTHZ-4)
+
+**Why:** measured on `main` `aa670d7` (memory backend, through `core.router.handle`): routes that are not about
+one organization called `requirePrincipal` with no organization, which checks only the union of the caller's
+roles. `organization.write` is held by every `org_admin` and `organization.read` by every `org_member`, so an
+`org_admin` of tenant A registered `https://attacker.example/hook` for `core.payment.captured` (`201`, a
+platform-wide event feed), paused or resumed any subscriber, and renamed country `SA` with currency `USD`
+(`201`); an `org_member` of A listed tenant B's notifications and recipients and the delivery queue (`200`).
+**Change:** new `requirePlatformOperator` (identity-access/http.ts) — the permission plus `platform_admin`.
+Applied to all five `/v1/event-subscriptions*` and `/v1/event-deliveries/undelivered` routes, the four
+geography reference writes, the notification log, recipient listing and recipient deactivation. Registering a
+recipient for one organization now needs `organization.write` **in that organization**; a platform-wide
+recipient needs `platform_admin`. Geography reads are unchanged. Every caller found in Market, Move Pro, Trust
+and the Core stack scripts already uses a `platform_admin` operator credential for these routes. New
+`tests/platform-operator-surfaces.test.ts` (8 cases; 7 fail on `aa670d7`, 8 pass on the head). No contract,
+schema or migration change. Independent of #154 (F-AUTHZ-1/2/3).
+
 ## 2026-12-16 — Identity: concurrent first contact answers 200, not 500
 
 **Why:** Core `main` `9c6ae5f` failed *Consumer compatibility (wasla-market core-e2e)* in run

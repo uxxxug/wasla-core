@@ -208,7 +208,8 @@ describe("runtime tables: the two exemptions, tried rather than trusted", () => 
     // 30 since 0030 added the finance books ledger (ADR 0029).
     // 31 since 0031 added the governorate tier and district points (ADR 0034).
     // 32 since 0032_finance_documents.
-    expect(forward.length, "no migrations found: the gate would pass vacuously").toBe(32);
+    // 33 since 0034_account_link_basis_erasure (ADR 0035).
+    expect(forward.length, "no migrations found: the gate would pass vacuously").toBe(33);
     const silent = forward.filter((file) => {
       const sql = readFileSync(join(dir, file), "utf8");
       const version = file.replace(/\.sql$/, "");
