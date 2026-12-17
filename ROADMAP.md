@@ -10,7 +10,7 @@
 **Why:** merging `waslah-app/tools#34` (`616c10c1`) and `waslah-app/move-pro#81` (`a3a7c575`) made X2 of
 "Contract registry matches all five repositories" fail with 14 undeclared references (run 50119104333 on
 #144), so it fails on every Core PR and on main's next registry run.
-**Change:** `contracts/registry.json` and the generated §2 of `docs/governance/CONTRACT_REGISTRY.md` (§3 notes it).
+**Change:** `contracts/registry.json`, the generated §2 of `docs/governance/CONTRACT_REGISTRY.md` (§3 notes it) and of `docs/integration-matrix.md`.
 Tools' `tests/production-fail-closed.test.ts` calls the Tool Plane's own `/v1/plans/:id/runs`, so it is an
 `ignoreReferences` entry. Move Pro's party in `POST /v1/account-links/erase` and `POST /v1/legacy-identities/erase`
 moves from `planned` to `implemented` (evidence `core-erasure-client.ts` and migration `20261227100000`);
