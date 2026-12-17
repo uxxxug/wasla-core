@@ -284,6 +284,7 @@ jobs:
             echo "CORE_BACKUP_AGE_RECIPIENT=$(age-keygen -y "$RUNNER_TEMP/restore.key")"
             echo "CORE_DOMAIN=localhost"
             echo "CORE_DB_PASSWORD=$(openssl rand -hex 24)"
+            echo "CORE_APP_DB_PASSWORD=$(openssl rand -hex 24)"
             echo "CORE_PG_SHARED_BUFFERS=128MB"
             echo "CORE_BACKUP_DIR=./backups"
             # Runner hosts are shared, and 80/443 on the wildcard address are
@@ -315,6 +316,23 @@ jobs:
           curl -fsS http://127.0.0.1:8080/ready | tee /tmp/ready.json
           grep -q '"persistence":"postgres"' /tmp/ready.json
           docker compose -f deploy/compose.yaml --env-file deploy/ci.env logs relay | grep -q '"workers":\["outbox","inbound","delivery","notification"\]'
+
+      - name: Runtime role is least-privilege and owns what the migrations made
+        run: |
+          p="docker compose -f deploy/compose.yaml --env-file deploy/ci.env exec -T postgres psql -X -qAt -U wasla_core -d wasla_core -v ON_ERROR_STOP=1 -c"
+          # Not superuser and none of the escalation attributes.
+          test "$($p "select rolsuper or rolcreatedb or rolcreaterole or rolreplication or rolbypassrls from pg_roles where rolname = 'wasla_core_app'")" = f
+          # Every CORE table is owned by the runtime role, none by the bootstrap superuser.
+          test "$($p "select count(*) from pg_tables where schemaname = 'public' and tableowner <> 'wasla_core_app'")" = 0
+          test "$($p "select count(*) from pg_tables where schemaname = 'public'")" -gt 0
+          # The API's and relay's sessions are the runtime role, not the superuser.
+          test "$($p "select count(*) from pg_stat_activity where application_name like 'wasla-core-%' and usename <> 'wasla_core_app'")" = 0
+          test "$($p "select count(*) from pg_stat_activity where application_name like 'wasla-core-%'")" -gt 0
+          # The runtime role cannot create roles or databases.
+          PGPASSWORD="$(grep '^CORE_APP_DB_PASSWORD=' deploy/ci.env | cut -d= -f2)"; export PGPASSWORD
+          a="docker compose -f deploy/compose.yaml --env-file deploy/ci.env exec -T -e PGPASSWORD postgres psql -X -qAt -h 127.0.0.1 -U wasla_core_app -d wasla_core -c"
+          ! $a "create role ci_escalation_probe" 2>/dev/null
+          ! $a "create database ci_escalation_probe" 2>/dev/null
 
       - name: TLS edge exposes the API and hides probes
         run: |

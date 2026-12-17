@@ -131,6 +131,7 @@ executed on each push by the CI job `container`, on a throwaway runner:
 | Image builds and migrates | `migrate` exits 0 after `0023_trust_network` |
 | Both processes on Postgres | `/ready` reports `postgres`; relay logs the four workers |
 | TLS edge, probes hidden (B-5) | `https://localhost/health` 200, `/ready` and `/metrics` 404 through Caddy, reached on port 443 through a loopback address the job owns (`CORE_HTTPS_BIND`) so a shared runner host cannot collide with it |
+| Runtime role is least-privilege | migrate, API and relay connect as `CORE_APP_DB_USER` (`wasla_core_app`): no SUPERUSER/CREATEDB/CREATEROLE/REPLICATION/BYPASSRLS, owns every public table, every `wasla-core-*` session is that role, `CREATE ROLE`/`CREATE DATABASE` refused |
 | Restart keeps data | identity written, API+relay+Postgres restarted, same call answers `created:false` |
 | Backup and restore | `deploy/backup/backup.sh` (encryption mandatory: refuses without an age recipient), the artefact is not a plaintext `PGDMP`, `deploy/restore-drill.sh` decrypts and restores into a scratch database, per-table counts and checksums equal the manifest |
 | Observability | profile `observability`: Prometheus scrapes the API and sees the backup it just took (`wasla_backup_last_success_timestamp_seconds`), 13 alert rules loaded, Alertmanager attached |
@@ -145,6 +146,21 @@ mandatory encryption, a read-only backup role (`deploy/postgres/roles.sql`),
 write-once replication and verified restore. The separate CI job `backup-dr`
 runs the multi-site drill (`deploy/backup/dr-drill.sh`) and `integration-stack`
 boots CORE with Trust and Tools (`docs/integration-matrix.md` §3).
+
+2026-12-17: the bundle no longer runs CORE as the database superuser. Until
+now `DATABASE_URL` used `CORE_DB_USER`, the role the postgres image creates as
+SUPERUSER, so migrate, API and relay held every privilege and bypassed the row
+level security the migrations enable. `deploy/postgres/10-app-role.sh` now
+creates `CORE_APP_DB_USER` on first boot (LOGIN, NOSUPERUSER, NOCREATEDB,
+NOCREATEROLE, NOREPLICATION, NOBYPASSRLS; owner of schema `public`), and the
+three processes connect as it. `CORE_DB_USER` stays the administrator for the
+operator, `roles.sql` and the restore drill. The init script runs only on an
+empty data directory: a host that already has a volume must create the role
+and `REASSIGN OWNED BY <CORE_DB_USER> TO <CORE_APP_DB_USER>` in the CORE
+database by hand before switching (no such host exists as of this change —
+UNVERIFIED for any host not recorded here). Residual: the runtime role owns
+the tables, so it can still run DDL on them; separating a migration owner from
+a DML-only runtime role needs RLS policies first (none are defined today).
 
 2026-12-13: the drill's tampered-ciphertext control now flips every bit of
 byte 200 and asserts that the byte changed. It used to write a fixed `X`,

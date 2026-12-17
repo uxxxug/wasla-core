@@ -5,6 +5,24 @@
 > `docs/governance/DOCUMENTATION_RULE.md`. This file is the Core ledger the gate requires for every
 > implementation change.
 
+
+## 2026-12-17 — Host bundle: CORE no longer runs as the database superuser
+
+**Why:** in `deploy/compose.yaml` on main `aa69118`, `DATABASE_URL` for migrate, API and relay used
+`CORE_DB_USER`, which the postgres image creates as SUPERUSER. Every CORE process therefore held every
+privilege in the cluster and bypassed the row level security its migrations enable on all 48 tables.
+
+**What:** `deploy/postgres/10-app-role.sh` (first boot only) creates `CORE_APP_DB_USER`
+(`wasla_core_app`: LOGIN, NOSUPERUSER, NOCREATEDB, NOCREATEROLE, NOREPLICATION, NOBYPASSRLS, owner of
+schema `public`); the three processes connect as it. The `container` CI job gains the step "Runtime
+role is least-privilege and owns what the migrations made". `docs/hosting-readiness.md` §7 records the
+manual step for a host whose volume predates this change and the residual (runtime role owns tables).
+
+**Measured (sandbox, the real bundle, image built from this branch):** migrate applied through
+`0034` as `wasla_core_app`; escalation attributes `f`; 48/48 tables owned by it, 48 with RLS
+enabled; 8/8 `wasla-core-*` sessions are it; `CREATE ROLE` and `CREATE DATABASE` refused; identity
+written, API+relay+Postgres restarted, same call `created:false`; edge `/ready` 404.
+
 ## 2026-12-16 — Registry: declare the Move Pro references added by move-pro#63
 
 **Why:** `waslah-app/move-pro#63` (merged `d0d5dd59`) added Move Pro's account-link client, its core-live
