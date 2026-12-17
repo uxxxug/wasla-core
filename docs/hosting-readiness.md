@@ -148,6 +148,12 @@ write-once replication and verified restore. The separate CI job `backup-dr`
 runs the multi-site drill (`deploy/backup/dr-drill.sh`) and `integration-stack`
 boots CORE with Trust and Tools (`docs/integration-matrix.md` §3).
 
+2026-12-17: `integration-stack` starts Tools with `WASLA_EVIDENCE_STORE=off` and checks that
+Tools reports the opt-out. Tools #33 made production refuse to start without its evidence store
+(a WASLA host directory plus an S3 Object Lock WORM bucket), and CI has no WORM bucket. This is a
+CI posture only. A hosted Tools must not use the opt-out; the WORM provider, location and
+retention are owner decisions (not taken here).
+
 2026-12-13: the drill's tampered-ciphertext control now flips every bit of
 byte 200 and asserts that the byte changed. It used to write a fixed `X`,
 which did nothing whenever the random ciphertext already held 0x58 (1 run in

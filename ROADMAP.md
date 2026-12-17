@@ -5,6 +5,23 @@
 > `docs/governance/DOCUMENTATION_RULE.md`. This file is the Core ledger the gate requires for every
 > implementation change.
 
+## 2026-12-17 — Integration stack: Tools' evidence store is an explicit opt-out
+
+**Why:** CORE CI on main `aad1defe` (run 50102389463, job `Cross-repo integration stack`) failed:
+Tools at its default branch now includes Tools #33 (evidence store, main `c34d5c7c`), and its
+production start refuses without `WASLA_EVIDENCE_*` or `WASLA_EVIDENCE_STORE=off`
+(`{"msg":"tool-plane refused to start","error":"WASLA_EVIDENCE_STATE_DIR is not set"}`). CORE #149
+did not cause it; the stack takes Tools at its default branch so that drift fails here.
+
+**What:** `deploy/stack/up.sh` starts Tools with `WASLA_EVIDENCE_STORE=off` (no WORM bucket in
+CI) and fails unless `/v1/capabilities` reports `evidenceStore = {configured: false, optedOut: true}`.
+An older Tools without the field is still accepted. `docs/integration-matrix.md` §3 records that the
+evidence store is NOT VERIFIED in this stack.
+
+**Measured locally (Tools main `c34d5c7c`, `NODE_ENV=production`, `STATE_DIR` set):** without the
+variable, the same refusal as CI; with it, the plane listens and `/v1/capabilities` returns
+`{"configured":false,"optedOut":true}`.
+
 ## 2026-12-17 — Registry: declare Market's S18b wire test of POST /v1/identities
 
 **Why:** `waslah-app/market#79` (merged `4f283dfa`, CLM-0783) added S18b to
