@@ -85,6 +85,9 @@ jobs:
       - name: Compose bundle exposes nothing unauthenticated
         run: node scripts/check-compose-exposure.mjs --self-test
 
+      - name: Host bundle images pinned by digest
+        run: node scripts/check-image-pins.mjs --self-test
+
       - name: Secret scan
         run: |
           if git grep -nIE '(-----BEGIN [A-Z ]*PRIVATE KEY-----|sk_live_[A-Za-z0-9]{8,}|ghp_[A-Za-z0-9]{20,})' -- . ':!scripts/check-governance.mjs' ':!.github/workflows/ci.yml'; then
