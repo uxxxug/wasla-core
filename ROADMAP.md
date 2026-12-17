@@ -7,7 +7,7 @@
 
 ## 2026-12-15 — CI checks out the consumers from `waslah-app` (audit F-07)
 
-**Why:** `.github/workflows/ci.yml:144`, `:485` and `:492` checked out `uxxxug/wasla-market`,
+**Why:** `.github/workflows/ci.yml:144`, `:511` and `:518` (main `889ab8f6`) checked out `uxxxug/wasla-market`,
 `uxxxug/wasla-trust` and `uxxxug/wasla-tools`. The repositories moved to `waslah-app`; the checkout
 worked only through GitHub's redirect, and a re-created old slug would have been checked out instead,
 silently (default branch, no SHA).
@@ -19,6 +19,83 @@ approves the hashes of `doc-gate.yml` / `doc-gate-integrity.yml` with the `Canon
 naming `waslah-app/core` (identical bytes to Move Pro #71). The register of the slugs that stay on
 purpose is `docs/governance/LEGACY_IDENTIFIERS.md`.
 **Measured:** `node --test tools/doc-gate/` passes; the hashes are `sha256sum` of the edited files.
+## 2026-12-17 — Integration stack: Tools' evidence store is an explicit opt-out
+
+**Why:** CORE CI on main `aad1defe` (run 50102389463, job `Cross-repo integration stack`) failed:
+Tools at its default branch now includes Tools #33 (evidence store, main `c34d5c7c`), and its
+production start refuses without `WASLA_EVIDENCE_*` or `WASLA_EVIDENCE_STORE=off`
+(`{"msg":"tool-plane refused to start","error":"WASLA_EVIDENCE_STATE_DIR is not set"}`). CORE #149
+did not cause it; the stack takes Tools at its default branch so that drift fails here.
+
+**What:** `deploy/stack/up.sh` starts Tools with `WASLA_EVIDENCE_STORE=off` (no WORM bucket in
+CI) and fails unless `/v1/capabilities` reports `evidenceStore = {configured: false, optedOut: true}`.
+An older Tools without the field is still accepted. `docs/integration-matrix.md` §3 records that the
+evidence store is NOT VERIFIED in this stack.
+
+**Measured locally (Tools main `c34d5c7c`, `NODE_ENV=production`, `STATE_DIR` set):** without the
+variable, the same refusal as CI; with it, the plane listens and `/v1/capabilities` returns
+`{"configured":false,"optedOut":true}`.
+
+## 2026-12-17 — Registry: declare Market's S18b wire test of POST /v1/identities
+
+**Why:** `waslah-app/market#79` (merged `4f283dfa`, CLM-0783) added S18b to
+`packages/core-client/src/__tests__/core.integration.test.ts`: it calls `POST /v1/identities` on the
+wire (no client retry) to prove that concurrent first contact never answers 5xx. X2 of "Contract
+registry (cross-repository)" then reports one undeclared Market reference on Core main `aa69118`
+(measured locally against market `4f283dfa`, move-pro `7cc85dcc`, trust `c90158d`, tools `f3ca8d6`).
+
+**What:** the file is added to `tests` of Market's existing `test-only` party; §2 of
+`docs/governance/CONTRACT_REGISTRY.md` regenerated and §3 notes the reference. No contract file, route
+or party status changed.
+
+**Measured:** before — 1 X2 problem (`wasla-market`); after — `cross-repository checks passed`.
+
+## 2026-12-16 — F-17d review: the runtime role cannot write the migration ledger (#149)
+
+**Why (measured on PostgreSQL 18.7, `c2f5285` merged with main as `5aa00ab`):** `wasla_core_app` got
+`SELECT, INSERT, UPDATE, DELETE` on every table, `schema_migrations` included. Connected as the runtime
+role, `insert into schema_migrations (version) values ('9999_fake')` answered `INSERT 0 1`. A forged
+version makes the next `migrate` skip that migration, and a deleted one makes it re-run. On a fresh host
+`schema_migrations` does not exist when `10-core-roles.sql` runs. Migration 0001 creates it as the owner,
+and the default privileges then give it to the runtime role.
+**Change:** `scripts/db-migrate.mjs up` now finishes by revoking every write privilege on
+`schema_migrations` from every role except its owner. It reads the table ACL and names no role.
+`10-core-roles.sql` revokes the same privileges on an existing host. The runtime role keeps `SELECT`.
+**Measured:** `tests/runtime-roles.test.ts` passes 27 tests, 4 of them new: insert, delete and update
+are refused, and the fresh-host order (roles, then migrate as the owner) is covered. Without the change,
+those 4 fail.
+**Open:** `ledger_transaction` has no UPDATE/DELETE row guard, so the runtime role's DML on it is limited
+only by foreign keys and the constraint triggers. That finding is in the core_security report and is
+not changed here.
+
+## 2026-12-16 — F-17d: API and relay no longer run as the PostgreSQL superuser
+
+**Why:** `deploy/compose.yaml` connected `migrate`, `api` and `relay` as `${CORE_DB_USER}`, the
+role the postgres image creates from `POSTGRES_USER` "with superuser power" (Docker Hub, postgres
+image). A superuser can `SET session_replication_role = replica`, which skips every row and
+statement trigger, so the append-only guards on `audit_entry`, the ledger and the evidence tables
+(and the TRUNCATE guards of #147) were not a boundary for the running service. Measured on
+PostgreSQL 18.7 with main's migrations: as the superuser, `replica` + `DELETE` and `replica` +
+`TRUNCATE` succeed; as a non-superuser owner the `SET` is refused ("permission denied to set
+parameter").
+**Change:** `deploy/postgres/initdb/10-core-roles.sql` creates `wasla_core_owner` (owns the
+database, `public` and every CORE table; NOSUPERUSER, NOBYPASSRLS) and `wasla_core_app`
+(NOSUPERUSER, BYPASSRLS, SELECT/INSERT/UPDATE/DELETE and sequence USAGE only — no TRUNCATE,
+TRIGGER, REFERENCES or DDL), plus default privileges for later migrations.
+`20-core-role-passwords.sh` sets both passwords from `CORE_DB_OWNER_PASSWORD` /
+`CORE_DB_APP_PASSWORD` and fails without them. Compose: `migrate` connects as the owner, `api` and
+`relay` as the app; the superuser is only the image's bootstrap role. CI job `container` asserts
+from `pg_stat_activity` that the API and relay sessions are `wasla_core_app` and not superuser, and
+that the app is refused `session_replication_role`, `DISABLE TRIGGER`, `DROP TRIGGER` and
+`TRUNCATE`. Existing hosts: `docs/hosting-readiness.md` D-4b.
+**Measured:** `tests/runtime-roles.test.ts` 23/23 on PostgreSQL 18.7. Mutations: app without
+BYPASSRLS → 4 fail; app granted TRUNCATE → 2 fail; app SUPERUSER (the pre-fix state) → 13 fail;
+schema not handed over → 1 fail; compose reverted to main → 3 fail. A fresh database prepared by
+the two scripts and migrated as the owner served `/ready` = postgres and `POST /v1/identities`, ran
+the relay's four workers, `organization-main.js` and `bootstrap/main.js` as `wasla_core_app`.
+**Not closed:** the owner (used only by `migrate`) can still `DISABLE TRIGGER` on its own tables —
+PostgreSQL ties that to ownership; the superuser still exists for the image and for
+`deploy/backup` defaults; hosts already running need D-4b applied by hand.
 ## 2026-12-16 — Registry: declare the Move Pro references added by move-pro#63
 
 **Why:** `waslah-app/move-pro#63` (merged `d0d5dd59`) added Move Pro's account-link client, its core-live

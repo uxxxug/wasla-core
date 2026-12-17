@@ -224,6 +224,13 @@ for the run (production: Caddy). Every credential is minted by its owner at run 
 `evidence.json` (uploaded as the `integration-stack-evidence` artifact). Trust and Tools are taken
 at their default branch so drift on either side fails CORE's CI.
 
+Tools' evidence store (Tools #33, `docs/EVIDENCE_STORAGE.md` there) needs a WASLA host directory
+and an S3 Object Lock WORM bucket; production refuses to start without both unless
+`WASLA_EVIDENCE_STORE=off`. The stack has no WORM bucket, so it starts Tools with
+`WASLA_EVIDENCE_STORE=off` and checks that `/v1/capabilities` reports
+`evidenceStore = {configured: false, optedOut: true}`. The evidence store itself is therefore
+NOT VERIFIED in this stack; Tools' own tests cover it.
+
 | Repo in the stack | Status | Why |
 |---|---|---|
 | wasla-core | VERIFIED | booted from this commit |
