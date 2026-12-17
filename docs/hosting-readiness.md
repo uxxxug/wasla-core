@@ -12,7 +12,7 @@ Nothing here is deployed; no server has been ordered.
 | Runtime | Node.js ≥ 20 (`engines.node`) | `package.json` |
 | Database | PostgreSQL; CI runs 17 (`postgres:17` pinned by digest), the suite also passes on 18 (measured 2026-12-08, §8) | `.github/workflows/ci.yml` |
 | Schema | 23 migrations (through `0023_trust_network`), applied with `npm run db:up` (`scripts/db-migrate.mjs`) | `db/migrations/` |
-| Process config | `PORT` (8080), `DATABASE_URL`, `NODE_ENV`, `SAMPLE_INTERVAL_MS` (15000) on the API; `OUTBOX_RELAY_INTERVAL_MS` (1000) on the relay | `src/server.ts`, `src/relay.ts` |
+| Process config | `PORT` (8080), `DATABASE_URL` (API and relay: `wasla_core_app`; migrations: `wasla_core_owner`; never the superuser — D-4b), `NODE_ENV`, `SAMPLE_INTERVAL_MS` (15000) on the API; `OUTBOX_RELAY_INTERVAL_MS` (1000) on the relay | `src/server.ts`, `src/relay.ts` |
 | Payments config | `WASLA_PAYMENTS_MODE` (unset/`disabled` by default; only `sandbox` is accepted) and per-book provider keys `WASLA_PAYMENTS_<BOOK>_<PROVIDER>_SECRET_KEY` / `…_WEBHOOK_SECRET`. `startHttp` parses them before listening: `production`/`live` modes or any `sk_live_` value refuse start-up; an unconfigured (book, provider) answers 503 `unavailable` while documents and reconciliation keep working. Production payments need owner approval and real provider contracts (ADR 0029) | `src/modules/payments/config.ts`, `src/platform/runtime/http.ts` |
 | Network | `/ready` and `/metrics` must stay off the public internet (B-5); only the API routes are exposed | `src/app.ts` |
 | Outbound | No channel adapter ships; notifications end `failed` with `channel_adapter_not_configured` until one is wired | `createCoreApp` |
@@ -113,6 +113,7 @@ of ordering. Expected total with backups and an IPv4 address: about €21 a mont
 | D-3 | Deploy the built artefact, run `npm run db:up` | `npm run db:status` shows 23 applied, 0 pending |
 | D-3b | `docker compose -f deploy/compose.yaml up -d` (bundle, 2026-12-04) | Same checks as the CI job `container`: `/ready` = postgres, relay logs four workers |
 | D-4 | Start API and relay as services | `/ready` returns `ready` + `postgres` from inside the host; restart keeps data |
+| D-4b | Separate the runtime role from the owner (F-17d, 2026-12-16). Fresh compose host: automatic through `deploy/postgres/initdb/`. Existing host: as a superuser in the CORE database run `psql -v ON_ERROR_STOP=1 -f deploy/postgres/initdb/10-core-roles.sql`, then `ALTER ROLE wasla_core_owner LOGIN PASSWORD '…'` and `ALTER ROLE wasla_core_app LOGIN PASSWORD '…'`; point `migrate` at the owner and API/relay at the app | `select usename, usesuper from pg_stat_activity join pg_user using (usesysid) where application_name like 'wasla-core-%'` shows only `wasla_core_app` / `f`; as the app `set session_replication_role = replica` and `truncate audit_entry` are refused |
 | D-5 | Expose the API only | From outside: API answers, `/ready` and `/metrics` do not |
 | D-6 | Load test on authenticated routes | Recorded RSS, CPU and p99 against agreed ceilings |
 | D-7 | Backup and isolated restore drill | Restored row counts match; timings recorded |
@@ -134,6 +135,7 @@ executed on each push by the CI job `container`, on a throwaway runner:
 | Restart keeps data | identity written, API+relay+Postgres restarted, same call answers `created:false` |
 | Backup and restore | `deploy/backup/backup.sh` (encryption mandatory: refuses without an age recipient), the artefact is not a plaintext `PGDMP`, `deploy/restore-drill.sh` decrypts and restores into a scratch database, per-table counts and checksums equal the manifest |
 | Observability | profile `observability`: Prometheus scrapes the API and sees the backup it just took (`wasla_backup_last_success_timestamp_seconds`), 13 alert rules loaded, Alertmanager attached |
+| Runtime is not the superuser (F-17d) | `pg_stat_activity` shows the API and relay as `wasla_core_app`, not superuser; `audit_entry` owned by `wasla_core_owner`; the app is refused `session_replication_role`, `DISABLE`/`DROP TRIGGER`, `TRUNCATE`; the owner is refused `session_replication_role` |
 | First tenant and MARKET credential | `organization-main.js` then `bootstrap/main.js --service-name wasla-market` |
 
 What it does not prove: anything about the real VM (D-1 is the owner's order),
