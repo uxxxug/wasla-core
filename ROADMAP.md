@@ -5,6 +5,20 @@
 > `docs/governance/DOCUMENTATION_RULE.md`. This file is the Core ledger the gate requires for every
 > implementation change.
 
+## 2026-12-17 — Registry: declare Market's S18b wire test of POST /v1/identities
+
+**Why:** `waslah-app/market#79` (merged `4f283dfa`, CLM-0783) added S18b to
+`packages/core-client/src/__tests__/core.integration.test.ts`: it calls `POST /v1/identities` on the
+wire (no client retry) to prove that concurrent first contact never answers 5xx. X2 of "Contract
+registry (cross-repository)" then reports one undeclared Market reference on Core main `aa69118`
+(measured locally against market `4f283dfa`, move-pro `7cc85dcc`, trust `c90158d`, tools `f3ca8d6`).
+
+**What:** the file is added to `tests` of Market's existing `test-only` party; §2 of
+`docs/governance/CONTRACT_REGISTRY.md` regenerated and §3 notes the reference. No contract file, route
+or party status changed.
+
+**Measured:** before — 1 X2 problem (`wasla-market`); after — `cross-repository checks passed`.
+
 ## 2026-12-16 — Registry: declare the Move Pro references added by move-pro#63
 
 **Why:** `waslah-app/move-pro#63` (merged `d0d5dd59`) added Move Pro's account-link client, its core-live
