@@ -34,8 +34,8 @@ Repositories: `wasla-core` (central services), `wasla-market`, `wasla-move-pro`,
 
 | Domain | Contracts | Market | Move Pro | Trust | Tools |
 |---|---|---|---|---|---|
-| Account links & review (ADR 0027/0031/0035) | 13 | 0 / 0 / 3 | 0 / 3 / 2 | 2 / 0 / 4 | — |
-| Identity, sessions, access (per-product IdPs; CORE link layer) | 12 | 1 / 2 / 4 | 2 / 0 / 0 | 2 / 4 / 0 | 1 / 0 / 0 |
+| Account links & review (ADR 0027/0031/0035) | 13 | 0 / 0 / 3 | 2 / 4 / 0 | 2 / 0 / 4 | — |
+| Identity, sessions, access (per-product IdPs; CORE link layer) | 12 | 1 / 2 / 4 | 2 / 1 / 0 | 2 / 4 / 0 | 1 / 0 / 0 |
 | Outbox / inbox / event delivery | 6 | 1 / 2 / 0 | 1 / 2 / 0 | 1 / 3 / 0 | — |
 | Finance: wallets, payments, plans, subscriptions (ADR 0029) | 29 | 0 / 1 / 0 | 0 / 1 / 4 | — | — |
 | Fulfillment & reconciliation | 14 | 6 / 4 / 0 | 5 / 1 / 0 | — | — |
@@ -58,7 +58,7 @@ P = producer, C = consumer, S = simulator; the status is the registry's, verifie
 |---|---|---|---|---|---|---|
 | `core.identity.account_link_review.opened.v1` | event | wasla-core | — | — | C:planned | — |
 | `GET /v1/account-link-review-cases` | http | wasla-core | — | — | — | — |
-| `GET /v1/account-link-review-cases/{review_case_id}` | http | wasla-core | — | — | C:implemented | — |
+| `GET /v1/account-link-review-cases/{review_case_id}` | http | wasla-core | — | C:test-only | C:implemented | — |
 | `GET /v1/account-links/{account_id}` | http | wasla-core | C:planned | C:test-only | C:planned | — |
 | `POST /v1/account-link-review-cases/{review_case_id}/appeal` | http | wasla-core | — | — | — | — |
 | `POST /v1/account-link-review-cases/{review_case_id}/assign` | http | wasla-core | — | — | — | — |
@@ -66,9 +66,9 @@ P = producer, C = consumer, S = simulator; the status is the registry's, verifie
 | `POST /v1/account-link-review-cases/{review_case_id}/information-request` | http | wasla-core | — | — | — | — |
 | `POST /v1/account-link-review-cases/{review_case_id}/information-response` | http | wasla-core | — | — | — | — |
 | `POST /v1/account-links` | http | wasla-core | C:planned | C:test-only | C:implemented | — |
-| `POST /v1/account-links/erase` | http | wasla-core | — | C:planned | C:planned | — |
+| `POST /v1/account-links/erase` | http | wasla-core | — | C:implemented | C:planned | — |
 | `POST /v1/account-links/unlink` | http | wasla-core | C:planned | C:test-only | C:planned | — |
-| `POST /v1/legacy-identities/erase` | http | wasla-core | — | C:planned | — | — |
+| `POST /v1/legacy-identities/erase` | http | wasla-core | — | C:implemented | — | — |
 
 #### Identity, sessions, access (per-product IdPs; CORE link layer)
 
@@ -81,7 +81,7 @@ P = producer, C = consumer, S = simulator; the status is the registry's, verifie
 | `GET /v1/sessions/current` | http | wasla-core | C:deferred | — | C:implemented | C:implemented |
 | `move.identity.linked.v1` | event | wasla-move-pro | — | P:implemented | — | — |
 | `POST /v1/access/check` | http | wasla-core | C:deferred | — | — | — |
-| `POST /v1/identities` | http | wasla-core | C:test-only | — | C:test-only | — |
+| `POST /v1/identities` | http | wasla-core | C:test-only | C:test-only | C:test-only | — |
 | `POST /v1/memberships` | http | wasla-core | C:test-only | — | C:test-only | — |
 | `POST /v1/organizations` | http | wasla-core | — | — | — | — |
 | `POST /v1/sessions` | http | wasla-core | C:deferred | — | C:test-only | — |
@@ -223,6 +223,13 @@ for the run (production: Caddy). Every credential is minted by its owner at run 
 `contract-checks.mjs` runs 25 checks over the network and against the owners' databases and writes
 `evidence.json` (uploaded as the `integration-stack-evidence` artifact). Trust and Tools are taken
 at their default branch so drift on either side fails CORE's CI.
+
+Tools' evidence store (Tools #33, `docs/EVIDENCE_STORAGE.md` there) needs a WASLA host directory
+and an S3 Object Lock WORM bucket; production refuses to start without both unless
+`WASLA_EVIDENCE_STORE=off`. The stack has no WORM bucket, so it starts Tools with
+`WASLA_EVIDENCE_STORE=off` and checks that `/v1/capabilities` reports
+`evidenceStore = {configured: false, optedOut: true}`. The evidence store itself is therefore
+NOT VERIFIED in this stack; Tools' own tests cover it.
 
 | Repo in the stack | Status | Why |
 |---|---|---|
