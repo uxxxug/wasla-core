@@ -27,3 +27,7 @@ this file does not restate their status beyond what was measured here.
 - 2026-12-13 — PR #119 review (core_ops_reviewer): OPS-11 and OPS-12 opened and mitigated in the same
   PR; drill extended from 18 to 27 steps with reason-checked refusals; roadmap gate hardened after
   push run 49003200272 (a deterministic gate failure, not a flake).
+- 2026-12-18 — OPS-8 superseded by F-07 step 2/2: CORE CI checks out Market, Move Pro, Trust and Tools at
+  full-SHA pins (`# consumer-pin:`), gated by `scripts/consumer-pins.mjs --check` in the Action pins job.
+  Consumer drift now shows up in the CORE PR that moves a pin, not on CORE main
+  (`docs/governance/CONSUMER_PINS.md`). The OPS-8 row above is kept as it was.

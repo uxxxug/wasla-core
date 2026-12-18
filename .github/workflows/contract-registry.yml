@@ -41,7 +41,7 @@ jobs:
         with:
           node-version: "26"
 
-      - name: Fetch consumer repositories (default branch)
+      - name: Fetch consumer repositories (pinned — scripts/consumer-pins.mjs)
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/repos"
@@ -49,9 +49,24 @@ jobs:
           # canonical GitHub repositories are waslah-app/<name>. The old
           # uxxxug/wasla-<name> paths only resolve through a transfer redirect,
           # which a new repository of that name would silently replace (F-07).
-          for repo in wasla-market wasla-move-pro wasla-trust wasla-tools; do
-            git clone --quiet --depth 1 --no-tags "https://github.com/waslah-app/${repo#wasla-}.git" "$RUNNER_TEMP/repos/$repo"
-            echo "$repo $(git -C "$RUNNER_TEMP/repos/$repo" rev-parse HEAD)" | tee -a "$RUNNER_TEMP/heads.txt"
+          # Each consumer is fetched at the full SHA CORE pins, not at its
+          # default branch (F-07 step 2): a consumer merge reaches this check
+          # only through a CORE PR that moves the pin. To move them:
+          # docs/governance/CONSUMER_PINS.md.
+          PIN_market=6299bbcf4eda5e59d13049fa3473369fc78d2e87 # consumer-pin: market
+          PIN_move_pro=5207ae8ecf7e716ca49914b99c320c197d9e4954 # consumer-pin: move-pro
+          PIN_trust=93b05b4840ac8556c96f56f77c3f05a6b6c536f2 # consumer-pin: trust
+          PIN_tools=f786970f610a7f264801fecf1edf845abd16a4ea # consumer-pin: tools
+          for name in market move-pro trust tools; do
+            var="PIN_${name//-/_}"
+            sha="${!var}"
+            dir="$RUNNER_TEMP/repos/wasla-$name"
+            git init --quiet "$dir"
+            git -C "$dir" fetch --quiet --depth 1 --no-tags "https://github.com/waslah-app/$name.git" "$sha"
+            git -C "$dir" checkout --quiet --detach FETCH_HEAD
+            got="$(git -C "$dir" rev-parse HEAD)"
+            [ "$got" = "$sha" ] || { echo "::error::wasla-$name fetched $got, pinned $sha"; exit 1; }
+            echo "wasla-$name $got" | tee -a "$RUNNER_TEMP/heads.txt"
           done
 
       - name: Cross-repository registry check (X1–X4)
@@ -61,7 +76,7 @@ jobs:
           {
             echo "### Contract registry"
             echo
-            echo "Consumer heads:"
+            echo "Consumer pins:"
             echo '```'
             cat "$RUNNER_TEMP/heads.txt"
             echo '```'
