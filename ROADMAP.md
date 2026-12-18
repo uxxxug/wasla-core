@@ -5,7 +5,7 @@
 > `docs/governance/DOCUMENTATION_RULE.md`. This file is the Core ledger the gate requires for every
 > implementation change.
 
-## 2026-12-18 — Consumer pins to the round-7 mains; OPS-13 (Docker networking flake in CI)
+## 2026-12-18 — Consumer pins to the round-7 mains; OPS-13 (host-port bind conflict in CI)
 
 **Why:** reviewer round 8. The move-pro, trust and tools pins were behind their mains after the round-7 merges.
 The networking error in "Independent host bundle" occurred twice, so it is recorded as a CI risk.
@@ -16,7 +16,13 @@ The networking error in "Independent host bundle" occurred twice, so it is recor
 - tools `616b87fd` → `62f61f42` (#37).
 
 market stays `8e8a3bf7`. `docs/governance/RISK_REGISTER.md` gets OPS-13 plus a History line: ACCEPTED, with a
-re-run allowed only for that networking error.
+re-run allowed only for the literal error `failed to bind host port 127.0.0.2:443/tcp: address already in use` at
+"Build and start".
+**Round 10 (review):** the first wording ("container networking" error on the runner) was inaccurate. The row
+now quotes the literal text and gives the job IDs. The cause is UNVERIFIED: run 50205559946 overlapped its pull_request run despite
+the `host-bundle-${{ github.sha }}` group (merge-SHA HYPOTHESIS), and 50214712762 did not. A third occurrence
+is investigated before any re-run. An additive History line for OPS-10 records the successful scheduled Market
+backup 50216650601 (restore and compare 120/120 inside the run). The risk stays OPEN (GitHub-only storage, 30 days, RISK-0072).
 **Measured:** `--check` passes with market@8e8a3bf7, move-pro@45d6e3e2, trust@36112f5a and tools@62f61f42.
 `--self-test` passes. The integration stack and the registry check against the new pins are measured by this
 PR's CI.
