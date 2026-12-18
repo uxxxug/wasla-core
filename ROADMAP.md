@@ -5,23 +5,31 @@
 > `docs/governance/DOCUMENTATION_RULE.md`. This file is the Core ledger the gate requires for every
 > implementation change.
 
-## 2026-12-18 — ADR 0036 (proposed): RLS contexts are database roles
+## 2026-12-18 — ADR 0036 (accepted): RLS contexts are database roles
 
 **Why:** reviewer round 7. No second table can be closed with `wasla.principal` alone, because `session`,
 `membership` and `trust_relationship` are read before a principal is known or for another principal (the
-evidence table is in the ADR). The decision is "ADR first, no code before it is approved".
+evidence table is in the ADR). The decision was "ADR first, no code before it is approved".
 **Change:** `docs/adr/0036-rls-database-contexts.md` covers these points:
 - contexts principal/auth/relay/migrate/backup;
 - one pool per role;
 - `wasla_core_auth` is SELECT-only on `session`, `membership`, `identity` and `principal`;
-- batch 2 = `session` (FORCE, transitional count 47 → 46);
-- the two cross-principal session writes are an open item with options (a)–(c), recommending (b);
+- batch 2 = `session`;
 - `membership` waits for B-42;
 - `trust_relationship` later, with the principal-to-identity mapping as an open item;
 - `10-core-roles.sql` with the same `$order$` guard.
 
 The ADR index has a row for it, and `docs/hosting-readiness.md` D-4d lists the new credentials.
-**Measured:** nothing executable changes. Line references were checked on main `922108e3`.
+**Round 8 (review on #174):** §6 is decided as (b), with the owner being a dedicated NOLOGIN role
+`wasla_core_session_writer`, not `wasla_core_owner`. Under FORCE RLS the owner is bound by the policies,
+and a write policy for it would open writes to `migrate`. The two functions `issue_session` and
+`revoke_session` take the actor from `wasla.principal`, re-check the role, the B-42a ceiling and
+`identity.write` in SQL, and keep the TypeScript checks with a parity test. §5 is narrowed: the app role
+gets SELECT of its own rows only. Every write goes through the functions, and no role has DELETE. The
+evidence is that the only writes are `pg-repository.ts:647`/`:680`, from `service.ts:734`/`:793`, and that
+`authenticate` (`service.ts:812-839`) only reads. §10 notes that `principal`/`identity` stay transitional
+for the app, and that an auth SELECT policy does not change the count (46 after `session`). Status: accepted.
+**Measured:** nothing executable changes. Line references were checked on main `4ee7105e`.
 
 ## 2026-12-18 — Market pin to 8e8a3bf7, a visible nightly heads failure, exact transitional count
 
