@@ -19,6 +19,23 @@ approves the hashes of `doc-gate.yml` / `doc-gate-integrity.yml` with the `Canon
 naming `waslah-app/core` (identical bytes to Move Pro #71). The register of the slugs that stay on
 purpose is `docs/governance/LEGACY_IDENTIFIERS.md`.
 **Measured:** `node --test tools/doc-gate/` passes; the hashes are `sha256sum` of the edited files.
+
+## 2026-12-17 — Registry: declare the references added by tools#34 and move-pro#81
+
+**Why:** merging `waslah-app/tools#34` (`616c10c1`) and `waslah-app/move-pro#81` (`a3a7c575`) made X2 of
+"Contract registry matches all five repositories" fail with 14 undeclared references (run 50119104333 on
+#144), so it fails on every Core PR and on main's next registry run.
+**Change:** `contracts/registry.json`, the generated §2 of `docs/governance/CONTRACT_REGISTRY.md` (§3 notes it) and of `docs/integration-matrix.md`.
+Tools' `tests/production-fail-closed.test.ts` calls the Tool Plane's own `/v1/plans/:id/runs`, so it is an
+`ignoreReferences` entry. Move Pro's party in `POST /v1/account-links/erase` and `POST /v1/legacy-identities/erase`
+moves from `planned` to `implemented` (evidence `core-erasure-client.ts` and migration `20261227100000`);
+dispatch stays behind `MOVE_CORE_ERASURE=enabled`, off by default, an owner decision. The core-live erasure test is a
+`test-only` party of `POST /v1/identities`. Prefix matches of `/v1/account-links/erase` and the prose boundary
+register are `ignoreReferences` with reasons. No contract file or route changes.
+**Measured:** `node scripts/check-contract-registry.mjs --repos <dir> --base auto` (Node 26.15.1) against the mains
+market `bbfa22be`, move-pro `a3a7c575`, trust `b77b65a2`, tools `616c10c1`: before, 14 problems; after, "106 entries,
+106 published contracts, cross-repository checks passed".
+
 ## 2026-12-17 — Integration stack: Tools' evidence store is an explicit opt-out
 
 **Why:** CORE CI on main `aad1defe` (run 50102389463, job `Cross-repo integration stack`) failed:
