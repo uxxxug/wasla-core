@@ -206,7 +206,7 @@ export function postgresPersistence(pool: PostgresPool, clock: Clock): Persisten
     replayLock: new PgAdvisoryReplayLock(pool),
     revivalLock: new PgAdvisoryReplayLock(pool, REVIVAL_LOCK_KEY),
     rateLimit: new PgRateLimitWindowStore(pool, clock),
-    retry: new PgRetryRecordStore(pool as never, clock),
+    retry: new PgRetryRecordStore(pool, clock),
     identity,
     organization: new PgOrganizationRepository(pool),
     money: new PgMoneyRepository(pool),

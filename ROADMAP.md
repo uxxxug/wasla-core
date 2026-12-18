@@ -7,6 +7,11 @@
 
 ## 2026-12-18 — RLS batch 1: `idempotency_key` per principal; the runtime role loses BYPASSRLS
 
+**Review on #171 (round 5), in the same PR:**
+- `PrincipalQueryable` and `PgRetryRecordStore` take a `PrincipalPool`, which `PostgresPool` satisfies, so `backends.ts` passes the pool without `as never`.
+- `10-core-roles.sql` refuses the wrong order. On a database migrated short of `0035_rls_principal_batch1` it stops before any role is touched; an empty database passes. Measured in `tests/runtime-roles.test.ts`. With the check disabled that test fails.
+- Anonymous callers share the owner `anonymous` (0025's behaviour, unchanged): RLS does not separate them. Recorded in THREAT_MODEL TH-19.
+
 **Why:** every CORE table has RLS enabled and no policy (0006 onwards; `CREATE POLICY` appeared 0 times in
 `db/migrations` on main `631a816a`), and `wasla_core_app` — the role of the API and the relay — was BYPASSRLS
 (`deploy/postgres/initdb/10-core-roles.sql:43` on main). For the only role that connects, no policy was ever

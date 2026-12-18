@@ -19,6 +19,24 @@ export interface Queryable {
   ): Promise<QueryResult<R>>;
 }
 
+/**
+ * A client checked out of a pool. `pg.PoolClient` is one. The listener methods
+ * are optional because a pool given as `PostgresPool` (backends.ts) promises
+ * only `query` and `release`. A client without them is still released with
+ * its failure, so the pool can retire it.
+ */
+export interface CheckedOutClient {
+  query: Queryable["query"];
+  release(error?: Error | boolean): void;
+  on?(event: "error", listener: (error: Error) => void): unknown;
+  removeListener?(event: "error", listener: (error: Error) => void): unknown;
+}
+
+/** The part of a pool a principal-scoped statement needs: one client per statement. */
+export interface PrincipalPool {
+  connect(): Promise<CheckedOutClient>;
+}
+
 /** A scope produced by `PgTransactionBoundary`: the client inside `BEGIN`. */
 interface PgScope extends TransactionScope {
   readonly handle: PoolClient;
@@ -61,18 +79,18 @@ export function runner(pool: Queryable, scope: TransactionScope = NO_SCOPE): Que
  * not be ended must never carry that transaction — and any
  * `pg_advisory_xact_lock` it holds — into the next checkout.
  */
-function watchCheckedOut(client: PoolClient): { fail(error: unknown): void; release(): void } {
+function watchCheckedOut(client: CheckedOutClient): { fail(error: unknown): void; release(): void } {
   let broken: Error | undefined;
   const onError = (error: Error) => {
     broken ??= error;
   };
-  client.on("error", onError);
+  client.on?.("error", onError);
   return {
     fail(error) {
       broken ??= error instanceof Error ? error : new Error(String(error));
     },
     release() {
-      client.removeListener("error", onError);
+      client.removeListener?.("error", onError);
       client.release(broken);
     },
   };
@@ -182,7 +200,7 @@ export const PRINCIPAL_SETTING = "wasla.principal";
  */
 export class PrincipalQueryable implements Queryable {
   constructor(
-    private readonly pool: Pool,
+    private readonly pool: PrincipalPool,
     private readonly principal: string,
   ) {
     if (principal.length === 0) {

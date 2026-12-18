@@ -1,6 +1,5 @@
 import type { Clock } from "../clock.js";
-import type { Pool } from "pg";
-import { PrincipalQueryable, type Queryable } from "../persistence/postgres.js";
+import { type PrincipalPool, PrincipalQueryable, type Queryable } from "../persistence/postgres.js";
 import {
   CLAIM_HORIZON_MS,
   RETENTION_MS,
@@ -101,7 +100,7 @@ function bodyParameter(body: unknown): string | null {
 
 export class PgRetryRecordStore implements RetryRecordStore {
   constructor(
-    private readonly pool: Pool,
+    private readonly pool: PrincipalPool,
     private readonly clock: Clock,
   ) {}
 
