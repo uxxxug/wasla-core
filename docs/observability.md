@@ -282,8 +282,12 @@ fresh `credential` budget and each still cost a session lookup. Now:
   normally handed a whole /64, so keying on the full /128 let one host rotate
   source addresses inside its own prefix and get a fresh budget per request.
   The prefix is taken from the expanded form, so differently written forms of
-  one address are one key. IPv4 stays one address. Residual: a caller holding
-  many /64s (a /48 or larger) still gets one budget per /64.
+  one address are one key. IPv4 stays one address. Ranges whose low 32 bits
+  carry an IPv4 address are not truncated: an IPv4-mapped address written in
+  hex (`::ffff:cb00:7105`) is the same key as `203.0.113.5`, and `::/96`,
+  `64:ff9b::/96` and `64:ff9b:1::/48` (NAT64) key on the full /128, so they
+  never share one bucket with `::1` or with each other. Residual: a caller
+  holding many /64s (a /48 or larger) still gets one budget per /64.
 - Every credential request is also counted against a per-address ceiling under
   its own `ceiling:` namespace, so the ceiling never consumes the anonymous
   budget of the same address. The ceiling is counted only when the credential

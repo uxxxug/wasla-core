@@ -251,7 +251,10 @@ export function clientAddress(headers: RequestHeaders, origin: ClientOrigin = {}
  * full /128 let one host rotate source addresses inside its own prefix and get
  * a fresh anonymous budget (and a fresh credential ceiling) per request. The
  * prefix is taken from the expanded form, so `2001:DB8::1` and
- * `2001:db8:0:0::1` are one key. Anything that is not an IP address (only the
+ * `2001:db8:0:0::1` are one key. IPv4-mapped addresses (`::ffff:0:0/96`) key
+ * on their IPv4 address; `::/96` and the NAT64 prefixes (`64:ff9b::/96`,
+ * `64:ff9b:1::/48`) embed an IPv4 address in their low bits and key on the full
+ * /128. Anything that is not an IP address (only the
  * in-process reading can produce one) is kept as it is.
  */
 export function budgetKeyFor(address: string): string {
@@ -269,7 +272,25 @@ export function budgetKeyFor(address: string): string {
   const left = head === "" ? [] : head.split(":");
   const right = tail === null || tail === "" ? [] : tail.split(":");
   const groups = tail === null ? left : [...left, ...Array(8 - left.length - right.length).fill("0"), ...right];
-  return `${groups.slice(0, 4).map((g) => g.padStart(4, "0")).join(":")}::/64`;
+  const full = groups.map((g) => g.padStart(4, "0"));
+  // Ranges whose low 32 bits carry an IPv4 address are not a subscriber /64:
+  // truncating them would put every mapped or translated IPv4 caller in one
+  // bucket (and `::ffff:cb00:7105` in the same bucket as `::1`).
+  const prefix96 = full.slice(0, 6).join(":");
+  if (prefix96 === "0000:0000:0000:0000:0000:ffff") {
+    // IPv4-mapped in hex form: the same caller as its dotted IPv4 form.
+    const hi = Number.parseInt(full[6] as string, 16);
+    const lo = Number.parseInt(full[7] as string, 16);
+    return `${hi >> 8}.${hi & 0xff}.${lo >> 8}.${lo & 0xff}`;
+  }
+  if (
+    prefix96 === "0000:0000:0000:0000:0000:0000" || // ::/96, IPv4-compatible, ::1
+    prefix96 === "0064:ff9b:0000:0000:0000:0000" || // NAT64 well-known prefix (RFC 6052)
+    full.slice(0, 3).join(":") === "0064:ff9b:0001" // NAT64 local-use /48 (RFC 8215)
+  ) {
+    return full.join(":");
+  }
+  return `${full.slice(0, 4).join(":")}::/64`;
 }
 
 /**

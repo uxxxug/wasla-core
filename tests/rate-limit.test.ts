@@ -234,10 +234,26 @@ describe("rate limit policy", () => {
     expect(budgetKeyFor("2001:DB8:1:2:ffff:ffff:ffff:ffff")).toBe("2001:0db8:0001:0002::/64");
     expect(budgetKeyFor("2001:db8:1:2:0:0:0:9")).toBe("2001:0db8:0001:0002::/64");
     expect(budgetKeyFor("2001:db8:1:3::1")).toBe("2001:0db8:0001:0003::/64");
-    expect(budgetKeyFor("::1")).toBe("0000:0000:0000:0000::/64");
+    expect(budgetKeyFor("::1")).toBe("0000:0000:0000:0000:0000:0000:0000:0001");
     expect(budgetKeyFor("fe80::1%eth0")).toBe("fe80:0000:0000:0000::/64");
-    expect(budgetKeyFor("64:ff9b::192.0.2.1")).toBe("0064:ff9b:0000:0000::/64");
+    expect(budgetKeyFor("64:ff9b::192.0.2.1")).toBe("0064:ff9b:0000:0000:0000:0000:c000:0201");
     expect(budgetKeyFor("203.0.113.5")).toBe("203.0.113.5");
+  });
+
+  it("does not collapse IPv6 ranges that embed an IPv4 address into one /64", () => {
+    // IPv4-mapped, hex form: the same key as the dotted IPv4 caller, not `::1`'s.
+    expect(budgetKeyFor("::ffff:cb00:7105")).toBe("203.0.113.5");
+    expect(budgetKeyFor("::FFFF:CB00:7105")).toBe("203.0.113.5");
+    expect(budgetKeyFor("::ffff:cb00:7105")).not.toBe(budgetKeyFor("::1"));
+    expect(budgetKeyFor("::ffff:cb00:7105")).not.toBe(budgetKeyFor("::ffff:cb00:7106"));
+    // NAT64 well-known and local-use prefixes: one key per translated IPv4 caller.
+    expect(budgetKeyFor("64:ff9b::192.0.2.1")).not.toBe(budgetKeyFor("64:ff9b::192.0.2.2"));
+    expect(budgetKeyFor("64:ff9b::c000:201")).toBe(budgetKeyFor("64:ff9b::192.0.2.1"));
+    expect(budgetKeyFor("64:ff9b:1::c000:201")).not.toBe(budgetKeyFor("64:ff9b:1::c000:202"));
+    // IPv4-compatible / ::/96 is not one bucket with loopback.
+    expect(budgetKeyFor("::cb00:7105")).not.toBe(budgetKeyFor("::1"));
+    // A neighbouring ordinary prefix still buckets by /64.
+    expect(budgetKeyFor("64:ff9b:2::1")).toBe(budgetKeyFor("64:ff9b:2::2"));
     expect(budgetKeyFor("not-an-address")).toBe("not-an-address");
     const none = parseHeaders({});
     const a = subjectFor(none, { peer: "2001:db8:1:2::1" });

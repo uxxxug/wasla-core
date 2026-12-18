@@ -20,6 +20,10 @@ and so did 500 rotating `x-forwarded-for` values, against a limit of 120 (`rate-
 - 2026-12-18: an IPv6 caller is counted by its /64 (`budgetKeyFor`), so rotating source addresses
   inside one prefix gets no new anonymous budget or ceiling. Evidence: `tests/rate-limit.test.ts`
   ("counts an IPv6 caller by its /64"); it fails when the /64 grouping is removed.
+- 2026-12-18 (review 15 on cd1fc55): ranges that embed an IPv4 address are not truncated to /64.
+  `::ffff:0:0/96` in hex form keys on its IPv4 address; `::/96`, `64:ff9b::/96` and
+  `64:ff9b:1::/48` key on the full /128. Evidence: `tests/rate-limit.test.ts` ("does not collapse
+  IPv6 ranges that embed an IPv4 address").
 
 **Measured after:** 2,000 garbage tokens from one peer: 1,200 not limited, 800 limited. 500
 rotating XFF from one direct peer: 120 not limited, 380 limited. `tests/rate-limit.test.ts`
