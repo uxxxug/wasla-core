@@ -157,7 +157,7 @@ export const DECLARED_HEADERS: readonly HeaderSpec[] = [
     name: "x-real-ip",
     use: "forwarded",
     maxLength: 128,
-    why: "the reported client address, used by the rate limiter when no forwarded chain is present",
+    why: "the reported client address, read by the rate limiter only for an in-process caller with no socket; never believed from a network peer, trusted proxy or not",
   },
   {
     name: "x-client-ip",
@@ -218,6 +218,23 @@ export class RequestHeaders {
       throw new Error(`header ${name} is not a forwarded chain`);
     }
     return this.values.get(name)?.split(",")[0]?.trim() || undefined;
+  }
+
+  /**
+   * Every entry of a forwarded chain, left to right, or `[]`. Used only when the
+   * peer is a trusted proxy (F-RL-1): the client is then the rightmost entry no
+   * trusted proxy added, because everything to its left is whatever the client
+   * itself chose to send.
+   */
+  forwardedChain(name: string): readonly string[] {
+    const spec = this.spec(name);
+    if (spec.use !== "forwarded") {
+      throw new Error(`header ${name} is not a forwarded chain`);
+    }
+    return (this.values.get(name) ?? "")
+      .split(",")
+      .map((entry) => entry.trim())
+      .filter((entry) => entry.length > 0);
   }
 
   /** The declared names that were sent, for the gate and for the log record. */

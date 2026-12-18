@@ -1,4 +1,5 @@
-node_modules/
+# No trailing slash: a symlinked node_modules (a git worktree sharing one install) is a file, not a directory, and `node_modules/` would not match it.
+node_modules
 dist/
 coverage/
 *.log

@@ -21,6 +21,47 @@ digest"; documented in `docs/governance/OPS_CI_GATES.md`.
 
 **Measured:** before — `check-image-pins.mjs`: 5 problems; after — every image pinned, self-test 10
 cases, `check-compose-exposure.mjs --self-test` unchanged (9 services).
+## 2026-12-15 — Rate limiting: socket address and per-address ceiling (audit F-RL-1)
+
+**Why:** measured on `main` `ebfad787`: 500 distinct garbage bearer tokens got 500 of 500 writes,
+and so did 500 rotating `x-forwarded-for` values, against a limit of 120 (`rate-limit.ts:128-134`).
+**Change:**
+- `clientAddress()` uses the socket peer unless the peer is in `CORE_TRUSTED_PROXIES`. A trusted
+  chain is read right to left.
+- Every credential request is also counted against a per-address ceiling, the class limit ×
+  `networkCeilingFactor` (default 10). It uses its own `ceiling:` hash namespace and needs no
+  schema change.
+- `Router.handle()` takes `peer`, and `nodeListener` passes `req.socket.remoteAddress`.
+- Details are in `docs/observability.md`.
+- 2026-12-18: an IPv6 caller is counted by its /64 (`budgetKeyFor`), so rotating source addresses
+  inside one prefix gets no new anonymous budget or ceiling. Evidence: `tests/rate-limit.test.ts`
+  ("counts an IPv6 caller by its /64"); it fails when the /64 grouping is removed.
+- 2026-12-18 (review 15 on cd1fc55): ranges that embed an IPv4 address are not truncated to /64.
+  `::ffff:0:0/96` in hex form keys on its IPv4 address; `::/96`, `64:ff9b::/96` and
+  `64:ff9b:1::/48` key on the full /128. Evidence: `tests/rate-limit.test.ts` ("does not collapse
+  IPv6 ranges that embed an IPv4 address").
+
+**Measured after:** 2,000 garbage tokens from one peer: 1,200 not limited, 800 limited. 500
+rotating XFF from one direct peer: 120 not limited, 380 limited. `tests/rate-limit.test.ts`
+33/33 (memory and PostgreSQL 18.7). Full suite: 0 failed.
+**Review round 1 (xuuux-voox):** a trusted proxy with an empty `x-forwarded-for` fell back to
+`x-real-ip`, which the client can set, so rotating it re-opened the bypass; it now falls back to the
+socket address, and `x-real-ip`/`x-client-ip` are never read from a network peer.
+`CORE_TRUSTED_PROXIES` accepts CIDR ranges (IPv4, IPv6, IPv4-mapped peers) through `node:net`
+`BlockList`, and a bad entry refuses start-up. Documented: unset behind a proxy makes the ceiling
+global (hosting-readiness D-4a, an owner value), and a ceiling refusal still spends the credential
+budget. `.gitignore` reads `node_modules` without the slash; a committed symlink is removed.
+**F-RL-1b (found on approved head `8dc7f5a1`, 2026-12-16):** `nodeListener` read
+`req.socket.remoteAddress` after awaiting the body, and `clientAddress()` treated an `undefined` peer
+as an in-process caller and read the client's own `x-forwarded-for`. A client that sends its request
+and then resets the TCP connection has a destroyed socket, so Node reports `undefined`. Measured
+(Node 26.15.0, TIGHT policy, unmatched limit 2, one peer, rotating XFF, 40 requests): graceful close
+40 handled / 38 refused; with a reset, 40 handled / 0 refused. Fix: `nodeListener` marks every
+request `network: true`, and a network request with no known peer shares the `unattributed` bucket
+and its headers are never read; the address is also read before the body. Measured after: the reset
+run refuses 18 of 20 (limit 2). Mutations: reverting either the fail-closed branch or the whole fix
+fails `tests/rate-limit.test.ts` (2 cases); reading the address before the body is not by itself
+sufficient (the address is already `undefined` at listener entry under a reset).
 
 ## 2026-12-18 — ADR 0036 (proposed): RLS contexts are database roles
 
