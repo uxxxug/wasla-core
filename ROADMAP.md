@@ -5,6 +5,60 @@
 > `docs/governance/DOCUMENTATION_RULE.md`. This file is the Core ledger the gate requires for every
 > implementation change.
 
+## 2026-12-18 — ADR 0036 (proposed): RLS contexts are database roles
+
+**Why:** reviewer round 7. No second table can be closed with `wasla.principal` alone, because `session`,
+`membership` and `trust_relationship` are read before a principal is known or for another principal (the
+evidence table is in the ADR). The decision was "ADR first, no code before it is approved".
+**Change:** `docs/adr/0036-rls-database-contexts.md` covers these points:
+- contexts principal/auth/relay/migrate/backup;
+- one pool per role;
+- `wasla_core_auth` is SELECT-only on `session`, `membership`, `identity` and `principal`;
+- batch 2 = `session`;
+- `membership` waits for B-42;
+- `trust_relationship` later, with the principal-to-identity mapping as an open item;
+- `10-core-roles.sql` with the same `$order$` guard.
+
+The ADR index has a row for it, and `docs/hosting-readiness.md` D-4d lists the new credentials.
+**Round 8 (review on #174):** §6 is decided as (b), with the owner being a dedicated NOLOGIN role
+`wasla_core_session_writer`, not `wasla_core_owner`. Under FORCE RLS the owner is bound by the policies,
+and a write policy for it would open writes to `migrate`. The two functions `issue_session` and
+`revoke_session` take the actor from `wasla.principal`, re-check the role, the B-42a ceiling and
+`identity.write` in SQL, and keep the TypeScript checks with a parity test. §5 is narrowed: the app role
+gets SELECT of its own rows only. Every write goes through the functions, and no role has DELETE. The
+evidence is that the only writes are `pg-repository.ts:647`/`:680`, from `service.ts:734`/`:793`, and that
+`authenticate` (`service.ts:812-839`) only reads. §10 notes that `principal`/`identity` stay transitional
+for the app, and that an auth SELECT policy does not change the count (46 after `session`).
+**Round 10 (review on #174, three blockers):** the status goes back to `proposed`, because it is accepted only on
+approval of this PR.
+- (1) The writer gets `FOR SELECT TO wasla_core_session_writer` policies on `session`, `membership`, `principal` and
+  `identity`, because the 0035 transitional policy hides them from any role but the app. The B-42a ceiling fails
+  closed: the issuer must hold `session.issue` in a visible membership, and the target principal must be
+  visible. A migration test drops the writer's `membership` policy and expects a refusal.
+- (2) §5 now lists the reads too (`pg-repository.ts:671`, from `service.ts:775`/`:785`). `revoke_session` does
+  the lookup itself and answers `revoked`, `already_revoked` or `not_found`, and the three-column
+  `updateSession` is replaced.
+- (3) The functions no longer trust `wasla.principal`. The actor is proven by the caller's raw bearer token,
+  hashed in SQL like `hashToken`. A `wasla.principal` that differs from it raises. The limit is stated:
+  this does not protect against code that sees live tokens in transit.
+
+Bootstrap gets an owner-only `bootstrap_issue_session`.
+**Round 11 (review on #174, two new blockers):**
+- (4) Ownership. The migration creates the functions as `wasla_core_owner`. `10-core-roles.sql`, run as the
+  superuser after the migration, moves them to the writer. The writer has no members and no `CREATE`. This was
+  measured on PostgreSQL 18.7: the owner's `ALTER FUNCTION ... OWNER TO` fails, and `SET ROLE` to the writer
+  fails from app and owner logins.
+- (5) The `$ownership$` loop excludes the three signatures, and a test runs the file twice.
+
+The logging settings move to `10-core-roles.sql`, because they are superuser-only, and both are set explicitly. `revoke_session`
+checks `identity.write` before it can answer `not_found`.
+**Round 12 (blocker 6: startup order):** the functions are no longer created by the migration. The new superuser
+file `15-core-session-functions.sql` creates the writer role and the plpgsql functions. They need no table at
+creation time (measured with `check_function_bodies = on`). The migration grants and adds policies, and refuses to run
+without `15`. The fresh host order is the image's initdb (`10`, `15`), then `migrate`. The existing host order is `15`, then migrate, then `10`. No
+new superuser step is added to compose. A bundle-job test issues a session after a fresh `compose up`.
+**Measured:** nothing executable changes. Line references were checked on main `4ee7105e`.
+
 ## 2026-12-18 — Consumer pins to the round-7 mains; OPS-13 (host-port bind conflict in CI)
 
 **Why:** reviewer round 8. The move-pro, trust and tools pins were behind their mains after the round-7 merges.
