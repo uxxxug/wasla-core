@@ -18,6 +18,7 @@ this file does not restate their status beyond what was measured here.
 | OPS-10 | Market takes no scheduled backup (secrets absent) | certain / high | OPEN — home: Market RISK-0055 / INC-0007 | measured 2026-12-12, see Market `docs/07-security/INCIDENTS.md` | wasla-market + owner |
 | OPS-11 | Prometheus/Alertmanager (no authentication) bound to `${CORE_OBS_BIND}`, which a host could set to `0.0.0.0` | low / high | MITIGATED 2026-12-13 | bind hard-coded to `127.0.0.1`; `scripts/check-compose-exposure.mjs` (CI `verify`, self-test refuses a variable bind, a wildcard, a bare port, a published exporter) | ops |
 | OPS-12 | `backup.sh` published with `mv`: a second run in the same second (same file name) silently replaced the existing set; no re-read after writing | low / high | MITIGATED 2026-12-13 | refuse-if-exists + hard-link publish + post-write sha256/size/age-header re-read; drill `backup_refuses_to_overwrite_existing_set`, `existing_set_untouched` | ops |
+| OPS-13 | CI job "Independent host bundle" (`ci.yml:265`) fails at "Build and start" with `failed to set up container networking: driver failed programming external connectivity` (a Docker port-binding error on the GitHub runner, not CORE code) | medium / low | ACCEPTED — re-run allowed | seen twice on 2026-12-18: #172 run 50205559946 and #173 run 50214712762, both green on `gh run rerun --failed`. Reviewer rule (round 8): a re-run is acceptable only when the failure is this networking error; any other failure in the job is a real failure | ops |
 
 ## History
 
@@ -31,3 +32,5 @@ this file does not restate their status beyond what was measured here.
   full-SHA pins (`# consumer-pin:`), gated by `scripts/consumer-pins.mjs --check` in the Action pins job.
   Consumer drift now shows up in the CORE PR that moves a pin, not on CORE main
   (`docs/governance/CONSUMER_PINS.md`). The OPS-8 row above is kept as it was.
+- 2026-12-18 — OPS-13 opened at the reviewer's request (round 8): the Docker networking error in
+  "Independent host bundle" occurred twice (#172, #173). It is accepted with a re-run, and only for that error.

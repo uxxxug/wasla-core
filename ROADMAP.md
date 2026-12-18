@@ -5,6 +5,22 @@
 > `docs/governance/DOCUMENTATION_RULE.md`. This file is the Core ledger the gate requires for every
 > implementation change.
 
+## 2026-12-18 — Consumer pins to the round-7 mains; OPS-13 (Docker networking flake in CI)
+
+**Why:** reviewer round 8. The move-pro, trust and tools pins were behind their mains after the round-7 merges.
+The networking error in "Independent host bundle" occurred twice, so it is recorded as a CI risk.
+**Change:** `node scripts/consumer-pins.mjs --update move-pro trust tools` makes these moves in `ci.yml` and
+`contract-registry.yml`:
+- move-pro `bfe0b0f8` → `45d6e3e2` (#85);
+- trust `a06adfb7` → `36112f5a` (#104);
+- tools `616b87fd` → `62f61f42` (#37).
+
+market stays `8e8a3bf7`. `docs/governance/RISK_REGISTER.md` gets OPS-13 plus a History line: ACCEPTED, with a
+re-run allowed only for that networking error.
+**Measured:** `--check` passes with market@8e8a3bf7, move-pro@45d6e3e2, trust@36112f5a and tools@62f61f42.
+`--self-test` passes. The integration stack and the registry check against the new pins are measured by this
+PR's CI.
+
 ## 2026-12-18 — Market pin to 8e8a3bf7, a visible nightly heads failure, exact transitional count
 
 **Why:** reviewer round 7. market#87 moved Market's Core pin to `922108e3`, so CORE's market pin moves to the
