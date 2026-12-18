@@ -22,6 +22,11 @@ the self-test and the check. `docs/governance/CONSUMER_PINS.md` says when to mov
 `git clone` and two pins for one repo are each refused); `--check` passes; `--drift` shows all four
 `current`. The registry step's loop, run locally, fetched each pinned SHA, and
 `check-contract-registry.mjs` reported "106 entries, 106 published contracts, cross-repository checks passed".
+**Round 5 (review on #172), in the same PR:**
+- Retargeted to main after #144 merged (`bb61f87f`).
+- All four pins moved to the mains after the round-5 merges: market `c9dd1175` (#86), move-pro `bfe0b0f8` (#76), trust `a06adfb7` (#105) and tools `616b87fd` (#35).
+- The nightly and manual registry runs now also report drift. `--drift --annotate` writes one warning per pin that is behind. A `continue-on-error` registry check runs against the default-branch heads, which `--checkout-heads` fetches by SHA. Neither step gates, and the workflows still may not clone by branch.
+- Measured locally: the heads check reported "106 entries, 106 published contracts, cross-repository checks passed". `--check` and `--self-test` pass.
 
 ## 2026-12-15 — CI checks out the consumers from `waslah-app` (audit F-07)
 

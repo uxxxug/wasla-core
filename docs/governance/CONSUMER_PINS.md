@@ -50,6 +50,7 @@ node scripts/consumer-pins.mjs --update tools          # move one pin to that re
 node scripts/consumer-pins.mjs --update                # move all four
 node scripts/consumer-pins.mjs --set trust=<full-sha>  # move to a specific commit
 node scripts/consumer-pins.mjs --check
+node scripts/consumer-pins.mjs --checkout-heads <dir>  # informational nightly step only (see below)
 ```
 
 Then open a CORE PR (category `gates`). Its description names each old SHA, new SHA and compare
@@ -61,9 +62,24 @@ in the same PR. Main is never left red.
 The pins are literal SHAs in the workflows, not values read at run time, so the commit each run
 used can be read from the workflow file at the run's own commit.
 
+## Noticing a pin that is behind
+
+Since the pins, the gating registry step sees only the pinned commits, so a consumer merge goes
+unnoticed until somebody moves its pin (review on #172). The nightly and manual runs of
+`contract-registry.yml` add two informational steps:
+
+1. `--drift --annotate` writes a `::warning::` for each pin that is behind its default branch,
+   with the command that moves it, and puts the table in the run summary.
+2. The registry check against each consumer's default-branch head, fetched by SHA through
+   `--checkout-heads <dir>`. The step is `continue-on-error`, so a failure there shows what moving
+   the pin would break, and the run is still not red.
+
+Neither step gates, and neither runs on push or PR. The workflows themselves still may not clone a
+consumer by branch; `--checkout-heads` is the one route to a head, and it is used only there.
+
 ## Not covered
 
-- The cross-repo registry check still compares consumers as pinned. A consumer merge that breaks
-  the registry now shows up in the PR that moves the pin, not on CORE main.
+- A consumer merge that breaks the registry first fails in the PR that moves the pin. Before that,
+  it appears only in the nightly informational steps above, not on CORE main.
 - Pins in Market, Move Pro, Trust and Tools that point at CORE (their `CORE_SHA` /
   `schemas/PIN.json`) are those repos' own and are checked by X4, not here.

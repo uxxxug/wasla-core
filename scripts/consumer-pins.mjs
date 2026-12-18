@@ -19,11 +19,18 @@
  * take it, and the PR that takes it is where any breakage shows.
  *
  *   node scripts/consumer-pins.mjs --check      every consumer checkout pinned, one SHA per repo (CI)
- *   node scripts/consumer-pins.mjs --drift      pinned vs. each default branch now (report, exit 0)
+ *   node scripts/consumer-pins.mjs --drift [--annotate]
+ *                                               pinned vs. each default branch now (report, exit 0);
+ *                                               --annotate adds a GitHub `::warning::` per pin that is behind
  *   node scripts/consumer-pins.mjs --update [repo ...]
  *                                               rewrite the pins to each default branch's head now
  *   node scripts/consumer-pins.mjs --set repo=<sha> [...]
  *                                               rewrite one repo's pins to a given full SHA
+ *   node scripts/consumer-pins.mjs --checkout-heads <dir>
+ *                                               each consumer's default-branch head, by SHA, into
+ *                                               <dir>/wasla-<repo>: for the nightly informational
+ *                                               registry run only. No gating step may use it, and the
+ *                                               workflows must not clone by branch (problemsIn)
  *   node scripts/consumer-pins.mjs --self-test  the checker rejects the shapes it exists to reject
  *
  * When to move a pin: docs/governance/CONSUMER_PINS.md.
@@ -215,6 +222,27 @@ function main(argv) {
       const state = head === pins[repo] ? "current" : "behind";
       const compare = state === "behind" ? `  https://github.com/${ORG}/${repo}/compare/${pins[repo]}...${head}` : "";
       console.log(`${repo.padEnd(9)} pinned ${pins[repo]}  head ${head}  ${state}${compare}`);
+      if (state === "behind" && rest.includes("--annotate")) {
+        console.log(
+          `::warning title=consumer pin behind::${repo} is pinned at ${pins[repo]?.slice(0, 12)}, its default branch is ${head.slice(0, 12)}. Move it in a CORE PR: node scripts/consumer-pins.mjs --update ${repo} (docs/governance/CONSUMER_PINS.md)`,
+        );
+      }
+    }
+    return;
+  }
+  if (command === "--checkout-heads") {
+    const [dir] = rest;
+    if (!dir) throw new Error("--checkout-heads needs a directory");
+    for (const repo of CONSUMERS) {
+      const head = defaultHead(repo);
+      const target = join(dir, `wasla-${repo}`);
+      const git = (...args) => execFileSync("git", args, { stdio: ["ignore", "ignore", "inherit"] });
+      git("init", "--quiet", target);
+      git("-C", target, "fetch", "--quiet", "--depth", "1", "--no-tags", `https://github.com/${ORG}/${repo}.git`, head);
+      git("-C", target, "checkout", "--quiet", "--detach", "FETCH_HEAD");
+      const got = execFileSync("git", ["-C", target, "rev-parse", "HEAD"], { encoding: "utf8" }).trim();
+      if (got !== head) throw new Error(`wasla-${repo}: fetched ${got}, default head ${head}`);
+      console.log(`wasla-${repo} ${got} (default branch head, not the pin)`);
     }
     return;
   }
@@ -249,7 +277,7 @@ function main(argv) {
     }
     return;
   }
-  console.error(`unknown command "${command}"; use --check, --drift, --update [repo ...], --set repo=<sha> or --self-test`);
+  console.error(`unknown command "${command}"; use --check, --drift, --update [repo ...], --set repo=<sha>, --checkout-heads <dir> or --self-test`);
   process.exit(2);
 }
 
