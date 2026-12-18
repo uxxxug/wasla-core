@@ -156,6 +156,27 @@ error should know it can mean a broken config rather than a broken partition.
   because `scripts/` runs under bare node with no build step, and it is checked
   by a case in the unit gate rather than trusted.
 
+## Rate-limit cases for F-RL-1 (2026-12-15)
+
+`tests/rate-limit.test.ts` gains seven cases for the socket address and the
+per-address ceiling. It stays in the suite pass, and no file moves between
+passes. `tests/http-header-declaration.test.ts` accepts `.forwardedChain(` as a
+declared read beside `.value(` and `.firstForwarded(`.
+
+F-RL-1b (2026-12-16) adds three cases to the same file: a pure case for a
+network origin with no peer, and two that start a real `node:http` server on
+`127.0.0.1:0` and send raw requests over `node:net` (one resetting the
+connection, one closing normally). They use the in-memory store and no
+database, so they stay in the suite pass.
+## Test databases and the TRUNCATE guards (2026-12-15)
+
+Migration 0033 makes twelve append-only tables refuse `TRUNCATE`, and the suite
+resets state with `truncate ... cascade`. The worker-private databases created
+by `tests/support/worker-database.ts` therefore disable only the
+`<table>_no_truncate` triggers. The guards are proved by
+`tests/truncate-guard.test.ts` (suite pass) on a separate, freshly migrated
+database where nothing is disabled.
+
 ## Where a file-reading contract test belongs
 
 `tests/tool-registry-contract.test.ts` asserts the shape of two published

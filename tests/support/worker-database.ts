@@ -128,6 +128,30 @@ if (base) {
       });
     }
 
+    // Migration 0033 (F-17c) makes the append-only tables refuse TRUNCATE, and
+    // this suite resets state with `truncate ... cascade`. Only in this
+    // worker-private test database, the TRUNCATE guards are disabled so the
+    // resets keep working; every row-level trigger the parity suites probe
+    // stays enabled. The migration itself is unchanged, and
+    // `tests/truncate-guard.test.ts` proves the guards on a database of its own
+    // that nothing disables. `DISABLE TRIGGER` is idempotent, so a reused
+    // database costs one statement per table.
+    await query(
+      workerUrl,
+      `do $$
+       declare r record;
+       begin
+         for r in
+           select c.relname, t.tgname
+             from pg_trigger t join pg_class c on c.oid = t.tgrelid
+            where not t.tgisinternal
+              and t.tgname like '%\\_no\\_truncate'
+              and c.relnamespace = current_schema()::regnamespace
+         loop
+           execute format('alter table %I disable trigger %I', r.relname, r.tgname);
+         end loop;
+       end $$`,
+    );
     globals[PREPARED] = workerUrl;
   }
 
