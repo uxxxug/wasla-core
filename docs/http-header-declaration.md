@@ -186,7 +186,7 @@ and **the scan passed it**: the cast separates the word `headers` from the
 bracket. The first reading of F7 in this cycle was therefore taken against a scan
 that could be evaded, and it is recorded here as that rather than deleted. The
 scan was replaced with the rule it was trying to approximate — *a declared header
-name may appear in `src` only as the argument of `.value` or `.firstForwarded`* —
+name may appear in `src` only as the argument of `.value`, `.firstForwarded` or `.forwardedChain`* —
 after which F7a and F7b both fail. Two commits in this branch carry that
 correction in order (`fa4b0d7`, then `be6dd30`), so the branch history shows the
 weak gate and its replacement rather than only the final state.
