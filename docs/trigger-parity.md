@@ -74,6 +74,27 @@ commit. Found by writing the probe, not by reading the code: the probe failed on
 the memory half on its first run. It is now deferred onto the journal, keyed by
 transaction id, so it refuses where Postgres refuses.
 
+## The TRUNCATE guards (2026-12-15, migration 0033, audit F-17c)
+
+The twelve row triggers that refuse UPDATE or DELETE never fire for `TRUNCATE`.
+Measured on PostgreSQL 18.7 against `main` `ebfad787`: `truncate audit_entry`
+emptied the audit trail with `audit_entry_no_mutation` installed. Migration 0033
+adds one statement-level `BEFORE TRUNCATE` trigger, `<table>_no_truncate`, per
+append-only table, and the catalog count goes from 30 to 42.
+
+All twelve are `exempt` in `TRIGGER_INVENTORY`: no port truncates, and each case
+asserts that `truncate` and `clear` stay absent from the port. The suite's worker
+databases disable only these twelve so the `truncate ... cascade` resets keep
+working (`tests/support/worker-database.ts`). `tests/truncate-guard.test.ts`
+proves them on a freshly migrated database of its own, and fails if any table
+with a row-DELETE guard lacks a TRUNCATE guard.
+
+A forward migration cannot switch the guards off either: `scripts/check-migrations.mjs`
+refuses `DISABLE TRIGGER` and `session_replication_role` as it refuses `TRUNCATE`, and reads
+the migration through a lexer (`scripts/lib/migration-sql.mjs`) so that a `--` inside a
+string cannot hide a statement behind it (`tests/migration-sql-gate.test.ts`). Run time is
+not covered: the table owner can still disable a trigger outside a migration.
+
 ## Where the two backends still differ, named rather than hidden
 
 - **The balance rule's timing.** Postgres defers it to commit and sums per
