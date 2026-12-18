@@ -52,6 +52,11 @@ Bootstrap gets an owner-only `bootstrap_issue_session`.
 
 The logging settings move to `10-core-roles.sql`, because they are superuser-only, and both are set explicitly. `revoke_session`
 checks `identity.write` before it can answer `not_found`.
+**Round 12 (blocker 6: startup order):** the functions are no longer created by the migration. The new superuser
+file `15-core-session-functions.sql` creates the writer role and the plpgsql functions. They need no table at
+creation time (measured with `check_function_bodies = on`). The migration grants and adds policies, and refuses to run
+without `15`. The fresh host order is the image's initdb (`10`, `15`), then `migrate`. The existing host order is `15`, then migrate, then `10`. No
+new superuser step is added to compose. A bundle-job test issues a session after a fresh `compose up`.
 **Measured:** nothing executable changes. Line references were checked on main `4ee7105e`.
 
 ## 2026-12-18 — Consumer pins to the round-7 mains; OPS-13 (host-port bind conflict in CI)

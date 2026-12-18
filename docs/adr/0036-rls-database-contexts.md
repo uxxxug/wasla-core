@@ -123,10 +123,35 @@ setting protects nothing. A role is bounded by its credentials.
      `wasla_core_owner` (`deploy/compose.yaml:66`). That role is `NOSUPERUSER NOCREATEDB NOCREATEROLE`
      (`deploy/postgres/initdb/10-core-roles.sql:78`), and `:88` revokes `CREATE` on `public` from PUBLIC.
      `ALTER FUNCTION ... OWNER TO` requires the caller to be able to `SET ROLE` to the new owner, and that
-     role to have `CREATE` on the schema, unless the caller is a superuser. Decision:
-     - The batch-2 migration creates the three functions as `wasla_core_owner`, which owns them at that point.
-     - `10-core-roles.sql` runs as the superuser after the migration (the D-4c order already in force).
-       It moves exactly these three signatures to `wasla_core_session_writer`.
+     role to have `CREATE` on the schema, unless the caller is a superuser. Decision (revised in round 12,
+     blocker 6: the round-11 order "migration creates, `10-core-roles.sql` re-assigns afterwards" has no
+     superuser step after `migrate` on a fresh compose host, and on an existing host the migration would
+     reference a role that doesn't exist yet):
+     - **A new superuser file, `deploy/postgres/initdb/15-core-session-functions.sql`, creates the role and the functions.**
+       It creates `wasla_core_session_writer` (NOLOGIN, idempotent) and the three functions, with
+       `CREATE OR REPLACE`. It sets their owner to the writer, and sets `REVOKE`/`GRANT EXECUTE` as in the table below.
+       It needs no table: the functions are `LANGUAGE plpgsql`, whose table references are resolved at call
+       time, not at creation, even with `check_function_bodies = on`. `LANGUAGE sql` is not allowed for them, because it
+       would fail on a fresh host.
+     - **The batch-2 migration (as `wasla_core_owner`) only does what the table owner can do.** It sets FORCE on
+       `session`, grants table privileges to the writer, and creates the policies `TO wasla_core_session_writer`.
+       Its first statement is a guard: if the writer role is missing, or a signature is missing or not owned by the writer, it raises
+       `batch 2 needs 15-core-session-functions.sql (superuser) first`. Each migration runs in one transaction
+       (`scripts/db-migrate.mjs:8`, `:99`), so a refused run leaves nothing behind.
+     - **One order on every path.**
+
+       | Path | Order | Who runs the superuser part |
+       |---|---|---|
+       | Fresh compose host, including the CI bundle job | the image's initdb runs `10`, `15`, `20` in name order, on an empty data directory; then the `migrate` service | the postgres image, automatically, as today. No new step in `deploy/compose.yaml` |
+       | Existing host, at 0035 or before | `15` by hand, then `npm run db:up`, then `10` again (D-4c) | the operator, by hand, as D-4c already requires for `10` |
+       | Tests (`tests/runtime-roles.test.ts`, the RLS tests) | the setup applies `10` and `15` the way the image does, then migrates | the test's superuser connection |
+
+       `15` has no `$order$` guard. Creating a NOLOGIN role and functions that no one may execute yet is
+       harmless at any migration level, so a host below 0035 can run it too.
+     - **No new superuser dependency in the automated path.** The superuser runs exactly where it already
+       runs: the image's initdb on an empty data directory, and the documented manual step on an existing
+       host. Nothing in `deploy/compose.yaml` gains superuser credentials. That is why the post-`migrate`
+       superuser service was rejected: it would make the superuser part of every automated deploy, and that would be an owner decision.
      - **No role is granted membership in `wasla_core_session_writer`:** no `GRANT ... TO`, with or without `SET`/`INHERIT`.
        `wasla_core_session_writer` gets no `CREATE` on any schema.
        - Rejected: `GRANT wasla_core_session_writer TO wasla_core_owner WITH INHERIT FALSE, SET TRUE`
@@ -138,11 +163,29 @@ setting protects nothing. A role is bounded by its credentials.
        - A login member of the app role gets `permission denied to set role` for `SET ROLE writer`.
        - A login member of the owner role gets the same.
        - The schema owner can `DROP` the writer-owned function but not `CREATE OR REPLACE` it (`must be owner`).
-     - **Consequence for later migrations:** a migration can't edit these functions in place. A change is a
-       drop and recreate as the owner, followed by the superuser step. Until that step runs, a function owned
-       by `wasla_core_owner` has no policy on the FORCE tables and refuses every write, so the failure is closed.
-       `10-core-roles.sql` ends with an assertion: if any of the three signatures exists and is not owned by
-       `wasla_core_session_writer`, it raises.
+     - Measured the same day for blocker 6, on PostgreSQL 18.7 with stand-in roles of the same attributes:
+       - **Fresh order (`15` before any table, then the migration as the owner):**
+         - function creation succeeds with `check_function_bodies = on`, and the owner is the writer;
+         - the migration commits;
+         - the app calls the function, and the row is inserted under FORCE;
+         - the app's direct INSERT gives `permission denied`;
+         - the app sees only its own row;
+         - re-running `15` (`CREATE OR REPLACE` as the superuser) keeps the writer as owner.
+       - **Existing host, wrong order (migration before `15`):** the guard raises, and the transaction leaves 0 policies.
+         Then `15` and the migration succeed, and the function issues.
+     - **Consequence for later changes:** a function body changes in `15`, not in a migration. The owner
+       can `DROP` a writer-owned function (schema owner) but cannot replace it. The migration convention
+       forbids touching these three signatures, and a test asserts that no migration file names them
+       outside the batch-2 guard. If one is dropped anyway, nothing can call it and the failure is closed.
+       `10-core-roles.sql` and `15` both end with an assertion: if any of the three signatures exists and is not
+       owned by `wasla_core_session_writer`, they raise.
+     - **Test on a fresh `compose up` (the reviewer's condition).** The "Independent host bundle" job
+       (`.github/workflows/ci.yml`) adds a step after "Build and start":
+       - `npm run bootstrap:credential` issues the first credential through `bootstrap_issue_session`;
+       - that credential issues a second session over HTTP (`POST` at `http.ts:158`), which reaches `issue_session`;
+       - the job asserts a `201` and a `session` row owned by the target principal.
+
+       This runs on every PR, so a missing `15` fails CI rather than a host.
      - **Tests in the code PR:**
        - `pg_auth_members` has no row with `roleid = wasla_core_session_writer`;
        - `SET ROLE wasla_core_session_writer` fails from a login of every runtime role (`wasla_core_app`,
@@ -205,9 +248,9 @@ setting protects nothing. A role is bounded by its credentials.
    `principal.identity_id`). How that mapping is set per transaction, and who may
    set it, must be settled first.
 9. **How `10-core-roles.sql` creates the new roles:**
-   - The same `DO $roles$` block creates them (`wasla_core_auth`, `wasla_core_relay`,
-     `wasla_core_session_writer`), `NOLOGIN` and idempotent. `wasla_core_session_writer` never gets a
-     password.
+   - The same `DO $roles$` block creates `wasla_core_auth` and `wasla_core_relay`, `NOLOGIN` and idempotent.
+     `wasla_core_session_writer` is created by `15-core-session-functions.sql` (above), so that a host below
+     0035 can create it without passing the `$order$` guard. It never gets a password.
    - The same `ALTER ROLE … NOBYPASSRLS` line covers them.
    - The grants follow 4 and the relay's needs. The relay's grants are listed in the
      migration that introduces it, and no default privileges are given to the new
@@ -230,7 +273,8 @@ setting protects nothing. A role is bounded by its credentials.
      `ALTER ROLE wasla_core_app SET log_parameter_max_length = 0` and
      `ALTER ROLE wasla_core_app SET log_parameter_max_length_on_error = 0`, both explicit. A test reads
      `pg_db_role_setting` for both values.
-   - The `$order$` guard is extended to the batch-2 migration. A database migrated
+   - The `$order$` guard is extended to the batch-2 migration, for `10` only. `15` runs before the
+     migration on an existing host, and the batch-2 migration's own guard enforces that. A database migrated
      short of it stops the file before any role is touched, exactly as for 0035.
 10. **Expected transitional count after each batch.**
     - 47 after batch 1, and 46 after `session`.
