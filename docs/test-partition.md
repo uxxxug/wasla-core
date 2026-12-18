@@ -168,6 +168,14 @@ network origin with no peer, and two that start a real `node:http` server on
 `127.0.0.1:0` and send raw requests over `node:net` (one resetting the
 connection, one closing normally). They use the in-memory store and no
 database, so they stay in the suite pass.
+## Test databases and the TRUNCATE guards (2026-12-15)
+
+Migration 0033 makes twelve append-only tables refuse `TRUNCATE`, and the suite
+resets state with `truncate ... cascade`. The worker-private databases created
+by `tests/support/worker-database.ts` therefore disable only the
+`<table>_no_truncate` triggers. The guards are proved by
+`tests/truncate-guard.test.ts` (suite pass) on a separate, freshly migrated
+database where nothing is disabled.
 
 ## Where a file-reading contract test belongs
 
