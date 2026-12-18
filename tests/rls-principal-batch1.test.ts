@@ -171,7 +171,9 @@ describe.skipIf(!DATABASE_URL)("RLS batch 1: idempotency_key is per principal (0
         where p.polname = 'wasla_core_app_transitional'`,
     );
     expect(transitional.rows[0]?.["batch1"]).toBe(0);
-    expect(transitional.rows[0]?.["n"]).toBeGreaterThan(30);
+    // Exact, so a migration that adds or drops a transitional policy is a
+    // reviewed change (review on #171): 47 after batch 1, then 46, ...
+    expect(transitional.rows[0]?.["n"]).toBe(47);
   });
 
   it("PgRetryRecordStore claims as the runtime role, one record per principal", async () => {
