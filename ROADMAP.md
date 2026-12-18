@@ -17,6 +17,9 @@ and so did 500 rotating `x-forwarded-for` values, against a limit of 120 (`rate-
   schema change.
 - `Router.handle()` takes `peer`, and `nodeListener` passes `req.socket.remoteAddress`.
 - Details are in `docs/observability.md`.
+- 2026-12-18: an IPv6 caller is counted by its /64 (`budgetKeyFor`), so rotating source addresses
+  inside one prefix gets no new anonymous budget or ceiling. Evidence: `tests/rate-limit.test.ts`
+  ("counts an IPv6 caller by its /64"); it fails when the /64 grouping is removed.
 
 **Measured after:** 2,000 garbage tokens from one peer: 1,200 not limited, 800 limited. 500
 rotating XFF from one direct peer: 120 not limited, 380 limited. `tests/rate-limit.test.ts`

@@ -246,6 +246,33 @@ export function clientAddress(headers: RequestHeaders, origin: ClientOrigin = {}
 }
 
 /**
+ * The key a network budget is counted under. IPv4 is one address. IPv6 is its
+ * /64: a single subscriber is normally handed a whole /64, so keying on the
+ * full /128 let one host rotate source addresses inside its own prefix and get
+ * a fresh anonymous budget (and a fresh credential ceiling) per request. The
+ * prefix is taken from the expanded form, so `2001:DB8::1` and
+ * `2001:db8:0:0::1` are one key. Anything that is not an IP address (only the
+ * in-process reading can produce one) is kept as it is.
+ */
+export function budgetKeyFor(address: string): string {
+  if (isIP(address) !== 6) return address;
+  let text = address.toLowerCase();
+  const zone = text.indexOf("%");
+  if (zone !== -1) text = text.slice(0, zone);
+  // An embedded IPv4 tail (`::ffff:1.2.3.4`, `64:ff9b::1.2.3.4`) becomes two groups.
+  const v4 = /(\d+)\.(\d+)\.(\d+)\.(\d+)$/.exec(text);
+  if (v4) {
+    const [a, b, c, d] = v4.slice(1).map(Number) as [number, number, number, number];
+    text = text.slice(0, v4.index) + ((a << 8) | b).toString(16) + ":" + ((c << 8) | d).toString(16);
+  }
+  const [head, tail] = text.includes("::") ? (text.split("::") as [string, string]) : [text, null];
+  const left = head === "" ? [] : head.split(":");
+  const right = tail === null || tail === "" ? [] : tail.split(":");
+  const groups = tail === null ? left : [...left, ...Array(8 - left.length - right.length).fill("0"), ...right];
+  return `${groups.slice(0, 4).map((g) => g.padStart(4, "0")).join(":")}::/64`;
+}
+
+/**
  * Derives the subject without touching the database.
  *
  * A malformed or expired token still produces a `credential` subject: the
@@ -267,7 +294,8 @@ export function subjectFor(headers: RequestHeaders, origin: ClientOrigin = {}): 
   // A caller with neither a credential nor an attributable address shares one
   // bucket. That is the correct default: unattributable traffic is limited
   // together rather than being exempt.
-  return { kind: "network", hash: sha256(clientAddress(headers, origin) ?? "unattributed") };
+  const address = clientAddress(headers, origin);
+  return { kind: "network", hash: sha256(address === undefined ? "unattributed" : budgetKeyFor(address)) };
 }
 
 /**
@@ -277,7 +305,8 @@ export function subjectFor(headers: RequestHeaders, origin: ClientOrigin = {}): 
  * `subject_kind` in `rate_limit_counter`.
  */
 export function ceilingSubjectFor(headers: RequestHeaders, origin: ClientOrigin = {}): RateLimitSubject {
-  return { kind: "network", hash: sha256(`ceiling:${clientAddress(headers, origin) ?? "unattributed"}`) };
+  const address = clientAddress(headers, origin);
+  return { kind: "network", hash: sha256(`ceiling:${address === undefined ? "unattributed" : budgetKeyFor(address)}`) };
 }
 
 export type RateLimitDecision =

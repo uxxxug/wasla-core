@@ -38,6 +38,7 @@ import {
   type Persistence,
 } from "../src/platform/persistence/backends.js";
 import {
+  budgetKeyFor,
   ceilingSubjectFor,
   clientAddress,
   parseTrustedProxies,
@@ -226,6 +227,28 @@ describe("rate limit policy", () => {
     }
     expect(hashes.size).toBe(1);
     expect(ceilings.size).toBe(1);
+  });
+
+  it("counts an IPv6 caller by its /64, so rotating inside the prefix gets no new budget", () => {
+    expect(budgetKeyFor("2001:db8:1:2::1")).toBe("2001:0db8:0001:0002::/64");
+    expect(budgetKeyFor("2001:DB8:1:2:ffff:ffff:ffff:ffff")).toBe("2001:0db8:0001:0002::/64");
+    expect(budgetKeyFor("2001:db8:1:2:0:0:0:9")).toBe("2001:0db8:0001:0002::/64");
+    expect(budgetKeyFor("2001:db8:1:3::1")).toBe("2001:0db8:0001:0003::/64");
+    expect(budgetKeyFor("::1")).toBe("0000:0000:0000:0000::/64");
+    expect(budgetKeyFor("fe80::1%eth0")).toBe("fe80:0000:0000:0000::/64");
+    expect(budgetKeyFor("64:ff9b::192.0.2.1")).toBe("0064:ff9b:0000:0000::/64");
+    expect(budgetKeyFor("203.0.113.5")).toBe("203.0.113.5");
+    expect(budgetKeyFor("not-an-address")).toBe("not-an-address");
+    const none = parseHeaders({});
+    const a = subjectFor(none, { peer: "2001:db8:1:2::1" });
+    const b = subjectFor(none, { peer: "2001:db8:1:2:abcd::7" });
+    const other = subjectFor(none, { peer: "2001:db8:1:3::1" });
+    expect(a.hash).toBe(b.hash);
+    expect(a.hash).not.toBe(other.hash);
+    const bearer = parseHeaders({ authorization: "Bearer t" });
+    expect(ceilingSubjectFor(bearer, { peer: "2001:db8:1:2::1" }).hash).toBe(ceilingSubjectFor(bearer, { peer: "2001:db8:1:2::2" }).hash);
+    // IPv4 stays one address.
+    expect(subjectFor(none, { peer: "203.0.113.5" }).hash).not.toBe(subjectFor(none, { peer: "203.0.113.6" }).hash);
   });
 
   it("puts the ceiling in its own namespace, apart from the anonymous budget", () => {

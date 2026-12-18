@@ -277,6 +277,13 @@ fresh `credential` budget and each still cost a session lookup. Now:
   admitted, limit 2). `nodeListener` now marks every request `network: true`,
   and such a request shares the `unattributed` bucket (and, with a token, the
   `ceiling:unattributed` ceiling) without reading any forwarding header.
+- **An IPv6 caller is counted by its /64** (2026-12-18), both for the anonymous
+  budget and for the credential ceiling (`budgetKeyFor`). A subscriber is
+  normally handed a whole /64, so keying on the full /128 let one host rotate
+  source addresses inside its own prefix and get a fresh budget per request.
+  The prefix is taken from the expanded form, so differently written forms of
+  one address are one key. IPv4 stays one address. Residual: a caller holding
+  many /64s (a /48 or larger) still gets one budget per /64.
 - Every credential request is also counted against a per-address ceiling under
   its own `ceiling:` namespace, so the ceiling never consumes the anonymous
   budget of the same address. The ceiling is counted only when the credential
