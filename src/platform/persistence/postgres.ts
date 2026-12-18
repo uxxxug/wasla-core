@@ -19,6 +19,24 @@ export interface Queryable {
   ): Promise<QueryResult<R>>;
 }
 
+/**
+ * A client checked out of a pool. `pg.PoolClient` is one. The listener methods
+ * are optional because a pool given as `PostgresPool` (backends.ts) promises
+ * only `query` and `release`. A client without them is still released with
+ * its failure, so the pool can retire it.
+ */
+export interface CheckedOutClient {
+  query: Queryable["query"];
+  release(error?: Error | boolean): void;
+  on?(event: "error", listener: (error: Error) => void): unknown;
+  removeListener?(event: "error", listener: (error: Error) => void): unknown;
+}
+
+/** The part of a pool a principal-scoped statement needs: one client per statement. */
+export interface PrincipalPool {
+  connect(): Promise<CheckedOutClient>;
+}
+
 /** A scope produced by `PgTransactionBoundary`: the client inside `BEGIN`. */
 interface PgScope extends TransactionScope {
   readonly handle: PoolClient;
@@ -61,18 +79,18 @@ export function runner(pool: Queryable, scope: TransactionScope = NO_SCOPE): Que
  * not be ended must never carry that transaction — and any
  * `pg_advisory_xact_lock` it holds — into the next checkout.
  */
-function watchCheckedOut(client: PoolClient): { fail(error: unknown): void; release(): void } {
+function watchCheckedOut(client: CheckedOutClient): { fail(error: unknown): void; release(): void } {
   let broken: Error | undefined;
   const onError = (error: Error) => {
     broken ??= error;
   };
-  client.on("error", onError);
+  client.on?.("error", onError);
   return {
     fail(error) {
       broken ??= error instanceof Error ? error : new Error(String(error));
     },
     release() {
-      client.removeListener("error", onError);
+      client.removeListener?.("error", onError);
       client.release(broken);
     },
   };
@@ -141,6 +159,64 @@ export class ReadOnlyQueryable implements Queryable {
     const connection = watchCheckedOut(client);
     try {
       await client.query("begin transaction read only");
+      const result = await client.query<R>(text, values as unknown[] | undefined);
+      await client.query("commit");
+      return result;
+    } catch (error) {
+      try {
+        await client.query("rollback");
+      } catch (rollbackError) {
+        // The original error is the useful one; the rollback's only retires the client.
+        connection.fail(rollbackError);
+      }
+      throw error;
+    } finally {
+      connection.release();
+    }
+  }
+}
+
+/**
+ * The setting every row-level policy keyed on a principal reads (migration
+ * 0035, RLS batch 1). Set with `set_config(..., true)`, which is
+ * `SET LOCAL`: it lives until the end of the transaction it was set in and is
+ * gone on the next checkout of the same pooled connection.
+ */
+export const PRINCIPAL_SETTING = "wasla.principal";
+
+/**
+ * A `Queryable` whose every statement runs as one principal, for tables whose
+ * policies admit only that principal's rows.
+ *
+ * Each statement is its own transaction — `begin`, the setting, the statement,
+ * `commit` — because a pooled connection is shared by every request and a
+ * session-level `SET` would carry one caller's identity into the next caller's
+ * query. `set_config` rather than `SET LOCAL` because `SET` takes no bind
+ * parameter, and a principal spliced into SQL text is an injection point.
+ *
+ * An empty principal is refused before any connection is taken: the policy
+ * compares against `current_setting(..., true)`, which is the empty string or
+ * null when nothing is set, and no caller may be allowed to name that.
+ */
+export class PrincipalQueryable implements Queryable {
+  constructor(
+    private readonly pool: PrincipalPool,
+    private readonly principal: string,
+  ) {
+    if (principal.length === 0) {
+      throw new Error("a principal-scoped statement needs a principal; the empty string names nobody");
+    }
+  }
+
+  async query<R extends QueryResultRow = QueryResultRow>(
+    text: string,
+    values?: readonly unknown[],
+  ): Promise<QueryResult<R>> {
+    const client = await this.pool.connect();
+    const connection = watchCheckedOut(client);
+    try {
+      await client.query("begin");
+      await client.query("select set_config($1, $2, true)", [PRINCIPAL_SETTING, this.principal]);
       const result = await client.query<R>(text, values as unknown[] | undefined);
       await client.query("commit");
       return result;

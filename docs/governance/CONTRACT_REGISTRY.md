@@ -119,7 +119,7 @@
 | `POST /v1/account-link-review-cases/{review_case_id}/information-request` | http | core | v1 | core (implemented) | لا مستهلك خارجي | — | — |
 | `POST /v1/account-link-review-cases/{review_case_id}/information-response` | http | core | v1 | core (implemented) | لا مستهلك خارجي | — | — |
 | `POST /v1/account-links` | http | core | v1 | core | market (planned)، trust (implemented) | move-pro (test-only) | move-pro:`tests/unit/core-account-link-client.test.ts`<br>trust:`tests/conformance/core-links.test.ts` |
-| `POST /v1/account-links/erase` | http | core | v1 | core | trust (planned)، move-pro (planned) | — | — |
+| `POST /v1/account-links/erase` | http | core | v1 | core | trust (planned)، move-pro (implemented) | — | move-pro:`tests/unit/core-erasure-client.test.ts` |
 | `POST /v1/account-links/unlink` | http | core | v1 | core | market (planned)، trust (planned) | move-pro (test-only) | move-pro:`tests/unit/core-account-link-client.test.ts` |
 | `POST /v1/event-subscriptions` | http | core | v1 | core | لا مستهلك خارجي | market (test-only)، move-pro (test-only)، trust (test-only) | market:`services/delivery/src/__tests__/core-cross-system.integration.test.ts`<br>move-pro:`scripts/live/core-identity-roundtrip-live.ts`<br>move-pro:`scripts/live/core-interop-live.ts` |
 | `POST /v1/event-subscriptions/{subscription_id}/activate` | http | core | v1 | core | لا مستهلك خارجي | — | — |
@@ -130,8 +130,8 @@
 | `POST /v1/geography/countries` | http | core | v1 | core | لا مستهلك خارجي | — | — |
 | `POST /v1/geography/regions` | http | core | v1 | core | لا مستهلك خارجي | — | — |
 | `POST /v1/geography/service-areas` | http | core | v1 | core | لا مستهلك خارجي | — | — |
-| `POST /v1/identities` | http | core | v1 | core | لا مستهلك خارجي | market (test-only)، trust (test-only) | market:`services/delivery/src/__tests__/core-cross-system.integration.test.ts`<br>market:`packages/core-client/src/__tests__/core.integration.test.ts`<br>trust:`tests/core-live/real-core.test.ts` |
-| `POST /v1/legacy-identities/erase` | http | core | v1 | core | move-pro (planned) | — | — |
+| `POST /v1/identities` | http | core | v1 | core | لا مستهلك خارجي | market (test-only)، trust (test-only)، move-pro (test-only) | market:`services/delivery/src/__tests__/core-cross-system.integration.test.ts`<br>market:`packages/core-client/src/__tests__/core.integration.test.ts`<br>trust:`tests/core-live/real-core.test.ts` |
+| `POST /v1/legacy-identities/erase` | http | core | v1 | core | move-pro (implemented) | — | move-pro:`tests/unit/core-erasure-client.test.ts` |
 | `POST /v1/memberships` | http | core | v1 | core | لا مستهلك خارجي | market (test-only)، trust (test-only) | market:`packages/core-client/src/__tests__/core.integration.test.ts`<br>trust:`tests/core-live/account-links.test.ts` |
 | `POST /v1/notification-recipients` | http | core | v1 | core | لا مستهلك خارجي | market (test-only) | market:`services/delivery/src/__tests__/core-cross-system.integration.test.ts` |
 | `POST /v1/notification-recipients/{recipient_id}/deactivate` | http | core | v1 | core | لا مستهلك خارجي | — | — |
@@ -176,6 +176,10 @@
 > - أُدرِجَت في `ignoreReferences` مع سببِها: سكربتُ `scripts/ci/core-live-up.sh` الذي يبذرُ Core مؤقّتًا (`POST /v1/identities` و`/v1/memberships` و`/v1/sessions`)؛ ودورُ المراجِعِ في الاختبارِ الحيّ (`…/assign` و`…/decision` و`GET /v1/sessions/current`)؛ والثابتُ البادئةُ لـ`GET /v1/account-link-review-cases`؛ وتعليقُ الهجرةِ في `POST /v1/account-links`.
 
 > **مرجعُ Market #79 (2026-12-17):** دمجُ `waslah-app/market#79` (`4f283dfa`، CLM-0783) أضافَ إلى `packages/core-client/src/__tests__/core.integration.test.ts` الاختبارَ S18b، وهو يستدعي `POST /v1/identities` على السلكِ مباشرةً (بلا إعادةِ محاولة) ليثبتَ أنّ أوّلَ تواصلٍ متزامنٍ لا يُجيبُ 5xx. فأفشلَ X2 بمرجعٍ واحدٍ غيرِ معلَن. أُضيفَ الملفُّ إلى `tests` في طرفِ Market القائمِ (`test-only`)؛ لم تتغيّر حالةُ الطرفِ ولا ملفُّ العقد.
+
+> **مراجعُ Tools #34 وMove Pro #81 (2026-12-17):** بعدَ دمجِ `waslah-app/tools#34` (`616c10c1`) و`waslah-app/move-pro#81` (`a3a7c575`) فشلَ X2 بـ14 مرجعًا غيرَ معلَن (التشغيل 50119104333).
+> - Tools: `tests/production-fail-closed.test.ts` يستدعي مسارَ Tool Plane نفسِه `/v1/plans/:id/runs`، فأُضيفَ إلى `ignoreReferences` في `GET /v1/plans/{plan_id}` (تصادمُ الأسماء أعلاه).
+> - Move Pro: صارَ طرفُ Move Pro في `POST /v1/account-links/erase` و`POST /v1/legacy-identities/erase` ‏`implemented` بدليلِ `core-erasure-client.ts` والهجرة `20261227100000`؛ الإرسالُ خلفَ `MOVE_CORE_ERASURE=enabled` المطفأ افتراضيًّا، وتفعيلُه قرارُ مالك. واختبارُ `tests/core-live/core-erasure-live.test.ts` طرفٌ `test-only` في `POST /v1/identities` (يبذرُ هويّةً فقط). ومطابقاتُ `/v1/account-links/erase` في `POST /v1/account-links` و`GET /v1/account-links/{account_id}` وسجلُّ الحدودِ النثريّ في `ignoreReferences` مع سببِها.
 
 ## ٤. الفجوات المعلنة
 

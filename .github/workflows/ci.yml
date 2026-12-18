@@ -138,10 +138,11 @@ jobs:
         run: |
           npm ci --no-audit --no-fund
           npm run build
-      - name: wasla-market (consumer, default branch)
+      - name: wasla-market (consumer, pinned — scripts/consumer-pins.mjs)
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          repository: uxxxug/wasla-market
+          repository: waslah-app/market
+          ref: 8e8a3bf7feea7356b6ab38cba133e36f42bf97fd # consumer-pin: market
           path: .wasla-market
           fetch-depth: 1
           persist-credentials: false
@@ -186,6 +187,12 @@ jobs:
 
       - name: Every remote action pinned to a full SHA
         run: bash scripts/action-pins-check.sh
+
+      - name: Self-test the consumer-pin checker (branch, short SHA, missing ref must fail)
+        run: node scripts/consumer-pins.mjs --self-test
+
+      - name: Every consumer checkout pinned to a full SHA (F-07 step 2)
+        run: node scripts/consumer-pins.mjs --check
 
 
   database:
@@ -505,17 +512,19 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "26"
-      - name: wasla-trust (default branch)
+      - name: wasla-trust (pinned — scripts/consumer-pins.mjs)
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          repository: uxxxug/wasla-trust
+          repository: waslah-app/trust
+          ref: 36112f5a9dcc0d04186c9bd50708f9e603173a31 # consumer-pin: trust
           path: .stack-src/wasla-trust
           fetch-depth: 1
           persist-credentials: false
-      - name: wasla-tools (default branch)
+      - name: wasla-tools (pinned — scripts/consumer-pins.mjs)
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          repository: uxxxug/wasla-tools
+          repository: waslah-app/tools
+          ref: 62f61f42f78ce070d423a9729c27b122a751b87b # consumer-pin: tools
           path: .stack-src/wasla-tools
           fetch-depth: 1
           persist-credentials: false

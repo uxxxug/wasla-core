@@ -124,13 +124,13 @@ describe.skipIf(!DATABASE_URL)("runtime and migration roles (F-17)", () => {
     }
   });
 
-  it("neither role is a superuser, and only the runtime role bypasses RLS", async () => {
+  it("neither role is a superuser, and neither bypasses RLS (RLS batch 1, 0035)", async () => {
     const { rows } = await admin.query(
       `select rolname, rolsuper, rolbypassrls, rolcreaterole, rolcreatedb, rolreplication
          from pg_roles where rolname in ('wasla_core_owner', 'wasla_core_app') order by rolname`,
     );
     expect(rows).toEqual([
-      { rolname: "wasla_core_app", rolsuper: false, rolbypassrls: true, rolcreaterole: false, rolcreatedb: false, rolreplication: false },
+      { rolname: "wasla_core_app", rolsuper: false, rolbypassrls: false, rolcreaterole: false, rolcreatedb: false, rolreplication: false },
       { rolname: "wasla_core_owner", rolsuper: false, rolbypassrls: false, rolcreaterole: false, rolcreatedb: false, rolreplication: false },
     ]);
   });
@@ -279,6 +279,37 @@ describe.skipIf(!DATABASE_URL)("runtime and migration roles (F-17)", () => {
       const cleanup = await connect(DATABASE_URL as string);
       try {
         await cleanup.query(`drop database if exists ${fresh}`);
+      } finally {
+        await cleanup.end();
+      }
+    }
+  }, 120_000);
+
+  it("refuses to run on a database migrated short of 0035 (RLS batch 1 order, review on #171)", async () => {
+    const early = `${databaseName}_before_0035`;
+    const server = await connect(DATABASE_URL as string);
+    try {
+      await server.query(`drop database if exists ${early}`);
+      await server.query(`create database ${early}`);
+    } finally {
+      await server.end();
+    }
+    const url = new URL(DATABASE_URL as string);
+    url.pathname = `/${early}`;
+    const earlyAdmin = await connect(url.toString());
+    try {
+      // The ledger of a host migrated to 0034: what an existing host has before `migrate`.
+      await earlyAdmin.query("create table schema_migrations (version text primary key)");
+      await earlyAdmin.query("insert into schema_migrations (version) values ('0034_account_link_basis_erasure')");
+      await expect(earlyAdmin.query(ROLES_SQL)).rejects.toThrow(/not to 0035_rls_principal_batch1/);
+      // Once 0035 is recorded the same file runs.
+      await earlyAdmin.query("insert into schema_migrations (version) values ('0035_rls_principal_batch1')");
+      await expect(earlyAdmin.query(ROLES_SQL)).resolves.toBeDefined();
+    } finally {
+      await earlyAdmin.end();
+      const cleanup = await connect(DATABASE_URL as string);
+      try {
+        await cleanup.query(`drop database if exists ${early}`);
       } finally {
         await cleanup.end();
       }

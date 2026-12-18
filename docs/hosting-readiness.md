@@ -114,6 +114,8 @@ of ordering. Expected total with backups and an IPv4 address: about €21 a mont
 | D-3b | `docker compose -f deploy/compose.yaml up -d` (bundle, 2026-12-04) | Same checks as the CI job `container`: `/ready` = postgres, relay logs four workers |
 | D-4 | Start API and relay as services | `/ready` returns `ready` + `postgres` from inside the host; restart keeps data |
 | D-4b | Separate the runtime role from the owner (F-17d, 2026-12-16). Fresh compose host: automatic through `deploy/postgres/initdb/`. Existing host: as a superuser in the CORE database run `psql -v ON_ERROR_STOP=1 -f deploy/postgres/initdb/10-core-roles.sql`, then `ALTER ROLE wasla_core_owner LOGIN PASSWORD '…'` and `ALTER ROLE wasla_core_app LOGIN PASSWORD '…'`; point `migrate` at the owner and API/relay at the app | `select usename, usesuper from pg_stat_activity join pg_user using (usesysid) where application_name like 'wasla-core-%'` shows only `wasla_core_app` / `f`; as the app `set session_replication_role = replica` and `truncate audit_entry` are refused |
+| D-4c | RLS batch 1 (migration 0035, 2026-12-18): the runtime role is NOBYPASSRLS. Fresh compose host: automatic (roles first, then `migrate`). Existing host: run `npm run db:up` as `wasla_core_owner` FIRST, then re-run `deploy/postgres/initdb/10-core-roles.sql` as a superuser. The other order leaves `wasla_core_app` facing policy-less tables and every request fails closed until the migration runs. Rollback: re-run the pre-0035 roles script (BYPASSRLS), then `npm run db:down` | `select rolbypassrls from pg_roles where rolname = 'wasla_core_app'` is `f`; `select relforcerowsecurity from pg_class where relname = 'idempotency_key'` is `t`; no table with `relrowsecurity` lacks a row in `pg_policy`; a retried `POST` with an `Idempotency-Key` still answers from its record · **The order is enforced, not only documented:** on a database migrated short of `0035_rls_principal_batch1`, `10-core-roles.sql` stops with an error before touching any role. An empty database passes. Measured in `tests/runtime-roles.test.ts`. |
+| D-4d | Planned, not yet in code (ADR 0036, proposed): RLS contexts as separate roles. The first deployment after it lands needs two more credentials, `wasla_core_auth` (read-only, used only by `authenticate`) and `wasla_core_relay` (the relay). Each gets its own `DATABASE_URL` and password. `wasla_core_session_writer` (owner of the session-write functions) is NOLOGIN and needs no credential. Not an owner decision. **Order on an existing host (ADR 0036 §6):** run `deploy/postgres/initdb/15-core-session-functions.sql` as the superuser, then `npm run db:up`, then `10-core-roles.sql` again. A fresh compose host does this automatically (initdb `10`, `15`, then `migrate`). The batch-2 migration refuses to run without `15` | none until the code lands; then `pg_stat_activity` shows each process on its own role |
 | D-5 | Expose the API only | From outside: API answers, `/ready` and `/metrics` do not |
 | D-6 | Load test on authenticated routes | Recorded RSS, CPU and p99 against agreed ceilings |
 | D-7 | Backup and isolated restore drill | Restored row counts match; timings recorded |
@@ -147,6 +149,12 @@ mandatory encryption, a read-only backup role (`deploy/postgres/roles.sql`),
 write-once replication and verified restore. The separate CI job `backup-dr`
 runs the multi-site drill (`deploy/backup/dr-drill.sh`) and `integration-stack`
 boots CORE with Trust and Tools (`docs/integration-matrix.md` §3).
+
+2026-12-17: `integration-stack` starts Tools with `WASLA_EVIDENCE_STORE=off` and checks that
+Tools reports the opt-out. Tools #33 made production refuse to start without its evidence store
+(a WASLA host directory plus an S3 Object Lock WORM bucket), and CI has no WORM bucket. This is a
+CI posture only. A hosted Tools must not use the opt-out; the WORM provider, location and
+retention are owner decisions (not taken here).
 
 2026-12-13: the drill's tampered-ciphertext control now flips every bit of
 byte 200 and asserts that the byte changed. It used to write a fixed `X`,
