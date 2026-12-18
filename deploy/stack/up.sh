@@ -134,10 +134,23 @@ for _ in $(seq 1 40); do grep -q '"relay started"' "$WORK/logs/core-relay.log" 2
 [ -n "${relay:-}" ] || { echo "stack: CORE relay did not start" >&2; tail -n 40 "$WORK/logs/core-relay.log" >&2; exit 1; }
 
 # ── Tools control plane: production, runs bound to a CORE principal over https ─
+# Evidence store (Tools docs/EVIDENCE_STORAGE.md, Tools #33): production refuses to
+# start without its two destinations (a WASLA host directory and an S3 Object Lock
+# WORM bucket) unless the opt-out is explicit. This stack has no WORM bucket, so it
+# opts out explicitly; Tools reports the opt-out in /v1/capabilities, and the stack
+# checks that below. It is a CI posture, not a hosting one.
 start tools env -C "$TOOLS_DIR" NODE_ENV=production PORT="$TOOLS_PORT" TOOL_PLANE_TOKEN="$TOOLS_ADMIN_TOKEN" \
   CORE_URL="https://127.0.0.1:$CORE_TLS_PORT" NODE_EXTRA_CA_CERTS="$TLS/ca.pem" STATE_DIR="$WORK/tools-state" \
+  WASLA_EVIDENCE_STORE=off \
   node dist/server.js
 wait_http tools "http://127.0.0.1:$TOOLS_PORT/healthz"
+# The opt-out must be visible, not silent (Tools reports it; older Tools without the
+# evidence store omit the field and are accepted).
+caps="$(curl -fsS -H "authorization: Bearer $TOOLS_ADMIN_TOKEN" "http://127.0.0.1:$TOOLS_PORT/v1/capabilities")"
+if printf '%s' "$caps" | jq -e 'has("evidenceStore")' >/dev/null; then
+  printf '%s' "$caps" | jq -e '.evidenceStore == {"configured": false, "optedOut": true}' >/dev/null \
+    || { echo "stack: Tools did not report the evidence-store opt-out: $(printf '%s' "$caps" | jq -c .evidenceStore)" >&2; exit 1; }
+fi
 
 ENV_FILE="$WORK/env"
 {
