@@ -5,6 +5,29 @@
 > `docs/governance/DOCUMENTATION_RULE.md`. This file is the Core ledger the gate requires for every
 > implementation change.
 
+## 2026-12-18 — CI: consumers checked out at full-SHA pins, and a way to move them (F-07 step 2/2)
+
+**Why:** after #144 (step 1) the consumer checkouts name `waslah-app/<repo>`, but they still took each consumer's
+default branch: `.github/workflows/ci.yml` (Market for core-e2e; Trust and Tools for the integration stack)
+had no `ref:`, and `contract-registry.yml` ran `git clone --depth 1` of all four. On 2026-12-17 merges in
+tools#34 and move-pro#81 turned CORE main red with no CORE commit. The reviewer's round-4 request: a full-SHA
+`ref:` for each repo, and a clear way to update the pins after each impactful merge.
+**Change:** each consumer checkout carries `ref: <40-hex> # consumer-pin: <repo>`. The registry step fetches
+`PIN_<repo>=<sha>` by SHA and refuses a fetched head that differs. `scripts/consumer-pins.mjs` gives
+`--check` (gate), `--self-test`, `--drift`, `--update [repo]` and `--set repo=sha`. The Action pins job runs
+the self-test and the check. `docs/governance/CONSUMER_PINS.md` says when to move a pin and how. The
+`RISK_REGISTER.md` history records that OPS-8 is superseded. Pins are the mains at 2026-12-18: market
+`6299bbcf`, move-pro `5207ae8e`, trust `93b05b48`, tools `f786970f`.
+**Measured:** `--self-test` 9/9 (a missing ref, a branch, a short SHA, a missing marker, a wrong marker, a
+`git clone` and two pins for one repo are each refused); `--check` passes; `--drift` shows all four
+`current`. The registry step's loop, run locally, fetched each pinned SHA, and
+`check-contract-registry.mjs` reported "106 entries, 106 published contracts, cross-repository checks passed".
+**Round 5 (review on #172), in the same PR:**
+- Retargeted to main after #144 merged (`bb61f87f`).
+- All four pins moved to the mains after the round-5 merges: market `c9dd1175` (#86), move-pro `bfe0b0f8` (#76), trust `a06adfb7` (#105) and tools `616b87fd` (#35).
+- The nightly and manual registry runs now also report drift. `--drift --annotate` writes one warning per pin that is behind. A `continue-on-error` registry check runs against the default-branch heads, which `--checkout-heads` fetches by SHA. Neither step gates, and the workflows still may not clone by branch.
+- Measured locally: the heads check reported "106 entries, 106 published contracts, cross-repository checks passed". `--check` and `--self-test` pass.
+
 ## 2026-12-18 — RLS batch 1: `idempotency_key` per principal; the runtime role loses BYPASSRLS
 
 **Review on #171 (round 5), in the same PR:**

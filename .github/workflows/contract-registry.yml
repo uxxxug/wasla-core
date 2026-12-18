@@ -41,7 +41,7 @@ jobs:
         with:
           node-version: "26"
 
-      - name: Fetch consumer repositories (default branch)
+      - name: Fetch consumer repositories (pinned — scripts/consumer-pins.mjs)
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/repos"
@@ -49,10 +49,46 @@ jobs:
           # canonical GitHub repositories are waslah-app/<name>. The old
           # uxxxug/wasla-<name> paths only resolve through a transfer redirect,
           # which a new repository of that name would silently replace (F-07).
-          for repo in wasla-market wasla-move-pro wasla-trust wasla-tools; do
-            git clone --quiet --depth 1 --no-tags "https://github.com/waslah-app/${repo#wasla-}.git" "$RUNNER_TEMP/repos/$repo"
-            echo "$repo $(git -C "$RUNNER_TEMP/repos/$repo" rev-parse HEAD)" | tee -a "$RUNNER_TEMP/heads.txt"
+          # Each consumer is fetched at the full SHA CORE pins, not at its
+          # default branch (F-07 step 2): a consumer merge reaches this check
+          # only through a CORE PR that moves the pin. To move them:
+          # docs/governance/CONSUMER_PINS.md.
+          PIN_market=c9dd1175b386464e5e4308e52d86fc394c2287f2 # consumer-pin: market
+          PIN_move_pro=bfe0b0f89e0dac5242bc480e930bafb4bdd6a1f4 # consumer-pin: move-pro
+          PIN_trust=a06adfb732c6f98c1904383b395cd431ad9e84a7 # consumer-pin: trust
+          PIN_tools=616b87fdc637568e7bccf79348d4d8583f462ed8 # consumer-pin: tools
+          for name in market move-pro trust tools; do
+            var="PIN_${name//-/_}"
+            sha="${!var}"
+            dir="$RUNNER_TEMP/repos/wasla-$name"
+            git init --quiet "$dir"
+            git -C "$dir" fetch --quiet --depth 1 --no-tags "https://github.com/waslah-app/$name.git" "$sha"
+            git -C "$dir" checkout --quiet --detach FETCH_HEAD
+            got="$(git -C "$dir" rev-parse HEAD)"
+            [ "$got" = "$sha" ] || { echo "::error::wasla-$name fetched $got, pinned $sha"; exit 1; }
+            echo "wasla-$name $got" | tee -a "$RUNNER_TEMP/heads.txt"
           done
+
+      # Since the pins, the check below sees only the pinned commits, so a
+      # consumer merge would go unnoticed until somebody moved its pin (review
+      # on #172). The nightly and manual runs therefore also look at the
+      # default branches. Both steps are informational: a warning per pin that
+      # is behind, and the registry check against the heads, which may fail
+      # without failing the run. What gates is still the pinned check.
+      - name: Consumer pin drift (nightly, informational)
+        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+        run: |
+          set -euo pipefail
+          node scripts/consumer-pins.mjs --drift --annotate | tee "$RUNNER_TEMP/drift.txt"
+          { echo "### Consumer pin drift"; echo; echo '```'; grep -v '^::' "$RUNNER_TEMP/drift.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Registry check against the consumers' default branches (nightly, informational)
+        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+        continue-on-error: true
+        run: |
+          set -euo pipefail
+          node scripts/consumer-pins.mjs --checkout-heads "$RUNNER_TEMP/heads-repos"
+          node scripts/check-contract-registry.mjs --repos "$RUNNER_TEMP/heads-repos" --base auto --pins-json "$RUNNER_TEMP/heads-pins.json" | tee "$RUNNER_TEMP/heads-registry.txt"
 
       - name: Cross-repository registry check (X1–X4)
         run: |
@@ -61,7 +97,7 @@ jobs:
           {
             echo "### Contract registry"
             echo
-            echo "Consumer heads:"
+            echo "Consumer pins:"
             echo '```'
             cat "$RUNNER_TEMP/heads.txt"
             echo '```'

@@ -138,10 +138,11 @@ jobs:
         run: |
           npm ci --no-audit --no-fund
           npm run build
-      - name: wasla-market (consumer, default branch)
+      - name: wasla-market (consumer, pinned — scripts/consumer-pins.mjs)
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: waslah-app/market
+          ref: c9dd1175b386464e5e4308e52d86fc394c2287f2 # consumer-pin: market
           path: .wasla-market
           fetch-depth: 1
           persist-credentials: false
@@ -186,6 +187,12 @@ jobs:
 
       - name: Every remote action pinned to a full SHA
         run: bash scripts/action-pins-check.sh
+
+      - name: Self-test the consumer-pin checker (branch, short SHA, missing ref must fail)
+        run: node scripts/consumer-pins.mjs --self-test
+
+      - name: Every consumer checkout pinned to a full SHA (F-07 step 2)
+        run: node scripts/consumer-pins.mjs --check
 
 
   database:
@@ -505,17 +512,19 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "26"
-      - name: wasla-trust (default branch)
+      - name: wasla-trust (pinned — scripts/consumer-pins.mjs)
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: waslah-app/trust
+          ref: a06adfb732c6f98c1904383b395cd431ad9e84a7 # consumer-pin: trust
           path: .stack-src/wasla-trust
           fetch-depth: 1
           persist-credentials: false
-      - name: wasla-tools (default branch)
+      - name: wasla-tools (pinned — scripts/consumer-pins.mjs)
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: waslah-app/tools
+          ref: 616b87fdc637568e7bccf79348d4d8583f462ed8 # consumer-pin: tools
           path: .stack-src/wasla-tools
           fetch-depth: 1
           persist-credentials: false
