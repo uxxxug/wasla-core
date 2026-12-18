@@ -5,6 +5,264 @@
 > `docs/governance/DOCUMENTATION_RULE.md`. This file is the Core ledger the gate requires for every
 > implementation change.
 
+## 2026-12-18 — ADR 0036 (proposed): RLS contexts are database roles
+
+**Why:** reviewer round 7. No second table can be closed with `wasla.principal` alone, because `session`,
+`membership` and `trust_relationship` are read before a principal is known or for another principal (the
+evidence table is in the ADR). The decision was "ADR first, no code before it is approved".
+**Change:** `docs/adr/0036-rls-database-contexts.md` covers these points:
+- contexts principal/auth/relay/migrate/backup;
+- one pool per role;
+- `wasla_core_auth` is SELECT-only on `session`, `membership`, `identity` and `principal`;
+- batch 2 = `session`;
+- `membership` waits for B-42;
+- `trust_relationship` later, with the principal-to-identity mapping as an open item;
+- `10-core-roles.sql` with the same `$order$` guard.
+
+The ADR index has a row for it, and `docs/hosting-readiness.md` D-4d lists the new credentials.
+**Round 8 (review on #174):** §6 is decided as (b), with the owner being a dedicated NOLOGIN role
+`wasla_core_session_writer`, not `wasla_core_owner`. Under FORCE RLS the owner is bound by the policies,
+and a write policy for it would open writes to `migrate`. The two functions `issue_session` and
+`revoke_session` take the actor from `wasla.principal`, re-check the role, the B-42a ceiling and
+`identity.write` in SQL, and keep the TypeScript checks with a parity test. §5 is narrowed: the app role
+gets SELECT of its own rows only. Every write goes through the functions, and no role has DELETE. The
+evidence is that the only writes are `pg-repository.ts:647`/`:680`, from `service.ts:734`/`:793`, and that
+`authenticate` (`service.ts:812-839`) only reads. §10 notes that `principal`/`identity` stay transitional
+for the app, and that an auth SELECT policy does not change the count (46 after `session`).
+**Round 10 (review on #174, three blockers):** the status goes back to `proposed`, because it is accepted only on
+approval of this PR.
+- (1) The writer gets `FOR SELECT TO wasla_core_session_writer` policies on `session`, `membership`, `principal` and
+  `identity`, because the 0035 transitional policy hides them from any role but the app. The B-42a ceiling fails
+  closed: the issuer must hold `session.issue` in a visible membership, and the target principal must be
+  visible. A migration test drops the writer's `membership` policy and expects a refusal.
+- (2) §5 now lists the reads too (`pg-repository.ts:671`, from `service.ts:775`/`:785`). `revoke_session` does
+  the lookup itself and answers `revoked`, `already_revoked` or `not_found`, and the three-column
+  `updateSession` is replaced.
+- (3) The functions no longer trust `wasla.principal`. The actor is proven by the caller's raw bearer token,
+  hashed in SQL like `hashToken`. A `wasla.principal` that differs from it raises. The limit is stated:
+  this does not protect against code that sees live tokens in transit.
+
+Bootstrap gets an owner-only `bootstrap_issue_session`.
+**Round 11 (review on #174, two new blockers):**
+- (4) Ownership. The migration creates the functions as `wasla_core_owner`. `10-core-roles.sql`, run as the
+  superuser after the migration, moves them to the writer. The writer has no members and no `CREATE`. This was
+  measured on PostgreSQL 18.7: the owner's `ALTER FUNCTION ... OWNER TO` fails, and `SET ROLE` to the writer
+  fails from app and owner logins.
+- (5) The `$ownership$` loop excludes the three signatures, and a test runs the file twice.
+
+The logging settings move to `10-core-roles.sql`, because they are superuser-only, and both are set explicitly. `revoke_session`
+checks `identity.write` before it can answer `not_found`.
+**Round 12 (blocker 6: startup order):** the functions are no longer created by the migration. The new superuser
+file `15-core-session-functions.sql` creates the writer role and the plpgsql functions. They need no table at
+creation time (measured with `check_function_bodies = on`). The migration grants and adds policies, and refuses to run
+without `15`. The fresh host order is the image's initdb (`10`, `15`), then `migrate`. The existing host order is `15`, then migrate, then `10`. No
+new superuser step is added to compose. A bundle-job test issues a session after a fresh `compose up`.
+**Measured:** nothing executable changes. Line references were checked on main `4ee7105e`.
+
+## 2026-12-18 — Consumer pins to the round-7 mains; OPS-13 (host-port bind conflict in CI)
+
+**Why:** reviewer round 8. The move-pro, trust and tools pins were behind their mains after the round-7 merges.
+The networking error in "Independent host bundle" occurred twice, so it is recorded as a CI risk.
+**Change:** `node scripts/consumer-pins.mjs --update move-pro trust tools` makes these moves in `ci.yml` and
+`contract-registry.yml`:
+- move-pro `bfe0b0f8` → `45d6e3e2` (#85);
+- trust `a06adfb7` → `36112f5a` (#104);
+- tools `616b87fd` → `62f61f42` (#37).
+
+market stays `8e8a3bf7`. `docs/governance/RISK_REGISTER.md` gets OPS-13 plus a History line: ACCEPTED, with a
+re-run allowed only for the literal error `failed to bind host port 127.0.0.2:443/tcp: address already in use` at
+"Build and start".
+**Round 10 (review):** the first wording ("container networking" error on the runner) was inaccurate. The row
+now quotes the literal text and gives the job IDs. The cause is UNVERIFIED: run 50205559946 overlapped its pull_request run despite
+the `host-bundle-${{ github.sha }}` group (merge-SHA HYPOTHESIS), and 50214712762 did not. A third occurrence
+is investigated before any re-run. An additive History line for OPS-10 records the successful scheduled Market
+backup 50216650601 (restore and compare 120/120 inside the run). The risk stays OPEN (GitHub-only storage, 30 days, RISK-0072).
+**Measured:** `--check` passes with market@8e8a3bf7, move-pro@45d6e3e2, trust@36112f5a and tools@62f61f42.
+`--self-test` passes. The integration stack and the registry check against the new pins are measured by this
+PR's CI.
+
+## 2026-12-18 — Market pin to 8e8a3bf7, a visible nightly heads failure, exact transitional count
+
+**Why:** reviewer round 7. market#87 moved Market's Core pin to `922108e3`, so CORE's market pin moves to the
+new Market main. On #172 the nightly heads registry check was `continue-on-error` with no trace of a failure
+(round-6 note 1). On #171 the transitional-policy count was only `toBeGreaterThan(30)` (round-6 note 2).
+**Change:** `node scripts/consumer-pins.mjs --update market` moves market `c9dd1175` → `8e8a3bf7` (#87 merge)
+in `.github/workflows/ci.yml`. The other three pins are unchanged in this PR. In `contract-registry.yml` the
+heads step now records which part failed (checkout or registry check) and emits a `::warning::` annotation
+plus a `GITHUB_STEP_SUMMARY` section (documented in `docs/governance/CONSUMER_PINS.md`). On success the summary says `passed`. The step stays informational,
+and the pinned check still gates. `tests/rls-principal-batch1.test.ts` now expects exactly 47
+`wasla_core_app_transitional` policies.
+**Measured:** `--check` passes and `--self-test` passes. The count was 47 on an empty PostgreSQL 18.7 with
+migrations 0001–0035 applied. `rls-principal-batch1.test.ts` passed 11/11 against PostgreSQL 18.7. The nightly
+step only runs on schedule/dispatch, so its warning path is UNVERIFIED until a dispatched run.
+
+## 2026-12-18 — CI: consumers checked out at full-SHA pins, and a way to move them (F-07 step 2/2)
+
+**Why:** after #144 (step 1) the consumer checkouts name `waslah-app/<repo>`, but they still took each consumer's
+default branch: `.github/workflows/ci.yml` (Market for core-e2e; Trust and Tools for the integration stack)
+had no `ref:`, and `contract-registry.yml` ran `git clone --depth 1` of all four. On 2026-12-17 merges in
+tools#34 and move-pro#81 turned CORE main red with no CORE commit. The reviewer's round-4 request: a full-SHA
+`ref:` for each repo, and a clear way to update the pins after each impactful merge.
+**Change:** each consumer checkout carries `ref: <40-hex> # consumer-pin: <repo>`. The registry step fetches
+`PIN_<repo>=<sha>` by SHA and refuses a fetched head that differs. `scripts/consumer-pins.mjs` gives
+`--check` (gate), `--self-test`, `--drift`, `--update [repo]` and `--set repo=sha`. The Action pins job runs
+the self-test and the check. `docs/governance/CONSUMER_PINS.md` says when to move a pin and how. The
+`RISK_REGISTER.md` history records that OPS-8 is superseded. Pins are the mains at 2026-12-18: market
+`6299bbcf`, move-pro `5207ae8e`, trust `93b05b48`, tools `f786970f`.
+**Measured:** `--self-test` 9/9 (a missing ref, a branch, a short SHA, a missing marker, a wrong marker, a
+`git clone` and two pins for one repo are each refused); `--check` passes; `--drift` shows all four
+`current`. The registry step's loop, run locally, fetched each pinned SHA, and
+`check-contract-registry.mjs` reported "106 entries, 106 published contracts, cross-repository checks passed".
+**Round 5 (review on #172), in the same PR:**
+- Retargeted to main after #144 merged (`bb61f87f`).
+- All four pins moved to the mains after the round-5 merges: market `c9dd1175` (#86), move-pro `bfe0b0f8` (#76), trust `a06adfb7` (#105) and tools `616b87fd` (#35).
+- The nightly and manual registry runs now also report drift. `--drift --annotate` writes one warning per pin that is behind. A `continue-on-error` registry check runs against the default-branch heads, which `--checkout-heads` fetches by SHA. Neither step gates, and the workflows still may not clone by branch.
+- Measured locally: the heads check reported "106 entries, 106 published contracts, cross-repository checks passed". `--check` and `--self-test` pass.
+
+## 2026-12-18 — RLS batch 1: `idempotency_key` per principal; the runtime role loses BYPASSRLS
+
+**Review on #171 (round 5), in the same PR:**
+- `PrincipalQueryable` and `PgRetryRecordStore` take a `PrincipalPool`, which `PostgresPool` satisfies, so `backends.ts` passes the pool without `as never`.
+- `10-core-roles.sql` refuses the wrong order. On a database migrated short of `0035_rls_principal_batch1` it stops before any role is touched; an empty database passes. Measured in `tests/runtime-roles.test.ts`. With the check disabled that test fails.
+- Anonymous callers share the owner `anonymous` (0025's behaviour, unchanged): RLS does not separate them. Recorded in THREAT_MODEL TH-19.
+
+**Why:** every CORE table has RLS enabled and no policy (0006 onwards; `CREATE POLICY` appeared 0 times in
+`db/migrations` on main `631a816a`), and `wasla_core_app` — the role of the API and the relay — was BYPASSRLS
+(`deploy/postgres/initdb/10-core-roles.sql:43` on main). For the only role that connects, no policy was ever
+evaluated: deny-by-default denied nobody. The reviewer's plan for round 4: a small first batch of
+principal-owned tables, `FORCE ROW LEVEL SECURITY`, `SET LOCAL wasla.principal` inside each transaction,
+BYPASSRLS removed from the app role, and a behavioural test that one principal cannot see another's rows.
+**Change:** migration `0035_rls_principal_batch1` (and its rollback). Batch 1 is `idempotency_key`: every row
+belongs to one caller (0025) and every statement CORE runs on it names that caller. It is FORCEd and has one
+policy for every command, `caller = current_setting('wasla.principal', true)`; with no setting nothing
+matches. `PgRetryRecordStore` runs each statement through `PrincipalQueryable`
+(`src/platform/persistence/postgres.ts`): `begin`, `set_config('wasla.principal', caller, true)` (SET LOCAL,
+bound as a parameter), the statement, `commit`. Every other table with RLS gets one transitional policy,
+`wasla_core_app_transitional`, `USING/WITH CHECK (current_user = 'wasla_core_app')` — exactly what
+BYPASSRLS gave that role and nothing more; later batches replace it table by table. `10-core-roles.sql`
+now says NOBYPASSRLS. Existing hosts: migrate first, then re-run the roles script (`docs/hosting-readiness.md`
+D-4c). Backups are unaffected: `wasla_backup` stays BYPASSRLS, and the restore runs as the admin.
+**Measured (PostgreSQL 18.7, Node 26.15.1):** `tests/rls-principal-batch1.test.ts` 11/11 as the runtime role:
+the principal sees only its own row, nothing with no principal, 0 rows updated or deleted across principals,
+an insert or update naming another caller refused by row-level security, the setting gone after `commit` on
+the same connection, the store's claim/find/complete/release working. Mutations: policy `USING (true)` → 4
+fail; `PrincipalQueryable` without `set_config` → 5 fail. `tests/runtime-roles.test.ts` 27/27 with
+`rolbypassrls: false`. `npm run test` (suite 2622 passed and 3 skipped; cluster 1/1), `check:governance`,
+`check:migrations`, `check:test-partition`, `check:contracts` all pass. `tests/runtime-table-parity.test.ts`
+counts 34 forward migrations.
+**Not closed:** batch 1 is one table. Every other table is on the transitional policy, which is no stricter
+than BYPASSRLS was; principal policies for the identity, trust, notification and finance tables are later
+batches, each needing the principal to be set inside `PgTransactionBoundary` for its requests. The relay and
+system jobs have no principal and will need an explicit system path when their tables move.
+
+## 2026-12-15 — CI checks out the consumers from `waslah-app` (audit F-07)
+
+**Why:** `.github/workflows/ci.yml:144`, `:511` and `:518` (main `889ab8f6`) checked out `uxxxug/wasla-market`,
+`uxxxug/wasla-trust` and `uxxxug/wasla-tools`. The repositories moved to `waslah-app`; the checkout
+worked only through GitHub's redirect, and a re-created old slug would have been checked out instead,
+silently (default branch, no SHA).
+**Change:** the three checkouts name `waslah-app/market`, `waslah-app/trust`, `waslah-app/tools`
+(`ci.yml` is not a pinned workflow). `contract-registry.yml:49` cloned the four consumers as
+`https://github.com/uxxxug/$repo.git` (a variable, so a literal search missed it); it now clones
+`waslah-app/${repo#wasla-}` into the same `wasla-<name>` directories the checker reads. Step 1 of 2 for the gate workflows: `WORKFLOW_PINS.json`
+approves the hashes of `doc-gate.yml` / `doc-gate-integrity.yml` with the `Canonical policy` comment
+naming `waslah-app/core` (identical bytes to Move Pro #71). The register of the slugs that stay on
+purpose is `docs/governance/LEGACY_IDENTIFIERS.md`.
+**Measured:** `node --test tools/doc-gate/` passes; the hashes are `sha256sum` of the edited files.
+
+## 2026-12-17 — Registry: declare the references added by tools#34 and move-pro#81
+
+**Why:** merging `waslah-app/tools#34` (`616c10c1`) and `waslah-app/move-pro#81` (`a3a7c575`) made X2 of
+"Contract registry matches all five repositories" fail with 14 undeclared references (run 50119104333 on
+#144), so it fails on every Core PR and on main's next registry run.
+**Change:** `contracts/registry.json`, the generated §2 of `docs/governance/CONTRACT_REGISTRY.md` (§3 notes it) and of `docs/integration-matrix.md`.
+Tools' `tests/production-fail-closed.test.ts` calls the Tool Plane's own `/v1/plans/:id/runs`, so it is an
+`ignoreReferences` entry. Move Pro's party in `POST /v1/account-links/erase` and `POST /v1/legacy-identities/erase`
+moves from `planned` to `implemented` (evidence `core-erasure-client.ts` and migration `20261227100000`);
+dispatch stays behind `MOVE_CORE_ERASURE=enabled`, off by default, an owner decision. The core-live erasure test is a
+`test-only` party of `POST /v1/identities`. Prefix matches of `/v1/account-links/erase` and the prose boundary
+register are `ignoreReferences` with reasons. No contract file or route changes.
+**Measured:** `node scripts/check-contract-registry.mjs --repos <dir> --base auto` (Node 26.15.1) against the mains
+market `bbfa22be`, move-pro `a3a7c575`, trust `b77b65a2`, tools `616c10c1`: before, 14 problems; after, "106 entries,
+106 published contracts, cross-repository checks passed".
+
+## 2026-12-17 — Integration stack: Tools' evidence store is an explicit opt-out
+
+**Why:** CORE CI on main `aad1defe` (run 50102389463, job `Cross-repo integration stack`) failed:
+Tools at its default branch now includes Tools #33 (evidence store, main `c34d5c7c`), and its
+production start refuses without `WASLA_EVIDENCE_*` or `WASLA_EVIDENCE_STORE=off`
+(`{"msg":"tool-plane refused to start","error":"WASLA_EVIDENCE_STATE_DIR is not set"}`). CORE #149
+did not cause it; the stack takes Tools at its default branch so that drift fails here.
+
+**What:** `deploy/stack/up.sh` starts Tools with `WASLA_EVIDENCE_STORE=off` (no WORM bucket in
+CI) and fails unless `/v1/capabilities` reports `evidenceStore = {configured: false, optedOut: true}`.
+An older Tools without the field is still accepted. `docs/integration-matrix.md` §3 records that the
+evidence store is NOT VERIFIED in this stack.
+
+**Measured locally (Tools main `c34d5c7c`, `NODE_ENV=production`, `STATE_DIR` set):** without the
+variable, the same refusal as CI; with it, the plane listens and `/v1/capabilities` returns
+`{"configured":false,"optedOut":true}`.
+
+## 2026-12-17 — Registry: declare Market's S18b wire test of POST /v1/identities
+
+**Why:** `waslah-app/market#79` (merged `4f283dfa`, CLM-0783) added S18b to
+`packages/core-client/src/__tests__/core.integration.test.ts`: it calls `POST /v1/identities` on the
+wire (no client retry) to prove that concurrent first contact never answers 5xx. X2 of "Contract
+registry (cross-repository)" then reports one undeclared Market reference on Core main `aa69118`
+(measured locally against market `4f283dfa`, move-pro `7cc85dcc`, trust `c90158d`, tools `f3ca8d6`).
+
+**What:** the file is added to `tests` of Market's existing `test-only` party; §2 of
+`docs/governance/CONTRACT_REGISTRY.md` regenerated and §3 notes the reference. No contract file, route
+or party status changed.
+
+**Measured:** before — 1 X2 problem (`wasla-market`); after — `cross-repository checks passed`.
+
+## 2026-12-16 — F-17d review: the runtime role cannot write the migration ledger (#149)
+
+**Why (measured on PostgreSQL 18.7, `c2f5285` merged with main as `5aa00ab`):** `wasla_core_app` got
+`SELECT, INSERT, UPDATE, DELETE` on every table, `schema_migrations` included. Connected as the runtime
+role, `insert into schema_migrations (version) values ('9999_fake')` answered `INSERT 0 1`. A forged
+version makes the next `migrate` skip that migration, and a deleted one makes it re-run. On a fresh host
+`schema_migrations` does not exist when `10-core-roles.sql` runs. Migration 0001 creates it as the owner,
+and the default privileges then give it to the runtime role.
+**Change:** `scripts/db-migrate.mjs up` now finishes by revoking every write privilege on
+`schema_migrations` from every role except its owner. It reads the table ACL and names no role.
+`10-core-roles.sql` revokes the same privileges on an existing host. The runtime role keeps `SELECT`.
+**Measured:** `tests/runtime-roles.test.ts` passes 27 tests, 4 of them new: insert, delete and update
+are refused, and the fresh-host order (roles, then migrate as the owner) is covered. Without the change,
+those 4 fail.
+**Open:** `ledger_transaction` has no UPDATE/DELETE row guard, so the runtime role's DML on it is limited
+only by foreign keys and the constraint triggers. That finding is in the core_security report and is
+not changed here.
+
+## 2026-12-16 — F-17d: API and relay no longer run as the PostgreSQL superuser
+
+**Why:** `deploy/compose.yaml` connected `migrate`, `api` and `relay` as `${CORE_DB_USER}`, the
+role the postgres image creates from `POSTGRES_USER` "with superuser power" (Docker Hub, postgres
+image). A superuser can `SET session_replication_role = replica`, which skips every row and
+statement trigger, so the append-only guards on `audit_entry`, the ledger and the evidence tables
+(and the TRUNCATE guards of #147) were not a boundary for the running service. Measured on
+PostgreSQL 18.7 with main's migrations: as the superuser, `replica` + `DELETE` and `replica` +
+`TRUNCATE` succeed; as a non-superuser owner the `SET` is refused ("permission denied to set
+parameter").
+**Change:** `deploy/postgres/initdb/10-core-roles.sql` creates `wasla_core_owner` (owns the
+database, `public` and every CORE table; NOSUPERUSER, NOBYPASSRLS) and `wasla_core_app`
+(NOSUPERUSER, BYPASSRLS, SELECT/INSERT/UPDATE/DELETE and sequence USAGE only — no TRUNCATE,
+TRIGGER, REFERENCES or DDL), plus default privileges for later migrations.
+`20-core-role-passwords.sh` sets both passwords from `CORE_DB_OWNER_PASSWORD` /
+`CORE_DB_APP_PASSWORD` and fails without them. Compose: `migrate` connects as the owner, `api` and
+`relay` as the app; the superuser is only the image's bootstrap role. CI job `container` asserts
+from `pg_stat_activity` that the API and relay sessions are `wasla_core_app` and not superuser, and
+that the app is refused `session_replication_role`, `DISABLE TRIGGER`, `DROP TRIGGER` and
+`TRUNCATE`. Existing hosts: `docs/hosting-readiness.md` D-4b.
+**Measured:** `tests/runtime-roles.test.ts` 23/23 on PostgreSQL 18.7. Mutations: app without
+BYPASSRLS → 4 fail; app granted TRUNCATE → 2 fail; app SUPERUSER (the pre-fix state) → 13 fail;
+schema not handed over → 1 fail; compose reverted to main → 3 fail. A fresh database prepared by
+the two scripts and migrated as the owner served `/ready` = postgres and `POST /v1/identities`, ran
+the relay's four workers, `organization-main.js` and `bootstrap/main.js` as `wasla_core_app`.
+**Not closed:** the owner (used only by `migrate`) can still `DISABLE TRIGGER` on its own tables —
+PostgreSQL ties that to ownership; the superuser still exists for the image and for
+`deploy/backup` defaults; hosts already running need D-4b applied by hand.
 ## 2026-12-16 — Registry: declare the Move Pro references added by move-pro#63
 
 **Why:** `waslah-app/move-pro#63` (merged `d0d5dd59`) added Move Pro's account-link client, its core-live
