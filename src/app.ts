@@ -196,6 +196,12 @@ export function createCoreApp(
     rateLimitStore?: RateLimitWindowStore;
     rateLimitPolicy?: RateLimitPolicy;
     /**
+     * Proxy addresses whose `x-forwarded-for` the limiter believes (F-RL-1).
+     * Empty unless the process is told otherwise: a forwarded header from any
+     * other peer is ignored, so a caller cannot choose its own anonymous budget.
+     */
+    trustedProxies?: readonly string[];
+    /**
      * Set to `false` to wire a router with no limiter at all. Only for tests
      * that assert unthrottled behaviour; a deployment always wants the limit.
      */
@@ -471,6 +477,7 @@ export function createCoreApp(
   const router = new Router({
     metrics,
     rateLimiter,
+    trustedProxies: options.trustedProxies ?? [],
     authenticator: identity,
     retry: store.retry,
   });

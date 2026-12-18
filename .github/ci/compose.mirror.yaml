@@ -1,0 +1,22 @@
+# Temporary CI-only override (2026-12-17): Docker Hub pulls fail on GitHub-hosted runners
+# ("authentication required - incorrect username or password"). Every image below is the
+# same content as deploy/compose.yaml, pulled from mirror.gcr.io by its SHA-256 digest; a
+# digest the mirror does not hold fails the pull (no fallback, no tag).
+#   postgres  — the digest CI already pins for postgres:17 in .github/workflows/ci.yml
+#   caddy     — the digest caddy:2 resolved to on Docker Hub on 2026-12-17
+#   prom/*    — the digests deploy/compose.yaml already pins
+# Rollback: delete this file and the `-f .github/ci/compose.mirror.yaml` arguments in the
+# `container` job. deploy/compose.yaml (the host bundle) is unchanged.
+services:
+  postgres:
+    image: mirror.gcr.io/library/postgres:17@sha256:97fb53376be3e4fb1a8a61421daa69dcc3bf2fa39bda3259f5245f9a455af1a9
+  backup:
+    image: mirror.gcr.io/library/postgres:17@sha256:97fb53376be3e4fb1a8a61421daa69dcc3bf2fa39bda3259f5245f9a455af1a9
+  proxy:
+    image: mirror.gcr.io/library/caddy:2@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7
+  prometheus:
+    image: mirror.gcr.io/prom/prometheus:v3.5.0@sha256:63805ebb8d2b3920190daf1cb14a60871b16fd38bed42b857a3182bc621f4996
+  alertmanager:
+    image: mirror.gcr.io/prom/alertmanager:v0.28.1@sha256:27c475db5fb156cab31d5c18a4251ac7ed567746a2483ff264516437a39b15ba
+  node-exporter:
+    image: mirror.gcr.io/prom/node-exporter:v1.9.1@sha256:d00a542e409ee618a4edc67da14dd48c5da66726bbd5537ab2af9c1dfc442c8a

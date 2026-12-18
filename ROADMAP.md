@@ -5,6 +5,63 @@
 > `docs/governance/DOCUMENTATION_RULE.md`. This file is the Core ledger the gate requires for every
 > implementation change.
 
+## 2026-12-17 — Host bundle: every image pinned by digest, and a gate that keeps it so
+
+**Why:** `deploy/compose.yaml` and `Dockerfile` on main `aa69118` named five images by tag only
+(`postgres:17` for `postgres` and `backup`, `caddy:2` for `proxy`, `node:26-bookworm-slim` for both
+Dockerfile stages). A tag can be moved by the registry, so the image a host pulls is not provably the
+image CI ran; the prom/* images in the same file were already pinned, these were not, and no check
+said so.
+
+**What:** the five references now carry `@sha256:` digests — `postgres:17@sha256:97fb5337…` (the pin
+the `database` job already runs), `caddy:2@sha256:ba5419d5…` and `node:26-bookworm-slim@sha256:4a580776…`
+(what each tag resolved to on Docker Hub on 2026-12-17). New `scripts/check-image-pins.mjs` refuses an
+unpinned `image:` or `FROM`, with a 10-case self-test, run in `verify` as "Host bundle images pinned by
+digest"; documented in `docs/governance/OPS_CI_GATES.md`.
+
+**Measured:** before — `check-image-pins.mjs`: 5 problems; after — every image pinned, self-test 10
+cases, `check-compose-exposure.mjs --self-test` unchanged (9 services).
+## 2026-12-15 — Rate limiting: socket address and per-address ceiling (audit F-RL-1)
+
+**Why:** measured on `main` `ebfad787`: 500 distinct garbage bearer tokens got 500 of 500 writes,
+and so did 500 rotating `x-forwarded-for` values, against a limit of 120 (`rate-limit.ts:128-134`).
+**Change:**
+- `clientAddress()` uses the socket peer unless the peer is in `CORE_TRUSTED_PROXIES`. A trusted
+  chain is read right to left.
+- Every credential request is also counted against a per-address ceiling, the class limit ×
+  `networkCeilingFactor` (default 10). It uses its own `ceiling:` hash namespace and needs no
+  schema change.
+- `Router.handle()` takes `peer`, and `nodeListener` passes `req.socket.remoteAddress`.
+- Details are in `docs/observability.md`.
+- 2026-12-18: an IPv6 caller is counted by its /64 (`budgetKeyFor`), so rotating source addresses
+  inside one prefix gets no new anonymous budget or ceiling. Evidence: `tests/rate-limit.test.ts`
+  ("counts an IPv6 caller by its /64"); it fails when the /64 grouping is removed.
+- 2026-12-18 (review 15 on cd1fc55): ranges that embed an IPv4 address are not truncated to /64.
+  `::ffff:0:0/96` in hex form keys on its IPv4 address; `::/96`, `64:ff9b::/96` and
+  `64:ff9b:1::/48` key on the full /128. Evidence: `tests/rate-limit.test.ts` ("does not collapse
+  IPv6 ranges that embed an IPv4 address").
+
+**Measured after:** 2,000 garbage tokens from one peer: 1,200 not limited, 800 limited. 500
+rotating XFF from one direct peer: 120 not limited, 380 limited. `tests/rate-limit.test.ts`
+33/33 (memory and PostgreSQL 18.7). Full suite: 0 failed.
+**Review round 1 (xuuux-voox):** a trusted proxy with an empty `x-forwarded-for` fell back to
+`x-real-ip`, which the client can set, so rotating it re-opened the bypass; it now falls back to the
+socket address, and `x-real-ip`/`x-client-ip` are never read from a network peer.
+`CORE_TRUSTED_PROXIES` accepts CIDR ranges (IPv4, IPv6, IPv4-mapped peers) through `node:net`
+`BlockList`, and a bad entry refuses start-up. Documented: unset behind a proxy makes the ceiling
+global (hosting-readiness D-4a, an owner value), and a ceiling refusal still spends the credential
+budget. `.gitignore` reads `node_modules` without the slash; a committed symlink is removed.
+**F-RL-1b (found on approved head `8dc7f5a1`, 2026-12-16):** `nodeListener` read
+`req.socket.remoteAddress` after awaiting the body, and `clientAddress()` treated an `undefined` peer
+as an in-process caller and read the client's own `x-forwarded-for`. A client that sends its request
+and then resets the TCP connection has a destroyed socket, so Node reports `undefined`. Measured
+(Node 26.15.0, TIGHT policy, unmatched limit 2, one peer, rotating XFF, 40 requests): graceful close
+40 handled / 38 refused; with a reset, 40 handled / 0 refused. Fix: `nodeListener` marks every
+request `network: true`, and a network request with no known peer shares the `unattributed` bucket
+and its headers are never read; the address is also read before the body. Measured after: the reset
+run refuses 18 of 20 (limit 2). Mutations: reverting either the fail-closed branch or the whole fix
+fails `tests/rate-limit.test.ts` (2 cases); reading the address before the body is not by itself
+sufficient (the address is already `undefined` at listener entry under a reset).
 ## 2026-12-16 — Ownership: live repository locations under `waslah-app`, and the missing Tools row
 
 **Why:** `ECOSYSTEM_OWNERSHIP.md` §1 named the transferred slugs (`uxxxug/wasla-*`) as the repositories that implement each
@@ -271,6 +328,23 @@ the relay's four workers, `organization-main.js` and `bootstrap/main.js` as `was
 **Not closed:** the owner (used only by `migrate`) can still `DISABLE TRIGGER` on its own tables —
 PostgreSQL ties that to ownership; the superuser still exists for the image and for
 `deploy/backup` defaults; hosts already running need D-4b applied by hand.
+## 2026-12-17 — CI: database and observability images from mirror.gcr.io by digest (temporary)
+
+**Why:** since 2026-12-16 ~20:38 UTC every Docker Hub pull on the GitHub-hosted runners fails before
+any Core step runs (`authentication required - incorrect username or password`, run 49903570876 on
+main `aa69118`, retried once). "Verify against PostgreSQL", "Consumer compatibility", "Cross-repo
+integration stack", "Multi-site backup and DR drill" and "Independent host bundle" all failed there,
+so no PR could meet the required checks. No Core workflow logs in to Docker Hub.
+
+**What:** the owner approved `mirror.gcr.io` as a temporary source on condition that the SHA-256
+digests are kept, no mutable tag is used, and a missing digest fails. Service containers and promtool
+name `mirror.gcr.io/...@sha256:<same digest>`; the `container` job adds `.github/ci/compose.mirror.yaml`
+and pre-pulls the Dockerfile base by digest. Each digest was verified on both registries before the
+change (identical manifest bytes, SHA-256 equal to the pin, `linux/amd64` present).
+`deploy/compose.yaml` and `Dockerfile` are unchanged. Rollback is in `docs/governance/OPS_CI_GATES.md`.
+
+**Not claimed:** this does not decide the permanent image source.
+
 ## 2026-12-16 — Registry: declare the Move Pro references added by move-pro#63
 
 **Why:** `waslah-app/move-pro#63` (merged `d0d5dd59`) added Move Pro's account-link client, its core-live
@@ -431,6 +505,34 @@ recipient needs `platform_admin`. Geography reads are unchanged. Every caller fo
 and the Core stack scripts already uses a `platform_admin` operator credential for these routes. New
 `tests/platform-operator-surfaces.test.ts` (8 cases; 7 fail on `aa670d7`, 8 pass on the head). No contract,
 schema or migration change. Independent of #154 (F-AUTHZ-1/2/3).
+
+## 2026-12-15 — Append-only tables refuse TRUNCATE (migration 0033, audit F-17c)
+
+**Why:** twelve tables refuse UPDATE/DELETE with row triggers, and TRUNCATE fires no row trigger.
+Measured on PostgreSQL 18.7 with `main` `ebfad787` migrated: `truncate audit_entry` succeeded with
+`audit_entry_no_mutation` installed.
+**Change:** `db/migrations/0033_append_only_refuses_truncate.sql` adds `refuse_truncate()`
+(`search_path = pg_catalog`) and one `BEFORE TRUNCATE ... FOR EACH STATEMENT` trigger per table:
+audit_entry, ledger_entry, the five finance books tables, plan_grant, reputation_signal,
+usage_record, account_link, account_link_review_case. The rollback removes exactly those.
+`scripts/check-migrations.mjs` no longer reads the trigger's event clause `TRUNCATE ON` or SQL
+comments as a TRUNCATE statement; `TRUNCATE x`, `TRUNCATE ONLY x` and `EXECUTE 'TRUNCATE ...'` are
+still refused. Review round 1 (xuuux-voox): the comment strip was a regex that did not know where a
+string was, so `EXECUTE 'x--'; TRUNCATE t;` hid its TRUNCATE (measured: the old regex accepts it).
+Comments are now removed by a lexer, `scripts/lib/migration-sql.mjs`, that skips standard, escape and
+dollar-quoted strings, quoted identifiers and nested block comments, and the gate now also refuses
+`DISABLE TRIGGER` and `session_replication_role` in a forward migration, since either would switch
+these guards off. `tests/migration-sql-gate.test.ts` holds the mutation cases (62 tests, every
+forward migration included). `.gitignore` now reads `node_modules` without the slash: the slash form
+does not match a symlinked install, and one had been committed on this branch. The twelve triggers are inventoried as exempt in
+`src/platform/persistence/transition-rules.ts` (no port truncates). The suite's per-worker test
+databases disable only these twelve triggers so the `truncate ... cascade` resets keep working;
+`tests/truncate-guard.test.ts` proves them on a freshly migrated database of its own.
+**Measured:** `tests/truncate-guard.test.ts` 28/28; full suite against PostgreSQL 18.7: 2,412 tests,
+3 skipped, 0 failed; `db-migrate up → down → up` clean (12 → 0 → 12 guards).
+**Not closed:** the gate covers migrations only. At run time the table owner (CORE's runtime role)
+can still `ALTER TABLE ... DISABLE TRIGGER`; separating the migration owner from the runtime role is
+open work.
 
 ## 2026-12-16 — Identity: concurrent first contact answers 200, not 500
 
