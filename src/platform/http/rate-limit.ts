@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { BlockList, isIP } from "node:net";
 import type { Clock } from "../clock.js";
 import { CoreError } from "../errors.js";
 import { putRow } from "../persistence/row-rules.js";
@@ -72,7 +73,25 @@ export interface RateLimitPolicy {
   windowMs: number;
   /** Requests allowed per subject per class per window. */
   limits: Readonly<Record<RateClass, number>>;
+  /**
+   * The per-address ceiling on credential traffic, as a multiple of the class
+   * limit (F-RL-1). A credential bucket alone let one address present a new
+   * garbage token on every request and get a fresh budget each time — 500 of
+   * 500 allowed in the audit's measurement — and every one of those requests
+   * still cost a session lookup. The ceiling is counted under its own key
+   * namespace, so it never consumes the anonymous budget of the same address.
+   * Optional so existing policies keep compiling; absent means
+   * `DEFAULT_NETWORK_CEILING_FACTOR`.
+   */
+  networkCeilingFactor?: number;
 }
+
+/**
+ * Ten callers' worth per address. Generous for the real topology (MARKET and
+ * MOVE each call from a handful of addresses with one credential) and finite for
+ * a token-rotation flood.
+ */
+export const DEFAULT_NETWORK_CEILING_FACTOR = 10;
 
 /**
  * Defaults sized to be generous for the callers CORE actually has (two systems
@@ -111,15 +130,180 @@ const sha256 = (value: string): string => createHash("sha256").update(value).dig
 
 
 /**
+ * Where the request came from, as the transport saw it.
+ *
+ * `peer` is the socket's remote address. `undefined` means an in-process caller
+ * of `Router.handle()` (the tests, and nothing in production): there is no
+ * socket, so the reported headers are the only address there is.
+ * `network` is set by the Node adapter for every request that arrived on a
+ * socket. A network request whose peer is unknown is NOT an in-process caller:
+ * Node reports `remoteAddress` as `undefined` once the socket is destroyed, and
+ * a client that sends its request and then resets the connection gets exactly
+ * that (F-RL-1b, measured 40 of 40). Such a request is attributed to nobody —
+ * the shared `unattributed` bucket — and never to the headers it sent.
+ * `trustedProxies` are the addresses or CIDR ranges (`10.0.0.0/8`, `fd00::/8`)
+ * whose forwarding headers CORE believes; `parseTrustedProxies` validates them.
+ */
+export interface ClientOrigin {
+  readonly peer?: string;
+  readonly network?: boolean;
+  readonly trustedProxies?: readonly string[];
+}
+
+/** `::ffff:203.0.113.7` and `203.0.113.7` are one IPv4 caller. */
+export function normalizeAddress(address: string): string {
+  const trimmed = address.trim();
+  return trimmed.toLowerCase().startsWith("::ffff:") && trimmed.includes(".")
+    ? trimmed.slice(7)
+    : trimmed;
+}
+
+/**
+ * Parses `CORE_TRUSTED_PROXIES` entries: an IPv4 or IPv6 address, or one with a
+ * `/prefix`. An entry that is neither throws, so a typo refuses start-up instead
+ * of silently trusting nothing (or, worse, the wrong range).
+ */
+export function parseTrustedProxies(entries: readonly string[]): BlockList {
+  const list = new BlockList();
+  for (const raw of entries) {
+    const entry = raw.trim();
+    if (entry.length === 0) continue;
+    const slash = entry.indexOf("/");
+    const address = normalizeAddress(slash === -1 ? entry : entry.slice(0, slash));
+    const family = isIP(address);
+    if (family === 0) throw new Error(`CORE_TRUSTED_PROXIES: not an IP address or CIDR range: ${JSON.stringify(entry)}`);
+    const type = family === 4 ? "ipv4" : "ipv6";
+    if (slash === -1) {
+      list.addAddress(address, type);
+      continue;
+    }
+    const prefixText = entry.slice(slash + 1);
+    const prefix = Number(prefixText);
+    const max = family === 4 ? 32 : 128;
+    if (!/^\d{1,3}$/.test(prefixText) || prefix > max) {
+      throw new Error(`CORE_TRUSTED_PROXIES: bad prefix length in ${JSON.stringify(entry)}`);
+    }
+    list.addSubnet(address, prefix, type);
+  }
+  return list;
+}
+
+const matchers = new WeakMap<readonly string[], BlockList>();
+
+function isTrusted(list: BlockList, address: string): boolean {
+  const family = isIP(address);
+  if (family === 0) return false;
+  return list.check(address, family === 4 ? "ipv4" : "ipv6");
+}
+
+/**
+ * The client address the limiter attributes to (F-RL-1).
+ *
+ * Before this, the first `x-forwarded-for` entry was believed from anyone, so
+ * a caller that rotated the header got a fresh anonymous budget per request
+ * (500 of 500 allowed in the audit's measurement). Now:
+ *
+ * - a socket peer that is not a trusted proxy *is* the client, and every
+ *   forwarding header it sent is ignored;
+ * - a trusted proxy's chain is read right to left, skipping trusted proxies,
+ *   and the first untrusted entry is the client — entries further left are
+ *   whatever the client chose to send;
+ * - a trusted proxy that sent no usable chain is attributed to its own socket
+ *   address. `x-real-ip` is not read here: it is a header the client can also
+ *   send, and falling back to it re-opened the rotation bypass whenever the
+ *   proxy forwarded an empty `x-forwarded-for` (review round 1);
+ * - an in-process caller (no socket) keeps the old reading, because it has no
+ *   other address and is CORE's own code;
+ * - a network request with no known peer (the socket was already destroyed)
+ *   has no address: it shares the `unattributed` bucket and its forwarding
+ *   headers are ignored, so resetting the connection cannot choose a budget
+ *   (F-RL-1b).
+ */
+export function clientAddress(headers: RequestHeaders, origin: ClientOrigin = {}): string | undefined {
+  const reported = (): string | undefined =>
+    headers.firstForwarded("x-forwarded-for") ??
+    headers.firstForwarded("x-real-ip") ??
+    headers.firstForwarded("x-client-ip");
+  if (origin.peer === undefined) return origin.network === true ? undefined : reported();
+  const peer = normalizeAddress(origin.peer);
+  const entries = origin.trustedProxies ?? [];
+  if (entries.length === 0) return peer;
+  let list = matchers.get(entries);
+  if (list === undefined) {
+    list = parseTrustedProxies(entries);
+    matchers.set(entries, list);
+  }
+  if (!isTrusted(list, peer)) return peer;
+  const chain = headers.forwardedChain("x-forwarded-for").map(normalizeAddress);
+  for (let i = chain.length - 1; i >= 0; i -= 1) {
+    const entry = chain[i] as string;
+    // A non-address entry (garbage, or "unknown") is not a client address:
+    // stop and attribute to the trusted peer, never to what lies left of it.
+    if (isIP(entry) === 0) return peer;
+    if (!isTrusted(list, entry)) return entry;
+  }
+  return peer;
+}
+
+/**
+ * The key a network budget is counted under. IPv4 is one address. IPv6 is its
+ * /64: a single subscriber is normally handed a whole /64, so keying on the
+ * full /128 let one host rotate source addresses inside its own prefix and get
+ * a fresh anonymous budget (and a fresh credential ceiling) per request. The
+ * prefix is taken from the expanded form, so `2001:DB8::1` and
+ * `2001:db8:0:0::1` are one key. IPv4-mapped addresses (`::ffff:0:0/96`) key
+ * on their IPv4 address; `::/96` and the NAT64 prefixes (`64:ff9b::/96`,
+ * `64:ff9b:1::/48`) embed an IPv4 address in their low bits and key on the full
+ * /128. Anything that is not an IP address (only the
+ * in-process reading can produce one) is kept as it is.
+ */
+export function budgetKeyFor(address: string): string {
+  if (isIP(address) !== 6) return address;
+  let text = address.toLowerCase();
+  const zone = text.indexOf("%");
+  if (zone !== -1) text = text.slice(0, zone);
+  // An embedded IPv4 tail (`::ffff:1.2.3.4`, `64:ff9b::1.2.3.4`) becomes two groups.
+  const v4 = /(\d+)\.(\d+)\.(\d+)\.(\d+)$/.exec(text);
+  if (v4) {
+    const [a, b, c, d] = v4.slice(1).map(Number) as [number, number, number, number];
+    text = text.slice(0, v4.index) + ((a << 8) | b).toString(16) + ":" + ((c << 8) | d).toString(16);
+  }
+  const [head, tail] = text.includes("::") ? (text.split("::") as [string, string]) : [text, null];
+  const left = head === "" ? [] : head.split(":");
+  const right = tail === null || tail === "" ? [] : tail.split(":");
+  const groups = tail === null ? left : [...left, ...Array(8 - left.length - right.length).fill("0"), ...right];
+  const full = groups.map((g) => g.padStart(4, "0"));
+  // Ranges whose low 32 bits carry an IPv4 address are not a subscriber /64:
+  // truncating them would put every mapped or translated IPv4 caller in one
+  // bucket (and `::ffff:cb00:7105` in the same bucket as `::1`).
+  const prefix96 = full.slice(0, 6).join(":");
+  if (prefix96 === "0000:0000:0000:0000:0000:ffff") {
+    // IPv4-mapped in hex form: the same caller as its dotted IPv4 form.
+    const hi = Number.parseInt(full[6] as string, 16);
+    const lo = Number.parseInt(full[7] as string, 16);
+    return `${hi >> 8}.${hi & 0xff}.${lo >> 8}.${lo & 0xff}`;
+  }
+  if (
+    prefix96 === "0000:0000:0000:0000:0000:0000" || // ::/96, IPv4-compatible, ::1
+    prefix96 === "0064:ff9b:0000:0000:0000:0000" || // NAT64 well-known prefix (RFC 6052)
+    full.slice(0, 3).join(":") === "0064:ff9b:0001" // NAT64 local-use /48 (RFC 8215)
+  ) {
+    return full.join(":");
+  }
+  return `${full.slice(0, 4).join(":")}::/64`;
+}
+
+/**
  * Derives the subject without touching the database.
  *
  * A malformed or expired token still produces a `credential` subject: the
  * limiter's job is to bound how much work a caller can ask for, and finding out
  * that a token is invalid is itself work. Attributing invalid tokens to the
  * network subject would let a flood of garbage tokens share one budget with
- * every other anonymous caller.
+ * every other anonymous caller. The flood is bounded instead by the per-address
+ * ceiling, `ceilingSubjectFor` (F-RL-1).
  */
-export function subjectFor(headers: RequestHeaders): RateLimitSubject {
+export function subjectFor(headers: RequestHeaders, origin: ClientOrigin = {}): RateLimitSubject {
   // Every read here goes through `RequestHeaders`, so the value has already been
   // checked as single and bounded: before milestone 26 this function narrowed a
   // repeated `authorization` to `[0]`, which meant the limiter could attribute a
@@ -128,14 +312,22 @@ export function subjectFor(headers: RequestHeaders): RateLimitSubject {
   if (authorization && /^bearer\s+\S/i.test(authorization)) {
     return { kind: "credential", hash: sha256(authorization.replace(/^bearer\s+/i, "")) };
   }
-  const address =
-    headers.firstForwarded("x-forwarded-for") ??
-    headers.firstForwarded("x-real-ip") ??
-    headers.firstForwarded("x-client-ip");
-  // A caller with neither a credential nor a reported address shares one
+  // A caller with neither a credential nor an attributable address shares one
   // bucket. That is the correct default: unattributable traffic is limited
   // together rather than being exempt.
-  return { kind: "network", hash: sha256(address ?? "unattributed") };
+  const address = clientAddress(headers, origin);
+  return { kind: "network", hash: sha256(address === undefined ? "unattributed" : budgetKeyFor(address)) };
+}
+
+/**
+ * The per-address ceiling every credential request is also counted against
+ * (F-RL-1). A `network` subject under a `ceiling:` namespace, so it shares no
+ * counter with the anonymous budget of the same address and needs no new
+ * `subject_kind` in `rate_limit_counter`.
+ */
+export function ceilingSubjectFor(headers: RequestHeaders, origin: ClientOrigin = {}): RateLimitSubject {
+  const address = clientAddress(headers, origin);
+  return { kind: "network", hash: sha256(`ceiling:${address === undefined ? "unattributed" : budgetKeyFor(address)}`) };
 }
 
 export type RateLimitDecision =
@@ -247,8 +439,17 @@ export class RateLimiter {
     return new Date(Math.floor(now.getTime() / this.policy.windowMs) * this.policy.windowMs);
   }
 
-  async check(subject: RateLimitSubject, rateClass: RateClass): Promise<RateLimitDecision> {
-    const limit = this.policy.limits[rateClass];
+  /** The ceiling's limit for a class: the class limit times the policy factor. */
+  ceilingLimit(rateClass: RateClass): number {
+    return this.policy.limits[rateClass] * (this.policy.networkCeilingFactor ?? DEFAULT_NETWORK_CEILING_FACTOR);
+  }
+
+  async check(
+    subject: RateLimitSubject,
+    rateClass: RateClass,
+    limitOverride?: number,
+  ): Promise<RateLimitDecision> {
+    const limit = limitOverride ?? this.policy.limits[rateClass];
     const now = this.clock.now();
     const windowStart = this.windowStart(now);
     const resetAt = new Date(windowStart.getTime() + this.policy.windowMs);

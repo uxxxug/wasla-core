@@ -245,7 +245,79 @@ refusing.
 | Kind | Key | When |
 | --- | --- | --- |
 | `credential` | sha256 of the presented bearer token | whenever an `Authorization: Bearer` header is present |
-| `network` | sha256 of the first hop of `x-forwarded-for` / `x-real-ip` / `x-client-ip`, else the constant `unattributed` | only when there is no bearer token at all |
+| `network` | sha256 of the client address (below), else the constant `unattributed` | only when there is no bearer token at all |
+| `network` (ceiling) | sha256 of `ceiling:` + the client address | **every** bearer request too, at the class limit × `networkCeilingFactor` (default 10) |
+
+**The client address (F-RL-1, 2026-12-15).** Before this, the first
+`x-forwarded-for` entry was believed from anyone. The audit measured that a
+caller rotating the header got 500 of 500 writes against a limit of 120, and
+that 500 distinct garbage tokens got 500 of 500 too, because each token was a
+fresh `credential` budget and each still cost a session lookup. Now:
+
+- The socket peer is the client unless it matches `CORE_TRUSTED_PROXIES`, a
+  comma-separated list of addresses or CIDR ranges (`10.0.0.0/8`, `fd00::/8`,
+  IPv4-mapped peers such as `::ffff:10.1.2.3` match their IPv4 range) read by
+  `src/platform/runtime/http.ts`. An entry that is neither refuses start-up.
+  If the peer does not match, its forwarding headers are ignored.
+- A trusted proxy's `x-forwarded-for` is read right to left, skipping trusted
+  proxies, and the first untrusted entry is the client. An entry that is not an
+  address stops the walk.
+- A trusted proxy that sends an empty or missing `x-forwarded-for` (or one made
+  only of trusted hops) is attributed to its own socket address. `x-real-ip` and
+  `x-client-ip` are never read from a network peer: the client can send them
+  too, and an earlier revision of this change fell back to `x-real-ip` there,
+  which re-opened the rotation bypass (review round 1).
+- An in-process caller of `Router.handle()` has no socket and keeps the
+  reported-header reading. Only tests do this; production never does.
+- A request that arrived on a socket whose address is unknown is not an
+  in-process caller (F-RL-1b, 2026-12-16). Node reports `remoteAddress` as
+  `undefined` once the socket is destroyed, and a client that sends a request
+  and then resets the connection gets exactly that; before this fix the
+  limiter then believed its `x-forwarded-for` (40 of 40 rotated requests
+  admitted, limit 2). `nodeListener` now marks every request `network: true`,
+  and such a request shares the `unattributed` bucket (and, with a token, the
+  `ceiling:unattributed` ceiling) without reading any forwarding header.
+- **An IPv6 caller is counted by its /64** (2026-12-18), both for the anonymous
+  budget and for the credential ceiling (`budgetKeyFor`). A subscriber is
+  normally handed a whole /64, so keying on the full /128 let one host rotate
+  source addresses inside its own prefix and get a fresh budget per request.
+  The prefix is taken from the expanded form, so differently written forms of
+  one address are one key. IPv4 stays one address. Ranges whose low 32 bits
+  carry an IPv4 address are not truncated: an IPv4-mapped address written in
+  hex (`::ffff:cb00:7105`) is the same key as `203.0.113.5`, and `::/96`,
+  `64:ff9b::/96` and `64:ff9b:1::/48` (NAT64) key on the full /128, so they
+  never share one bucket with `::1` or with each other. Residual: a caller
+  holding many /64s (a /48 or larger) still gets one budget per /64.
+- Every credential request is also counted against a per-address ceiling under
+  its own `ceiling:` namespace, so the ceiling never consumes the anonymous
+  budget of the same address. The ceiling is counted only when the credential
+  bucket admitted the request.
+- **A request the ceiling refuses has still spent its credential budget.** The
+  credential bucket is checked and incremented first; only then is the ceiling
+  checked. So a client whose address is over the ceiling burns one unit of its
+  own credential budget per refused attempt, and once the ceiling clears it may
+  find that budget lower than its admitted traffic alone would explain. This is
+  deliberate (one counter write per check, no refund path), and it is bounded by
+  the credential's own limit.
+
+Measured after the change (`createCoreApp` defaults, in-memory, one window):
+
+| Scenario | Attempts | Not limited | Limited |
+| --- | --- | --- | --- |
+| Distinct garbage tokens from one peer | 2,000 | 1,200 | 800 |
+| Rotating `x-forwarded-for` from one direct peer | 500 | 120 | 380 |
+
+**Deployment note — required before any deployment behind a proxy:**
+`CORE_TRUSTED_PROXIES` must name the proxy's addresses or range. If it is unset
+behind a proxy, every socket peer is the proxy, so every client shares one
+address: one anonymous budget for all anonymous callers, and — worse — one
+per-address ceiling (class limit × 10) for **all** credential traffic together,
+which turns the ceiling into a global limit on CORE. That is not "safe but
+tight"; it is a self-inflicted outage at modest load. The value is a fact about
+the host's network, not a code default: on the independent host it is the
+reverse proxy's address (often `127.0.0.1`); on a platform proxy (Render, a load
+balancer) it is the platform's documented egress range. No value is set here;
+the owner records it in `docs/hosting-readiness.md` step D-4a.
 
 The credential is the caller's logical identity: MARKET's credential and MOVE's
 credential are different subjects, and two callers behind one NAT are still two

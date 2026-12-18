@@ -25,6 +25,8 @@
  * memory double cannot certify a bug (B-12).
  */
 import { randomUUID } from "node:crypto";
+import { createServer } from "node:http";
+import { connect, type AddressInfo } from "node:net";
 import { beforeEach, describe, expect, it } from "vitest";
 import { createCoreApp, type CoreApp } from "../src/app.js";
 import { FixedClock } from "../src/platform/clock.js";
@@ -36,6 +38,11 @@ import {
   type Persistence,
 } from "../src/platform/persistence/backends.js";
 import {
+  budgetKeyFor,
+  ceilingSubjectFor,
+  clientAddress,
+  parseTrustedProxies,
+  DEFAULT_NETWORK_CEILING_FACTOR,
   DEFAULT_RATE_LIMIT_POLICY,
   rateClassFor,
   subjectFor,
@@ -135,6 +142,139 @@ describe("rate limit policy", () => {
     expect(network.hash).toBe(subjectFor(parseHeaders({ "x-real-ip": "203.0.113.9" })).hash);
     // Nothing to attribute at all is still a subject, not an exemption.
     expect(subjectFor(parseHeaders({})).kind).toBe("network");
+  });
+
+  it("ignores forwarding headers from a peer that is not a trusted proxy (F-RL-1)", () => {
+    const headers = parseHeaders({ "x-forwarded-for": "10.9.9.9", "x-real-ip": "10.8.8.8" });
+    expect(clientAddress(headers, { peer: "203.0.113.5" })).toBe("203.0.113.5");
+    expect(clientAddress(headers, { peer: "::ffff:203.0.113.5" })).toBe("203.0.113.5");
+    // Rotating the header from one peer is one subject, not one per value.
+    const subjects = new Set(
+      Array.from({ length: 50 }, (_, i) =>
+        subjectFor(parseHeaders({ "x-forwarded-for": `10.0.0.${i}` }), { peer: "203.0.113.5" }).hash,
+      ),
+    );
+    expect(subjects.size).toBe(1);
+  });
+
+  it("reads a trusted proxy's chain right to left and stops at the first untrusted entry", () => {
+    const trustedProxies = ["10.0.0.1", "10.0.0.2"];
+    const headers = parseHeaders({ "x-forwarded-for": "6.6.6.6, 198.51.100.9, 10.0.0.2" });
+    // 6.6.6.6 is whatever the client wrote; 198.51.100.9 is what the trusted hop saw.
+    expect(clientAddress(headers, { peer: "10.0.0.1", trustedProxies })).toBe("198.51.100.9");
+    expect(clientAddress(parseHeaders({}), { peer: "10.0.0.1", trustedProxies })).toBe("10.0.0.1");
+  });
+
+  it("attributes a trusted proxy with an empty chain to the proxy, never to x-real-ip (review round 1)", () => {
+    const trustedProxies = ["10.0.0.1"];
+    const origin = { peer: "10.0.0.1", trustedProxies };
+    expect(clientAddress(parseHeaders({ "x-real-ip": "198.51.100.4" }), origin)).toBe("10.0.0.1");
+    expect(clientAddress(parseHeaders({ "x-forwarded-for": "", "x-real-ip": "198.51.100.4" }), origin)).toBe("10.0.0.1");
+    expect(clientAddress(parseHeaders({ "x-client-ip": "198.51.100.4" }), origin)).toBe("10.0.0.1");
+    // Rotating x-real-ip behind an empty chain is one subject, not one per value.
+    const subjects = new Set(
+      Array.from({ length: 50 }, (_, i) =>
+        subjectFor(parseHeaders({ "x-forwarded-for": "", "x-real-ip": `198.51.100.${i}` }), origin).hash,
+      ),
+    );
+    expect(subjects.size).toBe(1);
+  });
+
+  it("stops at a chain entry that is not an address and attributes to the trusted peer", () => {
+    const origin = { peer: "10.0.0.1", trustedProxies: ["10.0.0.0/24"] };
+    expect(clientAddress(parseHeaders({ "x-forwarded-for": "198.51.100.9, unknown" }), origin)).toBe("10.0.0.1");
+    expect(clientAddress(parseHeaders({ "x-forwarded-for": "198.51.100.9, junk, 10.0.0.2" }), origin)).toBe("10.0.0.1");
+  });
+
+  it("trusts CIDR ranges for IPv4 and IPv6, and IPv4-mapped peers (review round 1)", () => {
+    const trustedProxies = ["10.0.0.0/8", "fd00::/8", "192.0.2.10"];
+    const xff = parseHeaders({ "x-forwarded-for": "198.51.100.9, 10.200.3.4" });
+    expect(clientAddress(xff, { peer: "10.17.0.3", trustedProxies })).toBe("198.51.100.9");
+    expect(clientAddress(xff, { peer: "::ffff:10.17.0.3", trustedProxies })).toBe("198.51.100.9");
+    expect(clientAddress(xff, { peer: "fd12:3456::1", trustedProxies })).toBe("198.51.100.9");
+    expect(clientAddress(xff, { peer: "192.0.2.10", trustedProxies })).toBe("198.51.100.9");
+    // Outside every range: the peer is the client and the chain is ignored.
+    expect(clientAddress(xff, { peer: "11.0.0.1", trustedProxies })).toBe("11.0.0.1");
+    expect(clientAddress(xff, { peer: "192.0.2.11", trustedProxies })).toBe("192.0.2.11");
+    expect(clientAddress(xff, { peer: "fe80::1", trustedProxies })).toBe("fe80::1");
+    // A mapped chain entry inside a range is skipped like the plain form.
+    const mapped = parseHeaders({ "x-forwarded-for": "198.51.100.9, ::ffff:10.1.1.1" });
+    expect(clientAddress(mapped, { peer: "10.0.0.1", trustedProxies })).toBe("198.51.100.9");
+  });
+
+  it("refuses a CORE_TRUSTED_PROXIES entry that is not an address or range", () => {
+    expect(() => parseTrustedProxies(["10.0.0.0/8", " "])).not.toThrow();
+    for (const bad of ["render", "10.0.0.0/33", "fd00::/129", "10.0.0.0/", "10.0.0.0/8x", "10.0.0/8", "*"]) {
+      expect(() => parseTrustedProxies([bad]), bad).toThrow(/CORE_TRUSTED_PROXIES/);
+    }
+  });
+
+  it("keeps the reported address for an in-process caller with no socket", () => {
+    expect(clientAddress(parseHeaders({ "x-forwarded-for": "198.51.100.7, 10.0.0.1" }))).toBe("198.51.100.7");
+  });
+
+  it("never reads forwarding headers for a network request whose peer is unknown (F-RL-1b)", () => {
+    // Node reports `remoteAddress` as undefined once the socket is destroyed; that
+    // is a network caller, not an in-process one, and must not choose its budget.
+    const rotated = (i: number) => parseHeaders({ "x-forwarded-for": `198.51.100.${i}`, "x-real-ip": `192.0.2.${i}` });
+    expect(clientAddress(rotated(1), { network: true })).toBeUndefined();
+    expect(clientAddress(rotated(1), { network: true, trustedProxies: ["10.0.0.0/8"] })).toBeUndefined();
+    const hashes = new Set<string>();
+    const ceilings = new Set<string>();
+    for (let i = 0; i < 20; i += 1) {
+      hashes.add(subjectFor(rotated(i), { network: true }).hash);
+      ceilings.add(ceilingSubjectFor(parseHeaders({ authorization: `Bearer t${i}`, "x-forwarded-for": `198.51.100.${i}` }), { network: true }).hash);
+    }
+    expect(hashes.size).toBe(1);
+    expect(ceilings.size).toBe(1);
+  });
+
+  it("counts an IPv6 caller by its /64, so rotating inside the prefix gets no new budget", () => {
+    expect(budgetKeyFor("2001:db8:1:2::1")).toBe("2001:0db8:0001:0002::/64");
+    expect(budgetKeyFor("2001:DB8:1:2:ffff:ffff:ffff:ffff")).toBe("2001:0db8:0001:0002::/64");
+    expect(budgetKeyFor("2001:db8:1:2:0:0:0:9")).toBe("2001:0db8:0001:0002::/64");
+    expect(budgetKeyFor("2001:db8:1:3::1")).toBe("2001:0db8:0001:0003::/64");
+    expect(budgetKeyFor("::1")).toBe("0000:0000:0000:0000:0000:0000:0000:0001");
+    expect(budgetKeyFor("fe80::1%eth0")).toBe("fe80:0000:0000:0000::/64");
+    expect(budgetKeyFor("64:ff9b::192.0.2.1")).toBe("0064:ff9b:0000:0000:0000:0000:c000:0201");
+    expect(budgetKeyFor("203.0.113.5")).toBe("203.0.113.5");
+  });
+
+  it("does not collapse IPv6 ranges that embed an IPv4 address into one /64", () => {
+    // IPv4-mapped, hex form: the same key as the dotted IPv4 caller, not `::1`'s.
+    expect(budgetKeyFor("::ffff:cb00:7105")).toBe("203.0.113.5");
+    expect(budgetKeyFor("::FFFF:CB00:7105")).toBe("203.0.113.5");
+    expect(budgetKeyFor("::ffff:cb00:7105")).not.toBe(budgetKeyFor("::1"));
+    expect(budgetKeyFor("::ffff:cb00:7105")).not.toBe(budgetKeyFor("::ffff:cb00:7106"));
+    // NAT64 well-known and local-use prefixes: one key per translated IPv4 caller.
+    expect(budgetKeyFor("64:ff9b::192.0.2.1")).not.toBe(budgetKeyFor("64:ff9b::192.0.2.2"));
+    expect(budgetKeyFor("64:ff9b::c000:201")).toBe(budgetKeyFor("64:ff9b::192.0.2.1"));
+    expect(budgetKeyFor("64:ff9b:1::c000:201")).not.toBe(budgetKeyFor("64:ff9b:1::c000:202"));
+    // IPv4-compatible / ::/96 is not one bucket with loopback.
+    expect(budgetKeyFor("::cb00:7105")).not.toBe(budgetKeyFor("::1"));
+    // A neighbouring ordinary prefix still buckets by /64.
+    expect(budgetKeyFor("64:ff9b:2::1")).toBe(budgetKeyFor("64:ff9b:2::2"));
+    expect(budgetKeyFor("not-an-address")).toBe("not-an-address");
+    const none = parseHeaders({});
+    const a = subjectFor(none, { peer: "2001:db8:1:2::1" });
+    const b = subjectFor(none, { peer: "2001:db8:1:2:abcd::7" });
+    const other = subjectFor(none, { peer: "2001:db8:1:3::1" });
+    expect(a.hash).toBe(b.hash);
+    expect(a.hash).not.toBe(other.hash);
+    const bearer = parseHeaders({ authorization: "Bearer t" });
+    expect(ceilingSubjectFor(bearer, { peer: "2001:db8:1:2::1" }).hash).toBe(ceilingSubjectFor(bearer, { peer: "2001:db8:1:2::2" }).hash);
+    // IPv4 stays one address.
+    expect(subjectFor(none, { peer: "203.0.113.5" }).hash).not.toBe(subjectFor(none, { peer: "203.0.113.6" }).hash);
+  });
+
+  it("puts the ceiling in its own namespace, apart from the anonymous budget", () => {
+    const headers = parseHeaders({ authorization: "Bearer t" });
+    const origin = { peer: "203.0.113.5" };
+    const ceiling = ceilingSubjectFor(headers, origin);
+    const anonymous = subjectFor(parseHeaders({}), origin);
+    expect(ceiling.kind).toBe("network");
+    expect(ceiling.hash).not.toBe(anonymous.hash);
+    expect(DEFAULT_NETWORK_CEILING_FACTOR).toBeGreaterThan(1);
   });
 
   it("ships defaults that are finite and tightest where the path is unknown", () => {
@@ -420,6 +560,104 @@ describe.each(backends)("ingress rate limiting on $name", (backend) => {
     expect(exposition).not.toMatch(/[0-9a-f]{64}/);
   });
 
+  it("bounds a garbage-token flood from one address by the ceiling (F-RL-1)", async () => {
+    // Before the ceiling every distinct token was a fresh budget: 500 of 500
+    // allowed in the audit's measurement. Now one address gets at most the
+    // class limit times the factor, however many tokens it invents.
+    const ceiling = TIGHT.limits.read * DEFAULT_NETWORK_CEILING_FACTOR;
+    const statuses: number[] = [];
+    for (let i = 0; i < ceiling + 5; i++) {
+      const res = await core.router.handle({
+        method: "GET",
+        url: "/v1/event-deliveries/undelivered",
+        headers: { authorization: `Bearer garbage-${i}` },
+        peer: "203.0.113.50",
+      });
+      statuses.push(res.status);
+    }
+    expect(statuses.filter((s) => s === 429)).toHaveLength(5);
+    expect(statuses.slice(0, ceiling).every((s) => s === 401)).toBe(true);
+    expect(
+      core.metrics.counterValue("core_http_rate_limited_total", {
+        rate_class: "read",
+        subject_kind: "network",
+      }),
+    ).toBe(5);
+    // Another address is not affected by the first one's flood.
+    const other = await core.router.handle({
+      method: "GET",
+      url: "/v1/event-deliveries/undelivered",
+      headers: { authorization: "Bearer garbage-other" },
+      peer: "203.0.113.51",
+    });
+    expect(other.status).toBe(401);
+  });
+
+  it("does not let a direct caller choose its budget with x-forwarded-for (F-RL-1)", async () => {
+    const statuses: number[] = [];
+    for (let i = 0; i < TIGHT.limits.read + 3; i++) {
+      const res = await core.router.handle({
+        method: "GET",
+        url: "/v1/event-deliveries/undelivered",
+        headers: { "x-forwarded-for": `10.0.0.${i}` },
+        peer: "203.0.113.60",
+      });
+      statuses.push(res.status);
+    }
+    expect(statuses.filter((s) => s === 429)).toHaveLength(3);
+  });
+
+  it("spends the credential budget on a request the ceiling refuses (documented, review round 1)", async () => {
+    const ceiling = TIGHT.limits.read * DEFAULT_NETWORK_CEILING_FACTOR;
+    const read = (authorization: string, peer: string) =>
+      core.router.handle({ method: "GET", url: "/v1/event-deliveries/undelivered", headers: { authorization }, peer });
+    for (let i = 0; i < ceiling; i++) await read(`Bearer fill-${i}`, "203.0.113.80");
+    const refused = 1; // the read limit in TIGHT is 2
+    for (let i = 0; i < refused; i++) expect((await read("Bearer same", "203.0.113.80")).status).toBe(429);
+    // From an address under its ceiling, the same credential has already lost
+    // the units the ceiling refused: remaining = limit - refused - this one.
+    const elsewhere = await read("Bearer same", "203.0.113.81");
+    expect(elsewhere.status).toBe(401);
+    expect(elsewhere.headers?.["x-ratelimit-remaining"]).toBe(String(TIGHT.limits.read - refused - 1));
+  });
+
+  it("limits a trusted proxy's empty chain by the proxy, however x-real-ip rotates (review round 1)", async () => {
+    const proxied = createCoreApp({ clock, persistence: store, rateLimitPolicy: TIGHT, trustedProxies: ["10.0.0.0/8"] });
+    const statuses: number[] = [];
+    for (let i = 0; i < TIGHT.limits.read + 3; i++) {
+      const res = await proxied.router.handle({
+        method: "GET",
+        url: "/v1/event-deliveries/undelivered",
+        headers: { "x-forwarded-for": "", "x-real-ip": `198.51.100.${i}` },
+        peer: "10.4.0.9",
+      });
+      statuses.push(res.status);
+    }
+    expect(statuses.filter((s) => s === 429)).toHaveLength(3);
+    // Behind the same range, a forwarded client gets its own budget.
+    const forwarded = await proxied.router.handle({
+      method: "GET",
+      url: "/v1/event-deliveries/undelivered",
+      headers: { "x-forwarded-for": "198.51.100.200" },
+      peer: "10.4.0.9",
+    });
+    expect(forwarded.status).not.toBe(429);
+  });
+
+  it("a valid credential is unaffected by the ceiling below its own limit", async () => {
+    const token = await serviceToken();
+    for (let i = 1; i <= TIGHT.limits.ingress_events; i++) {
+      const res = await core.router.handle({
+        method: "POST",
+        url: "/v1/events",
+        body: orderEvent(`mkt-${randomUUID()}`),
+        headers: { authorization: `Bearer ${token}` },
+        peer: "203.0.113.70",
+      });
+      expect(res.status).not.toBe(429);
+    }
+  });
+
   it("counts a probe of paths that do not exist", async () => {
     for (let i = 0; i < TIGHT.limits.unmatched; i++) {
       const res = await core.router.handle({ method: "GET", url: `/v1/does-not-exist-${i}` });
@@ -467,10 +705,17 @@ describe.runIf(url)("rate limiting under real concurrency", () => {
       expect(refused).toBe(attempts - limit);
       // The counter agrees with the responses.
       const { rows } = await pool.query<{ hits: string }>(
-        `select hits from rate_limit_counter where rate_class = 'read'`,
+        `select hits from rate_limit_counter where rate_class = 'read' and subject_kind = 'credential'`,
       );
       expect(rows).toHaveLength(1);
       expect(Number(rows[0]!.hits)).toBe(attempts);
+      // The per-address ceiling (F-RL-1) is counted only for requests the
+      // credential bucket admitted, so it holds exactly the admitted count.
+      const ceiling = await pool.query<{ hits: string }>(
+        `select hits from rate_limit_counter where rate_class = 'read' and subject_kind = 'network'`,
+      );
+      expect(ceiling.rows).toHaveLength(1);
+      expect(Number(ceiling.rows[0]!.hits)).toBe(limit);
       expect(
         core.metrics.counterValue("core_http_rate_limited_total", {
           rate_class: "read",
@@ -509,5 +754,70 @@ describe.runIf(url)("rate limiting under real concurrency", () => {
     } finally {
       await pool.end();
     }
+  });
+});
+
+/**
+ * F-RL-1b, through a real socket. A client that sends its request and then
+ * resets the connection (TCP RST) reaches the handler with the socket already
+ * destroyed, so `req.socket.remoteAddress` is `undefined`. Before the fix the
+ * adapter read the address only after the body, and the limiter then fell back
+ * to the client's own `x-forwarded-for`: rotating it gave 40 of 40 requests a
+ * fresh budget (measured on 8dc7f5a1; the response is lost, the work is not).
+ */
+describe("rate limiting through a real socket (F-RL-1b)", () => {
+  const sendAll = async (mode: "rst" | "graceful", count: number) => {
+    const clock = new FixedClock();
+    const core = createCoreApp({ clock, persistence: memoryPersistence(clock), rateLimitPolicy: TIGHT });
+    const statuses: number[] = [];
+    const handle = core.router.handle.bind(core.router);
+    core.router.handle = async (input) => {
+      const result = await handle(input);
+      statuses.push(result.status);
+      return result;
+    };
+    const server = createServer(core.router.nodeListener());
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const { port } = server.address() as AddressInfo;
+    try {
+      for (let i = 0; i < count; i += 1) {
+        await new Promise<void>((resolve, reject) => {
+          const socket = connect(port, "127.0.0.1", () => {
+            socket.write(
+              `GET /no-such-route HTTP/1.1\r\nHost: core.local\r\nX-Forwarded-For: 198.51.100.${i}\r\nConnection: close\r\n\r\n`,
+            );
+            if (mode === "rst") {
+              socket.resetAndDestroy();
+              resolve();
+            }
+          });
+          socket.on("error", (error) => (mode === "rst" ? undefined : reject(error)));
+          if (mode === "graceful") {
+            socket.on("data", () => {});
+            socket.on("close", () => resolve());
+          }
+        });
+      }
+      // Reset requests answer nobody; wait until the router has handled each one.
+      for (let waited = 0; statuses.length < count && waited < 5_000; waited += 20) {
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      }
+    } finally {
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
+    return statuses;
+  };
+
+  it("refuses past the limit when every request rotates x-forwarded-for and resets the connection", async () => {
+    const statuses = await sendAll("rst", 20);
+    expect(statuses).toHaveLength(20);
+    // TIGHT allows 2 unmatched requests per window for one subject.
+    expect(statuses.filter((status) => status !== 429)).toHaveLength(TIGHT.limits.unmatched);
+  });
+
+  it("refuses past the limit for the same rotation on a normally closed connection", async () => {
+    const statuses = await sendAll("graceful", 20);
+    expect(statuses).toHaveLength(20);
+    expect(statuses.filter((status) => status !== 429)).toHaveLength(TIGHT.limits.unmatched);
   });
 });
