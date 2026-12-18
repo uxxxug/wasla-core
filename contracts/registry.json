@@ -959,7 +959,8 @@
             "packages/core-client/src/client.ts"
           ],
           "tests": [
-            "services/delivery/src/__tests__/core-cross-system.integration.test.ts"
+            "services/delivery/src/__tests__/core-cross-system.integration.test.ts",
+            "packages/core-client/src/__tests__/core.integration.test.ts"
           ],
           "note": "Used only by services/delivery core-cross-system.integration.test.ts to seed Core identities. No Market production path provisions Core identities (Market users have no Core identity link)."
         },
@@ -973,6 +974,16 @@
             "tests/core-live/identity-events.test.ts",
             "tests/core-live/account-links.test.ts"
           ]
+        },
+        {
+          "repo": "wasla-move-pro",
+          "role": "consumer",
+          "status": "test-only",
+          "evidence": [],
+          "tests": [
+            "tests/core-live/core-erasure-live.test.ts"
+          ],
+          "note": "waslah-app/move-pro#81: the core-live erasure test seeds a Core identity keyed by Move's legacy_id (as the migration path registers it) before exercising POST /v1/legacy-identities/erase. Move Pro production code does not call this operation."
         }
       ],
       "ignoreReferences": [
@@ -1263,6 +1274,11 @@
           "repo": "wasla-move-pro",
           "path": "supabase/migrations/20261226100000_wr_87_core_account_links.sql",
           "reason": "SQL comments in the WR-87 migration naming the CORE contract the local mirror follows; the call itself is in packages/infrastructure/wasla/core-account-link-client.ts, already declared."
+        },
+        {
+          "repo": "wasla-move-pro",
+          "path": "packages/infrastructure/wasla/core-erasure-client.ts",
+          "reason": "matches the /v1/account-links/erase path (POST /v1/account-links/erase is declared separately); not a call to this operation"
         }
       ]
     },
@@ -1300,6 +1316,28 @@
           "evidence": [],
           "tests": [],
           "note": "ADR 0027 (owner decision 2026-12-12): each product links its own accounts to a CORE identity with its own service credential on a product-verified channel; no product call exists yet."
+        }
+      ],
+      "ignoreReferences": [
+        {
+          "repo": "wasla-move-pro",
+          "path": "packages/infrastructure/wasla/core-erasure-client.ts",
+          "reason": "matches the /v1/account-links/erase path (the erase operation is declared separately); not a call to this operation"
+        },
+        {
+          "repo": "wasla-move-pro",
+          "path": "scripts/lib/wasla-boundary-registry.ts",
+          "reason": "matches the /v1/account-links/erase path (the erase operation is declared separately); not a call to this operation"
+        },
+        {
+          "repo": "wasla-move-pro",
+          "path": "supabase/migrations/20261227100000_wr_87_core_erasure_requests.sql",
+          "reason": "matches the /v1/account-links/erase path (the erase operation is declared separately); not a call to this operation"
+        },
+        {
+          "repo": "wasla-move-pro",
+          "path": "tests/unit/core-erasure-client.test.ts",
+          "reason": "matches the /v1/account-links/erase path (the erase operation is declared separately); not a call to this operation"
         }
       ]
     },
@@ -1358,10 +1396,22 @@
         {
           "repo": "wasla-move-pro",
           "role": "consumer",
-          "status": "planned",
-          "evidence": [],
-          "tests": [],
-          "note": "ADR 0035 §12: Move Pro calls this for accounts it linked through POST /v1/account-links, as part of its own erasure. waslah-app/move-pro PR #81 (head 9a0e773, not merged): packages/infrastructure/wasla/core-erasure-client.ts, packages/application/privacy/core-erasure-dispatch.ts, supabase/migrations/20261227100000_wr_87_core_erasure_requests.sql, worker job dispatch-core-erasures behind MOVE_CORE_ERASURE=enabled (off by default); tests tests/unit/core-erasure-client.test.ts, tests/unit/core-erasure-dispatch.test.ts, tests/integration/core-erasure-requests-db.test.ts. Re-mark implemented with evidence once on Move Pro main and re-vendored."
+          "status": "implemented",
+          "evidence": [
+            "packages/infrastructure/wasla/core-erasure-client.ts",
+            "supabase/migrations/20261227100000_wr_87_core_erasure_requests.sql"
+          ],
+          "tests": [
+            "tests/unit/core-erasure-client.test.ts"
+          ],
+          "note": "ADR 0035 §12: Move Pro calls this for accounts it linked through POST /v1/account-links, as part of its own erasure. waslah-app/move-pro#81 (merged a3a7c575, 2026-12-17): packages/infrastructure/wasla/core-erasure-client.ts, dispatched by the worker job dispatch-core-erasures (packages/application/privacy/core-erasure-dispatch.ts) only when MOVE_CORE_ERASURE=enabled (off by default; enabling it and the production wasla-move service token are owner decisions). Durable requests in supabase/migrations/20261227100000_wr_87_core_erasure_requests.sql. Live test tests/core-live/core-erasure-live.test.ts runs against a real Core."
+        }
+      ],
+      "ignoreReferences": [
+        {
+          "repo": "wasla-move-pro",
+          "path": "scripts/lib/wasla-boundary-registry.ts",
+          "reason": "Move Pro's boundary register documents the push direction to Core in prose; the call is core-erasure-client.ts"
         }
       ]
     },
@@ -1376,10 +1426,22 @@
         {
           "repo": "wasla-move-pro",
           "role": "consumer",
-          "status": "planned",
-          "evidence": [],
-          "tests": [],
-          "note": "ADR 0035 MOVE path: Move Pro's independent erase path for a person Core knows only by MOVE's legacy_id. Only a wasla-move credential may call it. waslah-app/move-pro PR #81 (head 9a0e773, not merged): packages/infrastructure/wasla/core-erasure-client.ts, packages/application/privacy/core-erasure-dispatch.ts, supabase/migrations/20261227100000_wr_87_core_erasure_requests.sql, worker job dispatch-core-erasures behind MOVE_CORE_ERASURE=enabled (off by default); tests tests/unit/core-erasure-client.test.ts, tests/unit/core-erasure-dispatch.test.ts, tests/integration/core-erasure-requests-db.test.ts. Re-mark implemented with evidence once on Move Pro main and re-vendored."
+          "status": "implemented",
+          "evidence": [
+            "packages/infrastructure/wasla/core-erasure-client.ts",
+            "supabase/migrations/20261227100000_wr_87_core_erasure_requests.sql"
+          ],
+          "tests": [
+            "tests/unit/core-erasure-client.test.ts"
+          ],
+          "note": "ADR 0035 MOVE path: Move Pro's independent erase path for a person Core knows only by MOVE's legacy_id. Only a wasla-move credential may call it. waslah-app/move-pro#81 (merged a3a7c575, 2026-12-17): packages/infrastructure/wasla/core-erasure-client.ts, dispatched by the worker job dispatch-core-erasures (packages/application/privacy/core-erasure-dispatch.ts) only when MOVE_CORE_ERASURE=enabled (off by default; enabling it and the production wasla-move service token are owner decisions). Durable requests in supabase/migrations/20261227100000_wr_87_core_erasure_requests.sql. Live test tests/core-live/core-erasure-live.test.ts runs against a real Core."
+        }
+      ],
+      "ignoreReferences": [
+        {
+          "repo": "wasla-move-pro",
+          "path": "scripts/lib/wasla-boundary-registry.ts",
+          "reason": "Move Pro's boundary register documents the push direction to Core in prose; the call is core-erasure-client.ts"
         }
       ]
     },
@@ -1749,6 +1811,11 @@
           "repo": "wasla-tools",
           "path": "tests/control-plane.test.ts",
           "reason": "exercises the Tool Plane's own /v1/plans route, not Core"
+        },
+        {
+          "repo": "wasla-tools",
+          "path": "tests/production-fail-closed.test.ts",
+          "reason": "exercises the Tool Plane's own /v1/plans/:id/runs route (production fail-closed preflight, Tools PR #34), not Core"
         }
       ]
     },

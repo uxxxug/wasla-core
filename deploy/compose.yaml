@@ -19,7 +19,13 @@ x-core: &core
   restart: unless-stopped
   environment: &core-env
     NODE_ENV: production
-    DATABASE_URL: postgresql://${CORE_DB_USER:-wasla_core}:${CORE_DB_PASSWORD:?set CORE_DB_PASSWORD}@postgres:5432/${CORE_DB_NAME:-wasla_core}
+    # The API and the relay connect as wasla_core_app: not a superuser, owns
+    # nothing, no TRUNCATE, cannot disable a trigger or set
+    # session_replication_role (F-17; deploy/postgres/initdb/10-core-roles.sql).
+    # CORE_DB_USER is the image's bootstrap SUPERUSER and is used by no CORE
+    # process. Passwords are hex (openssl rand -hex 32) so they need no URL
+    # encoding here.
+    DATABASE_URL: postgresql://wasla_core_app:${CORE_DB_APP_PASSWORD:?set CORE_DB_APP_PASSWORD}@postgres:5432/${CORE_DB_NAME:-wasla_core}
   depends_on:
     migrate:
       condition: service_completed_successfully
@@ -32,9 +38,16 @@ services:
       POSTGRES_USER: ${CORE_DB_USER:-wasla_core}
       POSTGRES_PASSWORD: ${CORE_DB_PASSWORD:?set CORE_DB_PASSWORD}
       POSTGRES_DB: ${CORE_DB_NAME:-wasla_core}
+      # Read by initdb/20-core-role-passwords.sh on an empty data directory only.
+      CORE_DB_OWNER_PASSWORD: ${CORE_DB_OWNER_PASSWORD:?set CORE_DB_OWNER_PASSWORD}
+      CORE_DB_APP_PASSWORD: ${CORE_DB_APP_PASSWORD:?set CORE_DB_APP_PASSWORD}
     command: ["postgres", "-c", "shared_buffers=${CORE_PG_SHARED_BUFFERS:-1GB}", "-c", "max_connections=100"]
     volumes:
       - core-pgdata:/var/lib/postgresql/data
+      # Runs once, on an empty data directory: creates wasla_core_owner and
+      # wasla_core_app (F-17). An existing host applies it by hand
+      # (docs/hosting-readiness.md D-4b).
+      - ./postgres/initdb:/docker-entrypoint-initdb.d:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${CORE_DB_USER:-wasla_core} -d ${CORE_DB_NAME:-wasla_core}"]
       interval: 5s
@@ -46,6 +59,11 @@ services:
     <<: *core
     restart: "no"
     command: ["node", "scripts/db-migrate.mjs", "up"]
+    environment:
+      <<: *core-env
+      # The only process that creates or alters objects; it owns them and is
+      # still not a superuser (F-17).
+      DATABASE_URL: postgresql://wasla_core_owner:${CORE_DB_OWNER_PASSWORD:?set CORE_DB_OWNER_PASSWORD}@postgres:5432/${CORE_DB_NAME:-wasla_core}
     depends_on:
       postgres:
         condition: service_healthy

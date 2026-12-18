@@ -209,7 +209,8 @@ describe("runtime tables: the two exemptions, tried rather than trusted", () => 
     // 31 since 0031 added the governorate tier and district points (ADR 0034).
     // 32 since 0032_finance_documents.
     // 33 since 0034_account_link_basis_erasure (ADR 0035).
-    expect(forward.length, "no migrations found: the gate would pass vacuously").toBe(33);
+    // 34 since 0035_rls_principal_batch1 (RLS batch 1: idempotency_key per principal).
+    expect(forward.length, "no migrations found: the gate would pass vacuously").toBe(34);
     const silent = forward.filter((file) => {
       const sql = readFileSync(join(dir, file), "utf8");
       const version = file.replace(/\.sql$/, "");

@@ -141,10 +141,11 @@ jobs:
         run: |
           npm ci --no-audit --no-fund
           npm run build
-      - name: wasla-market (consumer, default branch)
+      - name: wasla-market (consumer, pinned — scripts/consumer-pins.mjs)
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          repository: uxxxug/wasla-market
+          repository: waslah-app/market
+          ref: 8e8a3bf7feea7356b6ab38cba133e36f42bf97fd # consumer-pin: market
           path: .wasla-market
           fetch-depth: 1
           persist-credentials: false
@@ -189,6 +190,12 @@ jobs:
 
       - name: Every remote action pinned to a full SHA
         run: bash scripts/action-pins-check.sh
+
+      - name: Self-test the consumer-pin checker (branch, short SHA, missing ref must fail)
+        run: node scripts/consumer-pins.mjs --self-test
+
+      - name: Every consumer checkout pinned to a full SHA (F-07 step 2)
+        run: node scripts/consumer-pins.mjs --check
 
 
   database:
@@ -287,6 +294,8 @@ jobs:
             echo "CORE_BACKUP_AGE_RECIPIENT=$(age-keygen -y "$RUNNER_TEMP/restore.key")"
             echo "CORE_DOMAIN=localhost"
             echo "CORE_DB_PASSWORD=$(openssl rand -hex 24)"
+            echo "CORE_DB_OWNER_PASSWORD=$(openssl rand -hex 24)"
+            echo "CORE_DB_APP_PASSWORD=$(openssl rand -hex 24)"
             echo "CORE_PG_SHARED_BUFFERS=128MB"
             echo "CORE_BACKUP_DIR=./backups"
             # Runner hosts are shared, and 80/443 on the wildcard address are
@@ -318,6 +327,30 @@ jobs:
           curl -fsS http://127.0.0.1:8080/ready | tee /tmp/ready.json
           grep -q '"persistence":"postgres"' /tmp/ready.json
           docker compose -f deploy/compose.yaml --env-file deploy/ci.env logs relay | grep -q '"workers":\["outbox","inbound","delivery","notification"\]'
+
+      - name: API and relay are not the superuser and cannot switch off the append-only guards (F-17)
+        run: |
+          p="docker compose -f deploy/compose.yaml --env-file deploy/ci.env exec -T postgres psql -v ON_ERROR_STOP=1 -At -d wasla_core"
+          # Who the running processes are actually connected as, from the server's side.
+          # /ready first, so the API's pool holds a connection while we look.
+          curl -fsS http://127.0.0.1:8080/ready >/dev/null
+          $p -U wasla_core -c "select a.application_name, u.usename, u.usesuper from pg_stat_activity a join pg_user u on u.usesysid = a.usesysid where application_name in ('wasla-core-http', 'wasla-core-relay') order by 1" | tee /tmp/sessions.txt
+          grep -q '^wasla-core-http|wasla_core_app|f$' /tmp/sessions.txt
+          grep -q '^wasla-core-relay|wasla_core_app|f$' /tmp/sessions.txt
+          if grep -qv '|wasla_core_app|f$' /tmp/sessions.txt; then echo "::error::a CORE process is connected as another role"; exit 1; fi
+          test "$($p -U wasla_core -c "select pg_get_userbyid(relowner) from pg_class where relname = 'audit_entry'")" = wasla_core_owner
+          # Each bypass, as the runtime role, must be refused.
+          for sql in \
+            "set session_replication_role = replica" \
+            "alter table audit_entry disable trigger audit_entry_no_mutation" \
+            "drop trigger audit_entry_no_mutation on audit_entry" \
+            "truncate audit_entry"; do
+            if $p -U wasla_core_app -c "$sql" >/tmp/bypass.out 2>&1; then echo "::error::wasla_core_app was allowed: $sql"; exit 1; fi
+            grep -E 'permission denied|must be owner' /tmp/bypass.out
+          done
+          # And the migration owner is not a superuser either.
+          if $p -U wasla_core_owner -c "set session_replication_role = replica" >/tmp/bypass.out 2>&1; then echo "::error::wasla_core_owner set session_replication_role"; exit 1; fi
+          grep 'permission denied' /tmp/bypass.out
 
       - name: TLS edge exposes the API and hides probes
         run: |
@@ -482,17 +515,19 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "26"
-      - name: wasla-trust (default branch)
+      - name: wasla-trust (pinned — scripts/consumer-pins.mjs)
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          repository: uxxxug/wasla-trust
+          repository: waslah-app/trust
+          ref: 36112f5a9dcc0d04186c9bd50708f9e603173a31 # consumer-pin: trust
           path: .stack-src/wasla-trust
           fetch-depth: 1
           persist-credentials: false
-      - name: wasla-tools (default branch)
+      - name: wasla-tools (pinned — scripts/consumer-pins.mjs)
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          repository: uxxxug/wasla-tools
+          repository: waslah-app/tools
+          ref: 62f61f42f78ce070d423a9729c27b122a751b87b # consumer-pin: tools
           path: .stack-src/wasla-tools
           fetch-depth: 1
           persist-credentials: false
