@@ -63,6 +63,37 @@ async function applied(client) {
   return rows.rows.map((row) => row.version);
 }
 
+/**
+ * The migration ledger is written by this runner only. After every `up`, every
+ * write privilege on `schema_migrations` held by a role other than its owner
+ * is revoked, so a runtime role that inherited the owner's default privileges
+ * (deploy/postgres/initdb/10-core-roles.sql) can read the ledger but cannot
+ * forge a version (the next `up` would skip that migration) or delete one (the
+ * next `up` would re-run it). No role is named: it reads the table's ACL.
+ * Review on #149.
+ */
+async function sealLedger(client) {
+  await client.query(`
+    do $seal$
+    declare r record;
+    begin
+      if to_regclass('schema_migrations') is null then return; end if;
+      for r in
+        select distinct a.grantee
+          from pg_class c, aclexplode(c.relacl) a
+         where c.oid = 'schema_migrations'::regclass
+           and a.grantee <> c.relowner
+           and a.privilege_type in ('INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER')
+      loop
+        execute format(
+          'revoke insert, update, delete, truncate, references, trigger on schema_migrations from %s',
+          case when r.grantee = 0 then 'public' else quote_ident(pg_get_userbyid(r.grantee)) end
+        );
+      end loop;
+    end
+    $seal$`);
+}
+
 async function runFile(client, path, label) {
   const sql = readFileSync(path, "utf8");
   await client.query("begin");
@@ -96,11 +127,9 @@ async function main() {
 
     if (command === "up") {
       const pending = migrations.filter((migration) => !done.includes(migration.version));
-      if (pending.length === 0) {
-        console.log("nothing pending");
-        return;
-      }
+      if (pending.length === 0) console.log("nothing pending");
       for (const migration of pending) await runFile(client, migration.up, migration.version);
+      await sealLedger(client);
       return;
     }
 
