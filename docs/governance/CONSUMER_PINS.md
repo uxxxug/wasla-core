@@ -72,7 +72,10 @@ unnoticed until somebody moves its pin (review on #172). The nightly and manual 
    with the command that moves it, and puts the table in the run summary.
 2. The registry check against each consumer's default-branch head, fetched by SHA through
    `--checkout-heads <dir>`. The step is `continue-on-error`, so a failure there shows what moving
-   the pin would break, and the run is still not red.
+   the pin would break, and the run is still not red. A failure is not silent (round-6 review):
+   the step says which part failed (checkout or registry check), emits a `::warning::` annotation,
+   and adds a "Registry check against default branches" section to the run summary. On success
+   that section says `passed`.
 
 Neither step gates, and neither runs on push or PR. The workflows themselves still may not clone a
 consumer by branch; `--checkout-heads` is the one route to a head, and it is used only there.

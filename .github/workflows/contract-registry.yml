@@ -53,7 +53,7 @@ jobs:
           # default branch (F-07 step 2): a consumer merge reaches this check
           # only through a CORE PR that moves the pin. To move them:
           # docs/governance/CONSUMER_PINS.md.
-          PIN_market=c9dd1175b386464e5e4308e52d86fc394c2287f2 # consumer-pin: market
+          PIN_market=8e8a3bf7feea7356b6ab38cba133e36f42bf97fd # consumer-pin: market
           PIN_move_pro=bfe0b0f89e0dac5242bc480e930bafb4bdd6a1f4 # consumer-pin: move-pro
           PIN_trust=a06adfb732c6f98c1904383b395cd431ad9e84a7 # consumer-pin: trust
           PIN_tools=616b87fdc637568e7bccf79348d4d8583f462ed8 # consumer-pin: tools
@@ -87,8 +87,20 @@ jobs:
         continue-on-error: true
         run: |
           set -euo pipefail
-          node scripts/consumer-pins.mjs --checkout-heads "$RUNNER_TEMP/heads-repos"
-          node scripts/check-contract-registry.mjs --repos "$RUNNER_TEMP/heads-repos" --base auto --pins-json "$RUNNER_TEMP/heads-pins.json" | tee "$RUNNER_TEMP/heads-registry.txt"
+          # A failure here does not fail the run, so it must not be silent
+          # either (review on #172): a warning annotation plus a summary line.
+          status=ok
+          if ! node scripts/consumer-pins.mjs --checkout-heads "$RUNNER_TEMP/heads-repos"; then
+            status="checkout of the consumers' default branches failed"
+          elif ! node scripts/check-contract-registry.mjs --repos "$RUNNER_TEMP/heads-repos" --base auto --pins-json "$RUNNER_TEMP/heads-pins.json" | tee "$RUNNER_TEMP/heads-registry.txt"; then
+            status="registry check against the consumers' default branches failed"
+          fi
+          if [ "$status" != ok ]; then
+            echo "::warning title=Registry check against default branches::$status (informational; the pinned check below still gates)"
+            { echo "### Registry check against default branches"; echo; echo "WARNING: $status. Informational only; the pinned check gates."; } >> "$GITHUB_STEP_SUMMARY"
+          else
+            { echo "### Registry check against default branches"; echo; echo "passed"; } >> "$GITHUB_STEP_SUMMARY"
+          fi
 
       - name: Cross-repository registry check (X1–X4)
         run: |

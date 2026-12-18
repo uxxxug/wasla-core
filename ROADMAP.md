@@ -23,6 +23,21 @@ evidence table is in the ADR). The decision is "ADR first, no code before it is 
 The ADR index has a row for it, and `docs/hosting-readiness.md` D-4d lists the new credentials.
 **Measured:** nothing executable changes. Line references were checked on main `922108e3`.
 
+## 2026-12-18 — Market pin to 8e8a3bf7, a visible nightly heads failure, exact transitional count
+
+**Why:** reviewer round 7. market#87 moved Market's Core pin to `922108e3`, so CORE's market pin moves to the
+new Market main. On #172 the nightly heads registry check was `continue-on-error` with no trace of a failure
+(round-6 note 1). On #171 the transitional-policy count was only `toBeGreaterThan(30)` (round-6 note 2).
+**Change:** `node scripts/consumer-pins.mjs --update market` moves market `c9dd1175` → `8e8a3bf7` (#87 merge)
+in `.github/workflows/ci.yml`. The other three pins are unchanged in this PR. In `contract-registry.yml` the
+heads step now records which part failed (checkout or registry check) and emits a `::warning::` annotation
+plus a `GITHUB_STEP_SUMMARY` section (documented in `docs/governance/CONSUMER_PINS.md`). On success the summary says `passed`. The step stays informational,
+and the pinned check still gates. `tests/rls-principal-batch1.test.ts` now expects exactly 47
+`wasla_core_app_transitional` policies.
+**Measured:** `--check` passes and `--self-test` passes. The count was 47 on an empty PostgreSQL 18.7 with
+migrations 0001–0035 applied. `rls-principal-batch1.test.ts` passed 11/11 against PostgreSQL 18.7. The nightly
+step only runs on schedule/dispatch, so its warning path is UNVERIFIED until a dispatched run.
+
 ## 2026-12-18 — CI: consumers checked out at full-SHA pins, and a way to move them (F-07 step 2/2)
 
 **Why:** after #144 (step 1) the consumer checkouts name `waslah-app/<repo>`, but they still took each consumer's
