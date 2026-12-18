@@ -618,6 +618,17 @@ export type TriggerEnforcement =
   | { readonly kind: "deferred"; readonly table: string; readonly deferredIn: string }
   | { readonly kind: "exempt"; readonly table: string; readonly why: string };
 
+/**
+ * Why every `<table>_no_truncate` trigger (migration 0033, audit F-17c) is
+ * exempt. Table truncation fires no row trigger, so the statement-level guard
+ * is the only thing between one statement and an emptied append-only table.
+ * No port offers truncation, so there is no write for the reference backend to
+ * refuse. (Worded without the SQL keyword on purpose: delete-parity scans
+ * `src/` for it as a row-removing construct.)
+ */
+const TRUNCATE_EXEMPTION =
+  "no port offers table truncation; the trigger exists because truncation fires no row trigger, so without it one statement would empty a table whose row-level guards refuse every update and delete";
+
 export const TRIGGER_INVENTORY: Readonly<Record<string, TriggerEnforcement>> = {
   plan_terms_immutable: { kind: "immediate", table: "plan" },
   plan_grant_immutable: { kind: "immediate", table: "plan_grant" },
@@ -720,6 +731,66 @@ export const TRIGGER_INVENTORY: Readonly<Record<string, TriggerEnforcement>> = {
     kind: "exempt",
     table: "finance_journal_line",
     why: "lines are written only by insertJournal together with their journal, and the port has no operation that touches a line afterwards",
+  },
+  audit_entry_no_truncate: {
+    kind: "exempt",
+    table: "audit_entry",
+    why: TRUNCATE_EXEMPTION,
+  },
+  ledger_entry_no_truncate: {
+    kind: "exempt",
+    table: "ledger_entry",
+    why: TRUNCATE_EXEMPTION,
+  },
+  finance_account_no_truncate: {
+    kind: "exempt",
+    table: "finance_account",
+    why: TRUNCATE_EXEMPTION,
+  },
+  finance_journal_no_truncate: {
+    kind: "exempt",
+    table: "finance_journal",
+    why: TRUNCATE_EXEMPTION,
+  },
+  finance_journal_line_no_truncate: {
+    kind: "exempt",
+    table: "finance_journal_line",
+    why: TRUNCATE_EXEMPTION,
+  },
+  finance_document_no_truncate: {
+    kind: "exempt",
+    table: "finance_document",
+    why: TRUNCATE_EXEMPTION,
+  },
+  finance_provider_event_no_truncate: {
+    kind: "exempt",
+    table: "finance_provider_event",
+    why: TRUNCATE_EXEMPTION,
+  },
+  plan_grant_no_truncate: {
+    kind: "exempt",
+    table: "plan_grant",
+    why: TRUNCATE_EXEMPTION,
+  },
+  reputation_signal_no_truncate: {
+    kind: "exempt",
+    table: "reputation_signal",
+    why: TRUNCATE_EXEMPTION,
+  },
+  usage_record_no_truncate: {
+    kind: "exempt",
+    table: "usage_record",
+    why: TRUNCATE_EXEMPTION,
+  },
+  account_link_no_truncate: {
+    kind: "exempt",
+    table: "account_link",
+    why: TRUNCATE_EXEMPTION,
+  },
+  account_link_review_case_no_truncate: {
+    kind: "exempt",
+    table: "account_link_review_case",
+    why: TRUNCATE_EXEMPTION,
   },
 };
 

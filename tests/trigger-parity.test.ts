@@ -588,6 +588,91 @@ const CASES: readonly TriggerCase[] = [
       { port: "books", method: "deleteLine" },
     ],
   },
+  // ---- exempt: TRUNCATE guards (0033, F-17c) ----------------------------
+  {
+    trigger: "audit_entry_no_truncate",
+    absentOperations: [
+      { port: "audit", method: "truncate" },
+      { port: "audit", method: "clear" },
+    ],
+  },
+  {
+    trigger: "ledger_entry_no_truncate",
+    absentOperations: [
+      { port: "money", method: "truncate" },
+      { port: "money", method: "clear" },
+    ],
+  },
+  {
+    trigger: "finance_account_no_truncate",
+    absentOperations: [
+      { port: "books", method: "truncate" },
+      { port: "books", method: "clear" },
+    ],
+  },
+  {
+    trigger: "finance_journal_no_truncate",
+    absentOperations: [
+      { port: "books", method: "truncate" },
+      { port: "books", method: "clear" },
+    ],
+  },
+  {
+    trigger: "finance_journal_line_no_truncate",
+    absentOperations: [
+      { port: "books", method: "truncate" },
+      { port: "books", method: "clear" },
+    ],
+  },
+  {
+    trigger: "finance_document_no_truncate",
+    absentOperations: [
+      { port: "books", method: "truncate" },
+      { port: "books", method: "clear" },
+    ],
+  },
+  {
+    trigger: "finance_provider_event_no_truncate",
+    absentOperations: [
+      { port: "books", method: "truncate" },
+      { port: "books", method: "clear" },
+    ],
+  },
+  {
+    trigger: "plan_grant_no_truncate",
+    absentOperations: [
+      { port: "subscription", method: "truncate" },
+      { port: "subscription", method: "clear" },
+    ],
+  },
+  {
+    trigger: "reputation_signal_no_truncate",
+    absentOperations: [
+      { port: "reputation", method: "truncate" },
+      { port: "reputation", method: "clear" },
+    ],
+  },
+  {
+    trigger: "usage_record_no_truncate",
+    absentOperations: [
+      { port: "subscription", method: "truncate" },
+      { port: "subscription", method: "clear" },
+    ],
+  },
+  {
+    trigger: "account_link_no_truncate",
+    absentOperations: [
+      { port: "identity", method: "truncate" },
+      { port: "identity", method: "clear" },
+    ],
+  },
+  {
+    trigger: "account_link_review_case_no_truncate",
+    absentOperations: [
+      { port: "identity", method: "truncate" },
+      { port: "identity", method: "clear" },
+    ],
+  },
   // ---- immediate: the transition rules ----------------------------------
   {
     trigger: "plan_terms_immutable",
@@ -1366,7 +1451,8 @@ describe.skipIf(!url)("trigger parity against the live schema", () => {
     // 26 since 0030 added the finance books' nine (ADR 0029): three no-mutation,
     // chain, reversal target, line agreement, two balance and the reversal mirror.
     // 30 since 0032: two agreement and two no-mutation triggers on the finance documents.
-    expect(live.length, "no triggers read from the catalog: the gate would pass vacuously").toBe(30);
+    // 42 since 0033: one statement-level TRUNCATE guard on each of the twelve append-only tables (F-17c).
+    expect(live.length, "no triggers read from the catalog: the gate would pass vacuously").toBe(42);
     const inventoried = new Set(inventoriedTriggers());
     const unaccounted = live
       .map((trigger) => trigger.trigger)
