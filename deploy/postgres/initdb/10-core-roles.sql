@@ -14,10 +14,19 @@
 --   wasla_core_app    NOSUPERUSER, owns nothing. SELECT/INSERT/UPDATE/DELETE on
 --                     tables and USAGE/SELECT on sequences — no TRUNCATE, no
 --                     TRIGGER, no REFERENCES, no sequence UPDATE (setval), no
---                     CREATE on the schema. BYPASSRLS because every CORE table
---                     has RLS enabled with no policy (deny-by-default, 0006) and
---                     the owner used to pass only by owning. Used by the API and
---                     the relay.
+--                     CREATE on the schema. NOBYPASSRLS since RLS batch 1
+--                     (migration 0035): row-level policies hold it like any
+--                     other role. `idempotency_key` admits only the rows of the
+--                     principal set in `wasla.principal` for the transaction;
+--                     every other table with RLS has a transitional policy that
+--                     admits this role by name until its own batch. Until 0035
+--                     it was BYPASSRLS, which made the policy-less
+--                     deny-by-default of 0006 deny nobody who connects. Used by
+--                     the API and the relay.
+--
+-- Order on an existing host: migrate to 0035 first, then re-run this file.
+-- The other order leaves this role facing policy-less tables, and every
+-- request fails closed until the migration runs.
 --
 -- Run automatically by the postgres image on an EMPTY data directory
 -- (/docker-entrypoint-initdb.d, as POSTGRES_USER, connected to POSTGRES_DB);
@@ -40,7 +49,7 @@ END
 $roles$;
 
 ALTER ROLE wasla_core_owner NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
-ALTER ROLE wasla_core_app NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION BYPASSRLS;
+ALTER ROLE wasla_core_app NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
 
 DO $ownership$
 DECLARE

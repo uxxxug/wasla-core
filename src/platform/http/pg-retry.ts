@@ -1,5 +1,6 @@
 import type { Clock } from "../clock.js";
-import type { Queryable } from "../persistence/postgres.js";
+import type { Pool } from "pg";
+import { PrincipalQueryable, type Queryable } from "../persistence/postgres.js";
 import {
   CLAIM_HORIZON_MS,
   RETENTION_MS,
@@ -100,15 +101,27 @@ function bodyParameter(body: unknown): string | null {
 
 export class PgRetryRecordStore implements RetryRecordStore {
   constructor(
-    private readonly db: Queryable,
+    private readonly pool: Pool,
     private readonly clock: Clock,
   ) {}
+
+  /**
+   * Every statement runs as the record's caller (RLS batch 1, migration 0035).
+   * `idempotency_key` is `FORCE ROW LEVEL SECURITY` with one policy,
+   * `caller = current_setting('wasla.principal', true)`, so the `where caller =`
+   * in each statement below is no longer the only thing between one caller and
+   * another caller's recorded answer: a statement that forgot it would still
+   * see only its own caller's rows.
+   */
+  private as(caller: string): Queryable {
+    return new PrincipalQueryable(this.pool, caller);
+  }
 
   async find(lookup: RetryLookup): Promise<RetryRecordRow | null> {
     // Expiry is a predicate rather than a check the caller makes on the row:
     // an expired record must be indistinguishable from no record, and a router
     // that filtered it afterwards would need a clock of its own to do it.
-    const result = await this.db.query<Selected>(
+    const result = await this.as(lookup.caller).query<Selected>(
       `select ${COLUMNS}
          from idempotency_key
         where caller = $5 and method = $1 and scope = $2 and key = $3 and expires_at > $4`,
@@ -140,7 +153,7 @@ export class PgRetryRecordStore implements RetryRecordStore {
     // previous owner's `complete` and `release` stop matching. When neither
     // applies the `where` is false, nothing is written and nothing is returned,
     // and the state is read below to say why.
-    const claimed = await this.db.query<{ claim_token: string }>(
+    const claimed = await this.as(request.caller).query<{ claim_token: string }>(
       `insert into idempotency_key
          (key, method, scope, request_fingerprint, state, claim_token, claimed_at,
           completed_at, response_status, response_body, created_at, expires_at, caller)
@@ -197,7 +210,7 @@ export class PgRetryRecordStore implements RetryRecordStore {
     // Fenced on the token and on the state. `state = 'claimed'` is not
     // redundant beside the token: it is what makes a second `complete` under a
     // token that is still the row's own a no-op rather than an overwrite.
-    const result = await this.db.query(
+    const result = await this.as(entry.caller).query(
       `update idempotency_key
           set state = 'completed',
               completed_at = $1,
@@ -224,7 +237,7 @@ export class PgRetryRecordStore implements RetryRecordStore {
     // `tests/delete-parity.test.ts` classifies this delete against the catalog.
     // Fenced the same way `complete` is, so a request whose claim was taken
     // over cannot delete the new owner's row out from under it.
-    const result = await this.db.query(
+    const result = await this.as(hold.caller).query(
       `delete from idempotency_key
         where caller = $5 and method = $1 and scope = $2 and key = $3
           and claim_token = $4 and state = 'claimed'`,

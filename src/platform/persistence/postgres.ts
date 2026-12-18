@@ -158,6 +158,64 @@ export class ReadOnlyQueryable implements Queryable {
   }
 }
 
+/**
+ * The setting every row-level policy keyed on a principal reads (migration
+ * 0035, RLS batch 1). Set with `set_config(..., true)`, which is
+ * `SET LOCAL`: it lives until the end of the transaction it was set in and is
+ * gone on the next checkout of the same pooled connection.
+ */
+export const PRINCIPAL_SETTING = "wasla.principal";
+
+/**
+ * A `Queryable` whose every statement runs as one principal, for tables whose
+ * policies admit only that principal's rows.
+ *
+ * Each statement is its own transaction — `begin`, the setting, the statement,
+ * `commit` — because a pooled connection is shared by every request and a
+ * session-level `SET` would carry one caller's identity into the next caller's
+ * query. `set_config` rather than `SET LOCAL` because `SET` takes no bind
+ * parameter, and a principal spliced into SQL text is an injection point.
+ *
+ * An empty principal is refused before any connection is taken: the policy
+ * compares against `current_setting(..., true)`, which is the empty string or
+ * null when nothing is set, and no caller may be allowed to name that.
+ */
+export class PrincipalQueryable implements Queryable {
+  constructor(
+    private readonly pool: Pool,
+    private readonly principal: string,
+  ) {
+    if (principal.length === 0) {
+      throw new Error("a principal-scoped statement needs a principal; the empty string names nobody");
+    }
+  }
+
+  async query<R extends QueryResultRow = QueryResultRow>(
+    text: string,
+    values?: readonly unknown[],
+  ): Promise<QueryResult<R>> {
+    const client = await this.pool.connect();
+    const connection = watchCheckedOut(client);
+    try {
+      await client.query("begin");
+      await client.query("select set_config($1, $2, true)", [PRINCIPAL_SETTING, this.principal]);
+      const result = await client.query<R>(text, values as unknown[] | undefined);
+      await client.query("commit");
+      return result;
+    } catch (error) {
+      try {
+        await client.query("rollback");
+      } catch (rollbackError) {
+        // The original error is the useful one; the rollback's only retires the client.
+        connection.fail(rollbackError);
+      }
+      throw error;
+    } finally {
+      connection.release();
+    }
+  }
+}
+
 /** Timestamps cross the boundary as ISO strings, never as `Date`. */
 export function iso(value: Date | string | null | undefined): string | null {
   if (value === null || value === undefined) return null;

@@ -124,13 +124,13 @@ describe.skipIf(!DATABASE_URL)("runtime and migration roles (F-17)", () => {
     }
   });
 
-  it("neither role is a superuser, and only the runtime role bypasses RLS", async () => {
+  it("neither role is a superuser, and neither bypasses RLS (RLS batch 1, 0035)", async () => {
     const { rows } = await admin.query(
       `select rolname, rolsuper, rolbypassrls, rolcreaterole, rolcreatedb, rolreplication
          from pg_roles where rolname in ('wasla_core_owner', 'wasla_core_app') order by rolname`,
     );
     expect(rows).toEqual([
-      { rolname: "wasla_core_app", rolsuper: false, rolbypassrls: true, rolcreaterole: false, rolcreatedb: false, rolreplication: false },
+      { rolname: "wasla_core_app", rolsuper: false, rolbypassrls: false, rolcreaterole: false, rolcreatedb: false, rolreplication: false },
       { rolname: "wasla_core_owner", rolsuper: false, rolbypassrls: false, rolcreaterole: false, rolcreatedb: false, rolreplication: false },
     ]);
   });
