@@ -109,7 +109,7 @@ of ordering. Expected total with backups and an IPv4 address: about €21 a mont
 |---|---|---|
 | D-0 | H-1…H-4 code is in review | CI green on that commit; `tests/hosting-entry.test.ts` starts the API against Postgres and `/ready` reports `"persistence":"postgres"` |
 | D-1 | Owner orders the VM and adds a fresh SSH key from their own device | Host-key fingerprint read by the owner matches the first connection |
-| D-2 | Install Node 26+ (the image is `node:26-bookworm-slim`), PostgreSQL, create role and database | `psql -c 'select version()'` as the CORE role |
+| D-2 | Install Node 26+ (the image is `node:26-bookworm-slim`, pinned by digest since PR #167 — `scripts/check-image-pins.mjs`), PostgreSQL, create role and database | `psql -c 'select version()'` as the CORE role |
 | D-3 | Deploy the built artefact, run `npm run db:up` | `npm run db:status` shows 23 applied, 0 pending |
 | D-3b | `docker compose -f deploy/compose.yaml up -d` (bundle, 2026-12-04) | Same checks as the CI job `container`: `/ready` = postgres, relay logs four workers |
 | D-4 | Start API and relay as services | `/ready` returns `ready` + `postgres` from inside the host; restart keeps data |
@@ -223,3 +223,8 @@ expects the fail-closed refusal `403 CORE_PERMISSION_MISSING` for `tools.execute
 Before this, the route didn't exist on Core main, Tools got `503
 IDENTITY_UNAVAILABLE`, and the check failed on every Core PR. No hosting setting
 or secret changes.
+
+
+## Image pins (PR #167, 2026-12-17)
+
+Every `FROM` in `Dockerfile` and every `image:` in `deploy/compose.yaml` is pinned `tag@sha256:<digest>`; `scripts/check-image-pins.mjs` (CI `verify`, 10-case self-test) fails on any unpinned reference. Pinned: `node:26-bookworm-slim@sha256:4a580776…ba2f` (×2), `postgres:17@sha256:97fb5337…f1a9` (×2), `caddy:2@sha256:ba5419d5…4ab7`. To move a pin: resolve the new digest from the registry, change tag and digest together, run `node scripts/check-image-pins.mjs`.

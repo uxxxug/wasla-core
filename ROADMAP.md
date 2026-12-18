@@ -5,6 +5,22 @@
 > `docs/governance/DOCUMENTATION_RULE.md`. This file is the Core ledger the gate requires for every
 > implementation change.
 
+## 2026-12-17 — Host bundle: every image pinned by digest, and a gate that keeps it so
+
+**Why:** `deploy/compose.yaml` and `Dockerfile` on main `aa69118` named five images by tag only
+(`postgres:17` for `postgres` and `backup`, `caddy:2` for `proxy`, `node:26-bookworm-slim` for both
+Dockerfile stages). A tag can be moved by the registry, so the image a host pulls is not provably the
+image CI ran; the prom/* images in the same file were already pinned, these were not, and no check
+said so.
+
+**What:** the five references now carry `@sha256:` digests — `postgres:17@sha256:97fb5337…` (the pin
+the `database` job already runs), `caddy:2@sha256:ba5419d5…` and `node:26-bookworm-slim@sha256:4a580776…`
+(what each tag resolved to on Docker Hub on 2026-12-17). New `scripts/check-image-pins.mjs` refuses an
+unpinned `image:` or `FROM`, with a 10-case self-test, run in `verify` as "Host bundle images pinned by
+digest"; documented in `docs/governance/OPS_CI_GATES.md`.
+
+**Measured:** before — `check-image-pins.mjs`: 5 problems; after — every image pinned, self-test 10
+cases, `check-compose-exposure.mjs --self-test` unchanged (9 services).
 ## 2026-12-15 — Rate limiting: socket address and per-address ceiling (audit F-RL-1)
 
 **Why:** measured on `main` `ebfad787`: 500 distinct garbage bearer tokens got 500 of 500 writes,
