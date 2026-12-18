@@ -5,7 +5,7 @@
 > `docs/governance/DOCUMENTATION_RULE.md`. This file is the Core ledger the gate requires for every
 > implementation change.
 
-## 2026-12-18 — ADR 0036 (accepted): RLS contexts are database roles
+## 2026-12-18 — ADR 0036 (proposed): RLS contexts are database roles
 
 **Why:** reviewer round 7. No second table can be closed with `wasla.principal` alone, because `session`,
 `membership` and `trust_relationship` are read before a principal is known or for another principal (the
@@ -28,7 +28,21 @@ and a write policy for it would open writes to `migrate`. The two functions `iss
 gets SELECT of its own rows only. Every write goes through the functions, and no role has DELETE. The
 evidence is that the only writes are `pg-repository.ts:647`/`:680`, from `service.ts:734`/`:793`, and that
 `authenticate` (`service.ts:812-839`) only reads. §10 notes that `principal`/`identity` stay transitional
-for the app, and that an auth SELECT policy does not change the count (46 after `session`). Status: accepted.
+for the app, and that an auth SELECT policy does not change the count (46 after `session`).
+**Round 10 (review on #174, three blockers):** the status goes back to `proposed`, because it is accepted only on
+approval of this PR.
+- (1) The writer gets `FOR SELECT TO wasla_core_session_writer` policies on `session`, `membership`, `principal` and
+  `identity`, because the 0035 transitional policy hides them from any role but the app. The B-42a ceiling fails
+  closed: the issuer must hold `session.issue` in a visible membership, and the target principal must be
+  visible. A migration test drops the writer's `membership` policy and expects a refusal.
+- (2) §5 now lists the reads too (`pg-repository.ts:671`, from `service.ts:775`/`:785`). `revoke_session` does
+  the lookup itself and answers `revoked`, `already_revoked` or `not_found`, and the three-column
+  `updateSession` is replaced.
+- (3) The functions no longer trust `wasla.principal`. The actor is proven by the caller's raw bearer token,
+  hashed in SQL like `hashToken`. A `wasla.principal` that differs from it raises. The limit is stated:
+  this does not protect against code that sees live tokens in transit.
+
+Bootstrap gets an owner-only `bootstrap_issue_session`.
 **Measured:** nothing executable changes. Line references were checked on main `4ee7105e`.
 
 ## 2026-12-18 — Market pin to 8e8a3bf7, a visible nightly heads failure, exact transitional count

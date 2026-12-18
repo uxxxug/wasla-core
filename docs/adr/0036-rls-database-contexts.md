@@ -1,6 +1,6 @@
 # ADR 0036 — RLS contexts are database roles, not settings
 
-**Status:** accepted (reviewer @xuuux-voox, round 8, 2026-12-18; §6 decided as option (b) with a dedicated NOLOGIN owner). Round 7 required "ADR first, no code before it is approved". The code lands in later PRs, each reviewed on its own.
+**Status:** proposed. It becomes accepted only when the reviewer approves this PR on its current head (round 10: the earlier `accepted` line was written before a valid approval). Round 7 required "ADR first, no code before it is approved". The code lands in later PRs, each reviewed on its own.
 **Date:** 2026-12-18
 **Deciders:** identity-access, platform
 **Touches:** migration 0035 (RLS batch 1), `deploy/postgres/initdb/10-core-roles.sql`, `deploy/postgres/roles.sql`, `src/platform/runtime/persistence.ts`, `src/platform/persistence/postgres.ts` (`PRINCIPAL_SETTING`), `docs/hosting-readiness.md` D-4b/D-4c
@@ -57,52 +57,108 @@ setting protects nothing. A role is bounded by its credentials.
    - It gets nothing else: no INSERT, UPDATE or DELETE.
    - `authenticate` writes nothing. Its path, `service.ts:812-839`, holds only reads: `getSessionByTokenHash`,
      `getPrincipal`, `getIdentity` and `listMemberships`.
-5. **Batch 2 is `session`.** It gets FORCE RLS, and the writes on main decide the shape. There are
-   exactly two:
-   - `insertSession` (`src/modules/identity-access/pg-repository.ts:647`), called from `service.ts:734`.
-     It always creates a session for another principal, the one being issued for.
-   - `updateSession` (`pg-repository.ts:680`), called only from `service.ts:793`. The only column that
-     caller changes is `revoked_at`.
+5. **Batch 2 is `session`.** It gets FORCE RLS. Every access to `session` on main `4ee7105e` follows.
 
-   No code path deletes from `session`. The only foreign key is `session_principal_id_fkey`, which is
-   `NO ACTION`, so a principal's deletion does not cascade into it either.
+   | Access | Where | From | Whose row |
+   |---|---|---|---|
+   | insert | `pg-repository.ts:647` | `service.ts:734` (issue) | always another principal's |
+   | update (`token_hash`, `expires_at`, `revoked_at`) | `pg-repository.ts:680` | `service.ts:793` (revoke) | own, or another's with `identity.write` |
+   | select by id | `pg-repository.ts:671` | `service.ts:775` (`revokeSessionAs`) and `:785` (`revokeSession`) | own, or another's with `identity.write` |
+   | select by token hash | `pg-repository.ts:662` | `service.ts:814` (`authenticate`) | not yet known |
 
-   The policies:
+   No code path deletes from `session`. Its only foreign key, `session_principal_id_fkey`, is
+   `NO_ACTION` (`src/platform/persistence/delete-actions.ts:147`).
+
+   The two reads by id are cross-principal for an `identity.write` holder. With an own-rows SELECT policy
+   they would answer 404, and revocation across principals would stop working (round-10 blocker 2).
+   Therefore:
    - **`wasla_core_app`: SELECT of its own rows only.**
      `FOR SELECT TO wasla_core_app USING (principal_id = current_setting('wasla.principal', true))`.
-     The table-level grant is reduced to SELECT: INSERT, UPDATE and DELETE are revoked. Every write
-     goes through the functions in 6.
+     INSERT, UPDATE and DELETE are revoked from it.
+   - **Every cross-principal read and every write goes through the functions in 6.**
+     - `revokeSessionAs` and `revokeSession` stop reading the row themselves. `revoke_session` locates
+       the row and answers `revoked`, `already_revoked` or `not_found`.
+     - The TypeScript pre-check that needs `identity.write` for another principal's session no longer
+       reads that row. It keeps its current rule: if the row is not the caller's own, require
+       `identity.write`. "Not own" now means "not visible under the own-rows policy".
    - **`wasla_core_auth`:** `FOR SELECT TO wasla_core_auth USING (true)`. It reads by `token_hash`.
-   - **DELETE:** no role has a DELETE policy or a DELETE grant on `session`. A delete is refused for
-     every runtime role.
+   - **DELETE:** no role has a DELETE policy or a DELETE grant. A delete is refused for every runtime
+     role.
+   - **`updateSession` is replaced.** `revoke_session` sets `revoked_at` only, so the column grant
+     `UPDATE (revoked_at)` is enough. The three-column update in `pg-repository.ts:680` is removed with
+     it, so nothing in the code writes `token_hash` or `expires_at` after insert (round-10 non-blocking
+     note).
    - The transitional policy on `session` is dropped.
-6. **Decision (reviewer, round 8): cross-principal writes go through two `SECURITY DEFINER` functions.**
-   The owner is a dedicated role, not `wasla_core_owner`.
-   - **Why not `wasla_core_owner`.** With FORCE RLS the owner is itself bound by the policies. A function
-     it owns would be refused, unless the owner were given a write policy, and that policy would also
-     open writes to the `migrate` job.
-   - **The owner role.** `wasla_core_session_writer` is `NOLOGIN`, has no password and no pool, and is
-     `NOSUPERUSER NOBYPASSRLS`. No new credential exists, so the hosting impact in Consequences is
-     unchanged.
-   - **What it holds.** It owns `issue_session(...)` and `revoke_session(session_id)`. It has two
-     policies: `FOR INSERT TO wasla_core_session_writer WITH CHECK (true)`, and `FOR UPDATE` limited by
-     a column grant to `UPDATE (revoked_at)`. It also gets the SELECT it needs to find the row. Nothing
-     else.
-   - **Conditions on both functions:**
-     1. `SET search_path = pg_catalog, public`.
-     2. `REVOKE EXECUTE ... FROM PUBLIC`, then `GRANT EXECUTE ... TO wasla_core_app` only.
-     3. The acting principal is read from `current_setting('wasla.principal', true)`, never taken as a
-        parameter. If it is unset, the function raises.
-     4. The authorization is re-checked in SQL:
-        - the issuer's roles, from `membership`;
-        - the B-42a ceiling (below `platform_admin`, no session for a principal who holds a platform-wide
-          role in any membership), as in `service.ts:704-712`;
-        - for a revocation of another principal's session, `identity.write`, as in `service.ts:776-777`.
+6. **Cross-principal session access goes through `SECURITY DEFINER` functions.** They are owned by a
+   dedicated NOLOGIN role.
+   - **The owner role.** `wasla_core_session_writer`: NOLOGIN, no password, no pool, NOSUPERUSER
+     NOBYPASSRLS. It cannot be `wasla_core_owner`. Under FORCE RLS the owner is bound by the policies,
+     and a write policy for it would also open writes to `migrate` (round 8).
+   - **What the owner role may see (round-10 blocker 1).** Today the transitional policy
+     `USING (current_user = 'wasla_core_app')` (`0035_rls_principal_batch1.sql:77-78`) hides every row
+     of `membership`, `principal` and `identity` from any other role, including a function's owner. The
+     writer therefore gets its own read policies, of the same shape as `wasla_core_auth` in 4:
+     `FOR SELECT TO wasla_core_session_writer USING (true)` on `session`, `membership`, `principal` and
+     `identity`.
+     - These are read policies for a NOLOGIN role that only the functions run as.
+     - They are not the app role's `membership` policy that 7 defers to B-42. The app's access to
+       `membership` stays transitional.
+     - The writer gets two policies on `session`: one for INSERT, and the column grant
+       `UPDATE (revoked_at)` with a `FOR UPDATE` policy.
+   - **The B-42a ceiling fails closed by construction.** The function first requires the issuer to hold
+     `session.issue` in a visible membership. That check is positive: an empty or invisible membership
+     list refuses. The same `USING (true)` policy governs the issuer's rows and the target's rows, so
+     issuer rows that can be seen prove that the target's rows can be seen too. The target principal
+     must also be visible, or the function raises `not found`. A migration test drops the writer's
+     `membership` policy and asserts that issuance is refused, not allowed.
+   - **The functions:**
 
-        A principal may always revoke its own session.
-     5. The TypeScript checks stay. A parity test runs the same matrix of cases through
-        `IdentityService` and through the functions directly. It asserts that both refuse exactly the
-        same cases.
+     | Function | Purpose | Granted to |
+     |---|---|---|
+     | `issue_session(issuer_token, principal_id, channel_type, …)` | create a session | `wasla_core_app` |
+     | `revoke_session(actor_token, session_id)` | revoke a session | `wasla_core_app` |
+     | `bootstrap_issue_session(principal_id, channel_type, …)` | issue with no issuer (see below) | `wasla_core_owner` only |
+
+   - **Conditions on each function:**
+     1. `SET search_path = pg_catalog, public`.
+     2. `REVOKE EXECUTE ... FROM PUBLIC`, then `GRANT EXECUTE` only as in the table above.
+     3. **The actor is proven by a credential, not by a setting (round-10 blocker 3).** `wasla.principal`
+        is a setting that `wasla_core_app` itself controls. The ADR's Context already says such a setting
+        protects nothing against code holding that role. So the functions do not trust it.
+        - `issue_session` and `revoke_session` take the caller's raw bearer token.
+        - They compute `encode(sha256(convert_to(token, 'UTF8')), 'hex')`. This is the same hash as
+          `hashToken` in `src/platform/ids.ts:15`.
+        - They find the session by that hash inside the function, and require it to be active (not
+          revoked, not expired). The principal on that row is the actor.
+        - A compromised holder of `wasla_core_app` can read `token_hash` values (its own-rows policy
+          follows a setting it controls). It cannot turn a hash back into a token. So it can issue or
+          revoke only as a principal whose live token it actually holds.
+        - If `wasla.principal` is set, it must equal the token's principal, or the function raises.
+     4. The authorization is re-checked in SQL from the actor's memberships:
+        - `session.issue` to issue;
+        - the B-42a ceiling, as in `service.ts:704-712`;
+        - `identity.write` to revoke another principal's session (`service.ts:776-777`). Revoking one's
+          own session is always allowed.
+
+        The role-to-permission mapping that SQL needs (`platform_admin` and `service` hold
+        `session.issue`, `src/modules/identity-access/domain.ts:176`) is copied, so it is covered by the
+        parity test.
+     5. The TypeScript checks stay. A parity test runs one matrix of cases through `IdentityService` and
+        through the functions directly. It asserts that both refuse exactly the same cases.
+   - **What this protects, stated plainly.** With 3, the functions protect against logic errors in
+     TypeScript, and against code that holds `wasla_core_app` but not a privileged live token. They do
+     not protect against code that can see live bearer tokens in transit, because a compromised API
+     process sees the tokens of the requests it serves. That limit is accepted here, not hidden. The
+     round-8 wording "the functions protect against compromised app code" is withdrawn.
+   - **Bootstrap.** `npm run bootstrap:credential` (`src/platform/bootstrap/credential.ts:95`) issues
+     the first credential with no issuer, as `system`. It cannot present a token.
+     - It calls `bootstrap_issue_session`, which is granted to `wasla_core_owner` only.
+     - This adds no power: the owner can already `ALTER TABLE session NO FORCE ROW LEVEL SECURITY`.
+     - Which role the bootstrap CLI connects as today is UNVERIFIED. The code PR measures it.
+   - **B-42.** The functions encode today's rule, which is that `session.issue` is unscoped. If the owner
+     narrows it in B-42, the TypeScript check and the SQL check change together, and the parity test
+     enforces that. The design does not wait for B-42, but the narrowing does. Whether the reviewer
+     wants B-42 decided before the code is the reviewer's call.
    - **Rejected:** (a) a narrow login role, which is a new credential with the same power, and (c)
      closing reads only, which leaves writes transitional.
 7. **`membership` stays transitional** until B-42 (who may issue sessions and
@@ -136,7 +192,10 @@ setting protects nothing. A role is bounded by its credentials.
 ## Consequences
 
 - **Hosting.** Two new credentials on the host, `wasla_core_auth` and
-  `wasla_core_relay`. `wasla_core_session_writer` is NOLOGIN and needs none. Recorded in `docs/hosting-readiness.md`. This is not an owner decision,
+  `wasla_core_relay`. `wasla_core_session_writer` is NOLOGIN and needs none.
+- **The API passes the caller's bearer token to the two session functions.** The token is
+  already in memory for the request. It is passed as a bound parameter and never logged. A test
+  asserts that no log line contains it. Recorded in `docs/hosting-readiness.md`. This is not an owner decision,
   but it changes what is prepared on the first deployment.
 - `authenticate` no longer shares a pool with request handling. A bug in a handler
   cannot read sessions by token.
@@ -144,6 +203,8 @@ setting protects nothing. A role is bounded by its credentials.
 
 ## Not decided here
 
-- B-42 (owner).
+- B-42 (owner). Whether it must be decided before the code is the reviewer's call (§6).
+- Server-side logging of the token parameter. PostgreSQL can log bound parameters (`log_parameter_max_length`, `log_min_duration_statement`). The code PR sets `log_parameter_max_length = 0` for `wasla_core_app` (`ALTER ROLE ... SET`) and measures it.
+- Which role the bootstrap CLI connects as today (UNVERIFIED, §6).
 - The principal-to-identity mapping for `trust_relationship`.
 - The relay's exact grants.
