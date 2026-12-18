@@ -5,6 +5,42 @@
 > `docs/governance/DOCUMENTATION_RULE.md`. This file is the Core ledger the gate requires for every
 > implementation change.
 
+## 2026-12-18 — RLS batch 1: `idempotency_key` per principal; the runtime role loses BYPASSRLS
+
+**Review on #171 (round 5), in the same PR:**
+- `PrincipalQueryable` and `PgRetryRecordStore` take a `PrincipalPool`, which `PostgresPool` satisfies, so `backends.ts` passes the pool without `as never`.
+- `10-core-roles.sql` refuses the wrong order. On a database migrated short of `0035_rls_principal_batch1` it stops before any role is touched; an empty database passes. Measured in `tests/runtime-roles.test.ts`. With the check disabled that test fails.
+- Anonymous callers share the owner `anonymous` (0025's behaviour, unchanged): RLS does not separate them. Recorded in THREAT_MODEL TH-19.
+
+**Why:** every CORE table has RLS enabled and no policy (0006 onwards; `CREATE POLICY` appeared 0 times in
+`db/migrations` on main `631a816a`), and `wasla_core_app` — the role of the API and the relay — was BYPASSRLS
+(`deploy/postgres/initdb/10-core-roles.sql:43` on main). For the only role that connects, no policy was ever
+evaluated: deny-by-default denied nobody. The reviewer's plan for round 4: a small first batch of
+principal-owned tables, `FORCE ROW LEVEL SECURITY`, `SET LOCAL wasla.principal` inside each transaction,
+BYPASSRLS removed from the app role, and a behavioural test that one principal cannot see another's rows.
+**Change:** migration `0035_rls_principal_batch1` (and its rollback). Batch 1 is `idempotency_key`: every row
+belongs to one caller (0025) and every statement CORE runs on it names that caller. It is FORCEd and has one
+policy for every command, `caller = current_setting('wasla.principal', true)`; with no setting nothing
+matches. `PgRetryRecordStore` runs each statement through `PrincipalQueryable`
+(`src/platform/persistence/postgres.ts`): `begin`, `set_config('wasla.principal', caller, true)` (SET LOCAL,
+bound as a parameter), the statement, `commit`. Every other table with RLS gets one transitional policy,
+`wasla_core_app_transitional`, `USING/WITH CHECK (current_user = 'wasla_core_app')` — exactly what
+BYPASSRLS gave that role and nothing more; later batches replace it table by table. `10-core-roles.sql`
+now says NOBYPASSRLS. Existing hosts: migrate first, then re-run the roles script (`docs/hosting-readiness.md`
+D-4c). Backups are unaffected: `wasla_backup` stays BYPASSRLS, and the restore runs as the admin.
+**Measured (PostgreSQL 18.7, Node 26.15.1):** `tests/rls-principal-batch1.test.ts` 11/11 as the runtime role:
+the principal sees only its own row, nothing with no principal, 0 rows updated or deleted across principals,
+an insert or update naming another caller refused by row-level security, the setting gone after `commit` on
+the same connection, the store's claim/find/complete/release working. Mutations: policy `USING (true)` → 4
+fail; `PrincipalQueryable` without `set_config` → 5 fail. `tests/runtime-roles.test.ts` 27/27 with
+`rolbypassrls: false`. `npm run test` (suite 2622 passed and 3 skipped; cluster 1/1), `check:governance`,
+`check:migrations`, `check:test-partition`, `check:contracts` all pass. `tests/runtime-table-parity.test.ts`
+counts 34 forward migrations.
+**Not closed:** batch 1 is one table. Every other table is on the transitional policy, which is no stricter
+than BYPASSRLS was; principal policies for the identity, trust, notification and finance tables are later
+batches, each needing the principal to be set inside `PgTransactionBoundary` for its requests. The relay and
+system jobs have no principal and will need an explicit system path when their tables move.
+
 ## 2026-12-15 — CI checks out the consumers from `waslah-app` (audit F-07)
 
 **Why:** `.github/workflows/ci.yml:144`, `:511` and `:518` (main `889ab8f6`) checked out `uxxxug/wasla-market`,
