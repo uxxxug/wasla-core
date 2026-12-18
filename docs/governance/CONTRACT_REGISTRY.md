@@ -75,8 +75,8 @@
 | `GET /metrics` | http | core | v1 | core | عامّ (منصّات التشغيل) | — | — |
 | `GET /ready` | http | core | v1 | core | عامّ (منصّات التشغيل) | — | — |
 | `GET /v1/account-link-review-cases` | http | core | v1 | core (implemented) | لا مستهلك خارجي | — | — |
-| `GET /v1/account-link-review-cases/{review_case_id}` | http | core | v1 | core (implemented) | trust (implemented) | — | trust:`tests/conformance/core-links.test.ts`<br>trust:`tests/core-live/account-links.test.ts` |
-| `GET /v1/account-links/{account_id}` | http | core | v1 | core | market (planned)، trust (planned) | move-pro (test-only) | move-pro:`tests/unit/core-account-link-client.test.ts` |
+| `GET /v1/account-link-review-cases/{review_case_id}` | http | core | v1 | core (implemented) | trust (implemented) | move-pro (test-only) | trust:`tests/conformance/core-links.test.ts`<br>trust:`tests/core-live/account-links.test.ts`<br>move-pro:`tests/unit/core-account-link-client.test.ts` |
+| `GET /v1/account-links/{account_id}` | http | core | v1 | core | market (planned)، trust (planned) | move-pro (test-only) | move-pro:`tests/unit/core-account-link-client.test.ts`<br>move-pro:`tests/core-live/core-account-link-live.test.ts` |
 | `GET /v1/event-deliveries/undelivered` | http | core | v1 | core | لا مستهلك خارجي | — | — |
 | `GET /v1/event-subscriptions` | http | core | v1 | core | لا مستهلك خارجي | market (test-only)، move-pro (test-only)، trust (test-only) | market:`services/delivery/src/__tests__/core-cross-system.integration.test.ts`<br>move-pro:`scripts/live/core-identity-roundtrip-live.ts`<br>move-pro:`scripts/live/core-interop-live.ts` |
 | `GET /v1/fulfillments/{fulfillment_id}` | http | core | v1 | core | لا مستهلك خارجي | market (test-only) | market:`services/delivery/src/__tests__/core-cross-system.integration.test.ts` |
@@ -119,7 +119,7 @@
 | `POST /v1/account-link-review-cases/{review_case_id}/information-request` | http | core | v1 | core (implemented) | لا مستهلك خارجي | — | — |
 | `POST /v1/account-link-review-cases/{review_case_id}/information-response` | http | core | v1 | core (implemented) | لا مستهلك خارجي | — | — |
 | `POST /v1/account-links` | http | core | v1 | core | market (planned)، trust (implemented) | move-pro (test-only) | move-pro:`tests/unit/core-account-link-client.test.ts`<br>trust:`tests/conformance/core-links.test.ts` |
-| `POST /v1/account-links/erase` | http | core | v1 | core | trust (planned)، move-pro (planned) | — | — |
+| `POST /v1/account-links/erase` | http | core | v1 | core | trust (planned)، move-pro (implemented) | — | move-pro:`tests/unit/core-erasure-client.test.ts` |
 | `POST /v1/account-links/unlink` | http | core | v1 | core | market (planned)، trust (planned) | move-pro (test-only) | move-pro:`tests/unit/core-account-link-client.test.ts` |
 | `POST /v1/event-subscriptions` | http | core | v1 | core | لا مستهلك خارجي | market (test-only)، move-pro (test-only)، trust (test-only) | market:`services/delivery/src/__tests__/core-cross-system.integration.test.ts`<br>move-pro:`scripts/live/core-identity-roundtrip-live.ts`<br>move-pro:`scripts/live/core-interop-live.ts` |
 | `POST /v1/event-subscriptions/{subscription_id}/activate` | http | core | v1 | core | لا مستهلك خارجي | — | — |
@@ -130,8 +130,8 @@
 | `POST /v1/geography/countries` | http | core | v1 | core | لا مستهلك خارجي | — | — |
 | `POST /v1/geography/regions` | http | core | v1 | core | لا مستهلك خارجي | — | — |
 | `POST /v1/geography/service-areas` | http | core | v1 | core | لا مستهلك خارجي | — | — |
-| `POST /v1/identities` | http | core | v1 | core | لا مستهلك خارجي | market (test-only)، trust (test-only) | market:`services/delivery/src/__tests__/core-cross-system.integration.test.ts`<br>trust:`tests/core-live/real-core.test.ts`<br>trust:`tests/core-live/identity-events.test.ts` |
-| `POST /v1/legacy-identities/erase` | http | core | v1 | core | move-pro (planned) | — | — |
+| `POST /v1/identities` | http | core | v1 | core | لا مستهلك خارجي | market (test-only)، trust (test-only)، move-pro (test-only) | market:`services/delivery/src/__tests__/core-cross-system.integration.test.ts`<br>market:`packages/core-client/src/__tests__/core.integration.test.ts`<br>trust:`tests/core-live/real-core.test.ts` |
+| `POST /v1/legacy-identities/erase` | http | core | v1 | core | move-pro (implemented) | — | move-pro:`tests/unit/core-erasure-client.test.ts` |
 | `POST /v1/memberships` | http | core | v1 | core | لا مستهلك خارجي | market (test-only)، trust (test-only) | market:`packages/core-client/src/__tests__/core.integration.test.ts`<br>trust:`tests/core-live/account-links.test.ts` |
 | `POST /v1/notification-recipients` | http | core | v1 | core | لا مستهلك خارجي | market (test-only) | market:`services/delivery/src/__tests__/core-cross-system.integration.test.ts` |
 | `POST /v1/notification-recipients/{recipient_id}/deactivate` | http | core | v1 | core | لا مستهلك خارجي | — | — |
@@ -171,6 +171,16 @@
 
 > **تصادمُ الأسماء في X2:** يطابقُ X2 نصَّ المسار، فمسارٌ يحملُ الاسمَ نفسَه في مستودعٍ آخرَ يُقرأُ مرجعًا لـCore. مثالُه `/v1/plans` في Tools (خططُ التنفيذ، لا خططُ الفوترة في Core): كلُّ ملفٍّ في Tools يستدعيه يُدرَجُ في `ignoreReferences` للمدخلِ مع سببِه، كما أُضيفَ `tests/http-malformed-target.test.ts` بعدَ Tools #29 (2026-12-16). الإدراجُ يخصُّ ملفًّا بعينِه، فمرجعٌ حقيقيٌّ لـCore في ملفٍّ آخرَ يبقى مرصودًا.
 
+> **مراجعُ Move Pro #63 (2026-12-16):** دمجُ `waslah-app/move-pro#63` (`d0d5dd59`، WR-87) أضافَ إلى Move Pro عميلَ ربطِ الحساباتِ ووظيفةَ CI `core-live-account-links` ضدَّ Core حقيقيّ، فأفشلَ X2 فحصَ «Contract registry» على main عندَ `1c8abd5` بـ11 مرجعًا غيرَ معلَن. أُعلِنَت كما هي دونَ تغييرِ أيِّ حالةٍ قائمة:
+> - أُضيفَ اختبارا Move Pro إلى طرفٍ `test-only` في `GET /v1/account-links/{account_id}`، وإلى طرفٍ `test-only` جديدٍ في `GET /v1/account-link-review-cases/{review_case_id}`. العميلُ يقرأُ الحالةَ خلفَ `MOVE_CORE_ACCOUNT_LINKS`، وهي مُعطَّلةٌ افتراضًا.
+> - أُدرِجَت في `ignoreReferences` مع سببِها: سكربتُ `scripts/ci/core-live-up.sh` الذي يبذرُ Core مؤقّتًا (`POST /v1/identities` و`/v1/memberships` و`/v1/sessions`)؛ ودورُ المراجِعِ في الاختبارِ الحيّ (`…/assign` و`…/decision` و`GET /v1/sessions/current`)؛ والثابتُ البادئةُ لـ`GET /v1/account-link-review-cases`؛ وتعليقُ الهجرةِ في `POST /v1/account-links`.
+
+> **مرجعُ Market #79 (2026-12-17):** دمجُ `waslah-app/market#79` (`4f283dfa`، CLM-0783) أضافَ إلى `packages/core-client/src/__tests__/core.integration.test.ts` الاختبارَ S18b، وهو يستدعي `POST /v1/identities` على السلكِ مباشرةً (بلا إعادةِ محاولة) ليثبتَ أنّ أوّلَ تواصلٍ متزامنٍ لا يُجيبُ 5xx. فأفشلَ X2 بمرجعٍ واحدٍ غيرِ معلَن. أُضيفَ الملفُّ إلى `tests` في طرفِ Market القائمِ (`test-only`)؛ لم تتغيّر حالةُ الطرفِ ولا ملفُّ العقد.
+
+> **مراجعُ Tools #34 وMove Pro #81 (2026-12-17):** بعدَ دمجِ `waslah-app/tools#34` (`616c10c1`) و`waslah-app/move-pro#81` (`a3a7c575`) فشلَ X2 بـ14 مرجعًا غيرَ معلَن (التشغيل 50119104333).
+> - Tools: `tests/production-fail-closed.test.ts` يستدعي مسارَ Tool Plane نفسِه `/v1/plans/:id/runs`، فأُضيفَ إلى `ignoreReferences` في `GET /v1/plans/{plan_id}` (تصادمُ الأسماء أعلاه).
+> - Move Pro: صارَ طرفُ Move Pro في `POST /v1/account-links/erase` و`POST /v1/legacy-identities/erase` ‏`implemented` بدليلِ `core-erasure-client.ts` والهجرة `20261227100000`؛ الإرسالُ خلفَ `MOVE_CORE_ERASURE=enabled` المطفأ افتراضيًّا، وتفعيلُه قرارُ مالك. واختبارُ `tests/core-live/core-erasure-live.test.ts` طرفٌ `test-only` في `POST /v1/identities` (يبذرُ هويّةً فقط). ومطابقاتُ `/v1/account-links/erase` في `POST /v1/account-links` و`GET /v1/account-links/{account_id}` وسجلُّ الحدودِ النثريّ في `ignoreReferences` مع سببِها.
+
 ## ٤. الفجوات المعلنة
 
 هذه الفجوات مسجّلة أيضًا في `contracts/registry.json` بحالة غير `implemented` مع `note`، فلا تختفي من السجل دون تغيير في الشفرة.
@@ -178,7 +188,8 @@
 - **`core.identity.verified` → Trust: مُغلقة (2026-12-11).** Trust يستهلك تسليم Core الموقَّع (HMAC) عبر `POST /v1/events/core` باسم المشترك `wasla-trust` (wasla-trust PR #59، `afb2a3a2`)، ويختبره ضد Core حقيقي في CI. v1 لا يحمل إبطالًا أو تعليقًا للهوية: لا عملية في Core تعلّق هوية اليوم، وإن أُضيفت فستكون عقدًا جديدًا (`core.identity.suspended`/`reinstated`) لا تعديلًا على v1.
 - **مُصدر `market.review.rated`/`market.review.retracted` في Market:** الأول له باني مغلّف دون مسار إنتاج يصدره، والثاني غير مبني. مستهلك Core مبني.
 - **مدفوعات مزوّدي Move Pro (W-7، DEP-CORE-002):** مستهلك Core مبني (الترحيل 0024، `docs/settlement.md`)؛ مُنتِج Move Pro مُخطَّط. التسوية إلى الحساب البنكي ورسوم المزوّد والعمولات غير منمذجة ولا عقد لها بعد.
-- **Move Pro:** لا اختبار تشغيلي آلي ضد Core حقيقي في CI (السكربتات الحيّة يدوية). هجرات `deferred/core-integration` لا تُطبّق في الإنتاج.
+- **Move Pro:** لا اختبار تشغيلي آلي ضد Core حقيقي في CI (السكربتات الحيّة يدوية). هجرات `deferred/core-integration` لا تُطبّق في الإنتاج. **تحديث (2026-12-16):** صارَ في CI لدى Move Pro وظيفةُ `core-live-account-links` (Move Pro #63) تشغّلُ `tests/core-live/core-account-link-live.test.ts` ضدَّ خادمِ Core حقيقيّ، وتقتصرُ على مسارِ ربطِ الحسابات.
 - **قراءة الهوية غير محصورة بالمنظمة:** أي خدمة تحمل `identity.read` تقرأ أي هوية. يلزم قرار مالك (حصر بالمنظمة أو بالعلاقة) قبل أن يستهلكها مستهلك ثانٍ.
 - **دقة X4:** المقارنة الآن دلالية لكل عملية HTTP على حدة (بعد حل `$ref`) ولكل مخطط حدث مع الغلاف، وتُهمَل التعديلات الوصفية (`description`/`summary`/`examples`). أي تغيير غير وصفي في عملية يستعملها المستهلك — حتى الإضافي — يُلزمه برفع التثبيت أو بإعفاء مؤقت مبرَّر.
 - **إعفاءُ النسخةِ المنقولةِ في Move Pro (`vendored`، `docs/contracts/core/transport/core-v1.yaml`): أُزيل (2026-12-15).** أعادَ Move Pro #69 (`a28d680b`) نسخَ الملفِّ فطابقَ رأسَ Core بايتيًّا، فصارَ الإعفاءُ غيرَ مستعملٍ وأفشلَ X3 كلَّ PR في Core. يبقى إعفاءُ تثبيتِ Tools (`pin`) لأنّه ما زالَ يطابق، وينتهي في 2026-12-27.
+- **إعفاءُ النسخةِ المنقولةِ في Move Pro (`vendored`، `coreSha` `1e817af5`، ADR 0035): أُزيل (2026-12-16).** أعادَ Move Pro #83 (دُمج `814c45ff`) نسخَ الملفِّ عند Core `38d4275`، فطابقَ رأسَ Core `1e1575d` بايتيًّا (blob `1980249`)، فصارَ الإعفاءُ غيرَ مستعملٍ وأفشلَ X3 كلَّ PR في Core (مثلًا #154، run 49832567013). يبقى إعفاءُ تثبيتِ Trust (`pin`، `POST /v1/account-links/erase`) لأنّه ما زالَ يطابق، وينتهي في 2026-12-30. كلُّ طلبٍ يضيفُ إعفاءً مؤقتًا يحتاج طلبًا لاحقًا يزيله بعد أن يلحق المستهلك؛ X3/W يُفشل الإعفاءَ غير المستعمل عمدًا.

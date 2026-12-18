@@ -12,7 +12,7 @@ Nothing here is deployed; no server has been ordered.
 | Runtime | Node.js ≥ 20 (`engines.node`) | `package.json` |
 | Database | PostgreSQL; CI runs 17 (`postgres:17` pinned by digest), the suite also passes on 18 (measured 2026-12-08, §8) | `.github/workflows/ci.yml` |
 | Schema | 23 migrations (through `0023_trust_network`), applied with `npm run db:up` (`scripts/db-migrate.mjs`) | `db/migrations/` |
-| Process config | `PORT` (8080), `DATABASE_URL`, `NODE_ENV`, `SAMPLE_INTERVAL_MS` (15000) on the API; `OUTBOX_RELAY_INTERVAL_MS` (1000) on the relay | `src/server.ts`, `src/relay.ts` |
+| Process config | `PORT` (8080), `DATABASE_URL` (API and relay: `wasla_core_app`; migrations: `wasla_core_owner`; never the superuser — D-4b), `NODE_ENV`, `SAMPLE_INTERVAL_MS` (15000) on the API; `OUTBOX_RELAY_INTERVAL_MS` (1000) on the relay | `src/server.ts`, `src/relay.ts` |
 | Payments config | `WASLA_PAYMENTS_MODE` (unset/`disabled` by default; only `sandbox` is accepted) and per-book provider keys `WASLA_PAYMENTS_<BOOK>_<PROVIDER>_SECRET_KEY` / `…_WEBHOOK_SECRET`. `startHttp` parses them before listening: `production`/`live` modes or any `sk_live_` value refuse start-up; an unconfigured (book, provider) answers 503 `unavailable` while documents and reconciliation keep working. Production payments need owner approval and real provider contracts (ADR 0029) | `src/modules/payments/config.ts`, `src/platform/runtime/http.ts` |
 | Network | `/ready` and `/metrics` must stay off the public internet (B-5); only the API routes are exposed | `src/app.ts` |
 | Outbound | No channel adapter ships; notifications end `failed` with `channel_adapter_not_configured` until one is wired | `createCoreApp` |
@@ -113,6 +113,9 @@ of ordering. Expected total with backups and an IPv4 address: about €21 a mont
 | D-3 | Deploy the built artefact, run `npm run db:up` | `npm run db:status` shows 23 applied, 0 pending |
 | D-3b | `docker compose -f deploy/compose.yaml up -d` (bundle, 2026-12-04) | Same checks as the CI job `container`: `/ready` = postgres, relay logs four workers |
 | D-4 | Start API and relay as services | `/ready` returns `ready` + `postgres` from inside the host; restart keeps data |
+| D-4b | Separate the runtime role from the owner (F-17d, 2026-12-16). Fresh compose host: automatic through `deploy/postgres/initdb/`. Existing host: as a superuser in the CORE database run `psql -v ON_ERROR_STOP=1 -f deploy/postgres/initdb/10-core-roles.sql`, then `ALTER ROLE wasla_core_owner LOGIN PASSWORD '…'` and `ALTER ROLE wasla_core_app LOGIN PASSWORD '…'`; point `migrate` at the owner and API/relay at the app | `select usename, usesuper from pg_stat_activity join pg_user using (usesysid) where application_name like 'wasla-core-%'` shows only `wasla_core_app` / `f`; as the app `set session_replication_role = replica` and `truncate audit_entry` are refused |
+| D-4c | RLS batch 1 (migration 0035, 2026-12-18): the runtime role is NOBYPASSRLS. Fresh compose host: automatic (roles first, then `migrate`). Existing host: run `npm run db:up` as `wasla_core_owner` FIRST, then re-run `deploy/postgres/initdb/10-core-roles.sql` as a superuser. The other order leaves `wasla_core_app` facing policy-less tables and every request fails closed until the migration runs. Rollback: re-run the pre-0035 roles script (BYPASSRLS), then `npm run db:down` | `select rolbypassrls from pg_roles where rolname = 'wasla_core_app'` is `f`; `select relforcerowsecurity from pg_class where relname = 'idempotency_key'` is `t`; no table with `relrowsecurity` lacks a row in `pg_policy`; a retried `POST` with an `Idempotency-Key` still answers from its record · **The order is enforced, not only documented:** on a database migrated short of `0035_rls_principal_batch1`, `10-core-roles.sql` stops with an error before touching any role. An empty database passes. Measured in `tests/runtime-roles.test.ts`. |
+| D-4d | Planned, not yet in code (ADR 0036, proposed): RLS contexts as separate roles. The first deployment after it lands needs two more credentials, `wasla_core_auth` (read-only, used only by `authenticate`) and `wasla_core_relay` (the relay). Each gets its own `DATABASE_URL` and password. `wasla_core_session_writer` (owner of the session-write functions) is NOLOGIN and needs no credential. Not an owner decision. **Order on an existing host (ADR 0036 §6):** run `deploy/postgres/initdb/15-core-session-functions.sql` as the superuser, then `npm run db:up`, then `10-core-roles.sql` again. A fresh compose host does this automatically (initdb `10`, `15`, then `migrate`). The batch-2 migration refuses to run without `15` | none until the code lands; then `pg_stat_activity` shows each process on its own role |
 | D-5 | Expose the API only | From outside: API answers, `/ready` and `/metrics` do not |
 | D-6 | Load test on authenticated routes | Recorded RSS, CPU and p99 against agreed ceilings |
 | D-7 | Backup and isolated restore drill | Restored row counts match; timings recorded |
@@ -134,6 +137,7 @@ executed on each push by the CI job `container`, on a throwaway runner:
 | Restart keeps data | identity written, API+relay+Postgres restarted, same call answers `created:false` |
 | Backup and restore | `deploy/backup/backup.sh` (encryption mandatory: refuses without an age recipient), the artefact is not a plaintext `PGDMP`, `deploy/restore-drill.sh` decrypts and restores into a scratch database, per-table counts and checksums equal the manifest |
 | Observability | profile `observability`: Prometheus scrapes the API and sees the backup it just took (`wasla_backup_last_success_timestamp_seconds`), 13 alert rules loaded, Alertmanager attached |
+| Runtime is not the superuser (F-17d) | `pg_stat_activity` shows the API and relay as `wasla_core_app`, not superuser; `audit_entry` owned by `wasla_core_owner`; the app is refused `session_replication_role`, `DISABLE`/`DROP TRIGGER`, `TRUNCATE`; the owner is refused `session_replication_role` |
 | First tenant and MARKET credential | `organization-main.js` then `bootstrap/main.js --service-name wasla-market` |
 
 What it does not prove: anything about the real VM (D-1 is the owner's order),
@@ -145,6 +149,12 @@ mandatory encryption, a read-only backup role (`deploy/postgres/roles.sql`),
 write-once replication and verified restore. The separate CI job `backup-dr`
 runs the multi-site drill (`deploy/backup/dr-drill.sh`) and `integration-stack`
 boots CORE with Trust and Tools (`docs/integration-matrix.md` §3).
+
+2026-12-17: `integration-stack` starts Tools with `WASLA_EVIDENCE_STORE=off` and checks that
+Tools reports the opt-out. Tools #33 made production refuse to start without its evidence store
+(a WASLA host directory plus an S3 Object Lock WORM bucket), and CI has no WORM bucket. This is a
+CI posture only. A hosted Tools must not use the opt-out; the WORM provider, location and
+retention are owner decisions (not taken here).
 
 2026-12-13: the drill's tampered-ciphertext control now flips every bit of
 byte 200 and asserts that the byte changed. It used to write a fixed `X`,
