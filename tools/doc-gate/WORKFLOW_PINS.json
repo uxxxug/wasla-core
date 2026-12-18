@@ -1,16 +1,18 @@
 {
 	"version": 1,
-	"about": "Pinned gate workflows (DOCUMENTATION_RULE.md §4, ADR 0023 amendment 2). Read by tools/doc-gate/integrity.mjs from the BASE branch. To change a pinned workflow: PR 1 adds the new sha256 here (category gates, with docs); PR 2 changes the workflow. Remove superseded hashes in a later PR. · `verifier` pins the judge's own source (integrity.mjs 1.2.0+); read from the base branch like `pinned`.",
+	"about": "Pinned gate workflows (DOCUMENTATION_RULE.md §4, ADR 0023 amendment 2). Read by tools/doc-gate/integrity.mjs from the BASE branch. To change a pinned workflow: PR 1 adds the new sha256 here (category gates, with docs); PR 2 changes the workflow. Remove superseded hashes in a later PR. · `verifier` pins the judge's own source (integrity.mjs 1.2.0+); read from the base branch like `pinned`. 2026-12-15: two hashes authorise the `Canonical policy` comment in both gate workflows naming `waslah-app/core` instead of the transferred slug `uxxxug/wasla-core` (audit F-07); byte-identical to the files Move Pro approves in its #71 (companion step-2 PR).",
 	"pinned": {
 		".github/workflows/doc-gate.yml": [
 			"7dbfc9eeecff7034aaf5646a4c81f83d2b09a9afe8919e9351379b5672cd7937",
 			"7709994ad6faaf5fdcfadf6dcb8347e81c81a26919cd47bd1a0c38487391b73b",
-			"e15af31162f399c6cce98f40bb7d8c5bb3dec5e4e01da0982646ae4ce7de0fdd"
+			"e15af31162f399c6cce98f40bb7d8c5bb3dec5e4e01da0982646ae4ce7de0fdd",
+			"857e39710859be4f58fb0d1a0c2e08491502daf1f434c07f90781071d6669204"
 		],
 		".github/workflows/doc-gate-integrity.yml": [
 			"0a3ea2a3456ac1ddec05c1fda481c466675c0740dfaf36243969c62fc9f3bfde",
 			"1e1c4a3984ffdeb89c0d3a3caa8ede30f8526c9cbbea5bbf3fbd4799afc69162",
-			"80842907a820c0631a3a6fd9d7a0f822a13f82079a6fbf4410e72099225bf902"
+			"80842907a820c0631a3a6fd9d7a0f822a13f82079a6fbf4410e72099225bf902",
+			"fceba6cc043146fce5c6a2ce32e49a8a31250806ae02197323cf569f824ae9f9"
 		]
 	},
 	"genuine": {

@@ -201,6 +201,25 @@ and checks the key is absent first, failing with a named collision rather than
 a wrong verdict. To reproduce an order dependence, run the two files with
 `--no-file-parallelism` in the suspected order. See `docs/foreign-key-parity.md`.
 
+## Runtime roles run in the suite pass, in their own database
+
+`tests/runtime-roles.test.ts` (F-17d, 2026-12-16) creates `<db>_runtime_roles`, migrates it as
+the connecting superuser, applies `deploy/postgres/initdb/10-core-roles.sql` and asserts what
+`wasla_core_app` and `wasla_core_owner` can and cannot do. It changes cluster-wide roles, so it
+needs a superuser `DATABASE_URL` and skips without one; it never touches the worker database. The
+three compose-wiring cases read `deploy/compose.yaml` and run without a database.
+
+## RLS batch 1 runs in the suite pass, as the runtime role without logging in
+
+`tests/rls-principal-batch1.test.ts` (migration 0035, 2026-12-18) creates `<db>_rls_batch1`, migrates it
+as the connecting superuser and grants `wasla_core_app` the DML `10-core-roles.sql` grants, in that
+database only. It enters the role with `-c role=wasla_core_app` (`SET ROLE`) instead of logging in,
+because login roles are cluster-wide and `tests/runtime-roles.test.ts` sets their passwords in the same
+pass: two files setting one role's password concurrently would race. Row security is decided by
+`current_user`, which `SET ROLE` changes, so the measurement is the same. The only cluster-wide
+statements are an absent-only `CREATE ROLE` that tolerates its twin and `ALTER ROLE ... NOBYPASSRLS`,
+the value `10-core-roles.sql` sets. It skips without a superuser `DATABASE_URL`.
+
 ## The cluster file's rollback loop cap must exceed the migrations after 0011
 
 `tests/migration-0011-lifecycle.test.ts` rolls the schema back one migration at a
