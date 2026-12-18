@@ -18,6 +18,8 @@ import {
   rateLimited,
   rateLimitHeaders,
   subjectFor,
+  ceilingSubjectFor,
+  type ClientOrigin,
   type RateLimiter,
 } from "./rate-limit.js";
 import {
@@ -153,6 +155,12 @@ interface Route<A> {
 export interface RouterOptions<A> {
   metrics?: MetricsRegistry;
   rateLimiter?: RateLimiter;
+  /**
+   * Proxy addresses or CIDR ranges (`CORE_TRUSTED_PROXIES`, parsed into a
+   * `BlockList`) whose forwarding headers the limiter believes (F-RL-1). Empty by default: a direct caller's `x-forwarded-for` is ignored
+   * and its socket address is what it is limited by.
+   */
+  trustedProxies?: readonly string[];
   authenticator: Authenticator<A>;
   /**
    * Where answers to keyed requests are recorded. Required, for the reason
@@ -342,6 +350,13 @@ export class Router<A = unknown> {
     url: string;
     body?: unknown;
     headers?: RawHeaders;
+    /** The socket's remote address; absent for an in-process caller. */
+    peer?: string;
+    /**
+     * Set by `nodeListener` for every request that came in on a socket, so a
+     * missing `peer` there means "unknown", not "in-process" (F-RL-1b).
+     */
+    network?: boolean;
   }): Promise<HandlerResult> {
     const started = Date.now();
     const url = new URL(input.url, "http://core.local");
@@ -401,9 +416,30 @@ export class Router<A = unknown> {
     const rateClass = rateClassFor(input.method, matched ? matched.route.template : null);
     let rateHeaders: Record<string, string> = {};
     if (this.options.rateLimiter && rateClass !== null) {
-      const subject = subjectFor(headers);
+      const origin: ClientOrigin = {
+        ...(input.peer !== undefined ? { peer: input.peer } : {}),
+        ...(input.network === true ? { network: true } : {}),
+        trustedProxies: this.options.trustedProxies ?? [],
+      };
+      const subject = subjectFor(headers, origin);
 
-      const decision = await this.options.rateLimiter.check(subject, rateClass);
+      let decision = await this.options.rateLimiter.check(subject, rateClass);
+      let limitedKind = subject.kind;
+      // A credential request is also counted against its address's ceiling
+      // (F-RL-1), so rotating garbage tokens cannot mint unlimited budgets.
+      // Checked after the credential bucket, and only when that allowed it, so
+      // a refused request does not also spend ceiling.
+      if (decision.allowed && subject.kind === "credential") {
+        const ceiling = await this.options.rateLimiter.check(
+          ceilingSubjectFor(headers, origin),
+          rateClass,
+          this.options.rateLimiter.ceilingLimit(rateClass),
+        );
+        if (!ceiling.allowed) {
+          decision = ceiling;
+          limitedKind = "network";
+        }
+      }
       rateHeaders = rateLimitHeaders(decision);
       if (!decision.allowed) {
         const error = rateLimited(decision);
@@ -424,7 +460,7 @@ export class Router<A = unknown> {
         );
         this.options.metrics?.increment("core_http_rate_limited_total", {
           rate_class: rateClass,
-          subject_kind: subject.kind,
+          subject_kind: limitedKind,
         });
         return {
           status: error.status,
@@ -787,6 +823,14 @@ export class Router<A = unknown> {
   /** Node http adapter. */
   nodeListener() {
     return async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
+      // F-RL-1b: once a client resets the connection Node reports
+      // `remoteAddress` as `undefined`, and the limiter used to read that as an
+      // in-process caller and believe the client's own `x-forwarded-for`. Read
+      // before the body is awaited, but that is not enough on its own: a reset
+      // that lands before this listener runs is already undefined here
+      // (measured). `network: true` is the guard — an unknown network peer
+      // shares the `unattributed` bucket and its headers are never read.
+      const peer = req.socket.remoteAddress;
       const chunks: Buffer[] = [];
       for await (const chunk of req) chunks.push(chunk as Buffer);
       const raw = Buffer.concat(chunks).toString("utf8");
@@ -816,6 +860,8 @@ export class Router<A = unknown> {
         url: req.url ?? "/",
         body,
         headers: req.headers,
+        ...(peer !== undefined ? { peer } : {}),
+        network: true,
       });
       // A string body is written as-is: the metrics exposition is text, not
       // JSON, and wrapping it in quotes would make it unparseable by every
