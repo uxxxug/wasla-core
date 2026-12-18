@@ -119,6 +119,36 @@ setting protects nothing. A role is bounded by its credentials.
      | `revoke_session(actor_token, session_id)` | revoke a session | `wasla_core_app` |
      | `bootstrap_issue_session(principal_id, channel_type, …)` | issue with no issuer (see below) | `wasla_core_owner` only |
 
+   - **Who makes the writer the owner (round-11 blocker 4).** The migrate job connects as
+     `wasla_core_owner` (`deploy/compose.yaml:66`). That role is `NOSUPERUSER NOCREATEDB NOCREATEROLE`
+     (`deploy/postgres/initdb/10-core-roles.sql:78`), and `:88` revokes `CREATE` on `public` from PUBLIC.
+     `ALTER FUNCTION ... OWNER TO` requires the caller to be able to `SET ROLE` to the new owner, and that
+     role to have `CREATE` on the schema, unless the caller is a superuser. Decision:
+     - The batch-2 migration creates the three functions as `wasla_core_owner`, which owns them at that point.
+     - `10-core-roles.sql` runs as the superuser after the migration (the D-4c order already in force).
+       It moves exactly these three signatures to `wasla_core_session_writer`.
+     - **No role is granted membership in `wasla_core_session_writer`:** no `GRANT ... TO`, with or without `SET`/`INHERIT`.
+       `wasla_core_session_writer` gets no `CREATE` on any schema.
+       - Rejected: `GRANT wasla_core_session_writer TO wasla_core_owner WITH INHERIT FALSE, SET TRUE`
+         plus `GRANT CREATE ON SCHEMA public TO wasla_core_session_writer`. It would let the owner become the writer, and
+         give the writer a right to create objects that the functions never need.
+     - Measured on PostgreSQL 18.7, on a throwaway database with the same attributes:
+       - The owner role's `ALTER FUNCTION f() OWNER TO writer` fails with `must be able to SET ROLE "writer"`.
+       - The superuser's succeeds, while `has_schema_privilege(writer,'public','CREATE')` is false.
+       - A login member of the app role gets `permission denied to set role` for `SET ROLE writer`.
+       - A login member of the owner role gets the same.
+       - The schema owner can `DROP` the writer-owned function but not `CREATE OR REPLACE` it (`must be owner`).
+     - **Consequence for later migrations:** a migration can't edit these functions in place. A change is a
+       drop and recreate as the owner, followed by the superuser step. Until that step runs, a function owned
+       by `wasla_core_owner` has no policy on the FORCE tables and refuses every write, so the failure is closed.
+       `10-core-roles.sql` ends with an assertion: if any of the three signatures exists and is not owned by
+       `wasla_core_session_writer`, it raises.
+     - **Tests in the code PR:**
+       - `pg_auth_members` has no row with `roleid = wasla_core_session_writer`;
+       - `SET ROLE wasla_core_session_writer` fails from a login of every runtime role (`wasla_core_app`,
+         `wasla_core_auth`, `wasla_core_relay`, `wasla_core_owner`, `wasla_backup`);
+       - `has_schema_privilege('wasla_core_session_writer', 'public', 'CREATE')` is false;
+       - the writer owns exactly the three signatures and nothing else.
    - **Conditions on each function:**
      1. `SET search_path = pg_catalog, public`.
      2. `REVOKE EXECUTE ... FROM PUBLIC`, then `GRANT EXECUTE` only as in the table above.
@@ -139,6 +169,11 @@ setting protects nothing. A role is bounded by its credentials.
         - the B-42a ceiling, as in `service.ts:704-712`;
         - `identity.write` to revoke another principal's session (`service.ts:776-777`). Revoking one's
           own session is always allowed.
+        - **The order in `revoke_session` matches `service.ts:775-779` (round-11 note).** The lookup is
+          first restricted to the actor's own sessions. If none matches, the actor must hold `identity.write`
+          before the function looks further, and only then can it answer `not_found`. Without that right
+          the answer is `forbidden`, never `not_found`. So a caller without `identity.write` cannot learn
+          whether another principal's session id exists.
 
         The role-to-permission mapping that SQL needs (`platform_admin` and `service` hold
         `session.issue`, `src/modules/identity-access/domain.ts:176`) is copied, so it is covered by the
@@ -157,8 +192,8 @@ setting protects nothing. A role is bounded by its credentials.
      - Which role the bootstrap CLI connects as today is UNVERIFIED. The code PR measures it.
    - **B-42.** The functions encode today's rule, which is that `session.issue` is unscoped. If the owner
      narrows it in B-42, the TypeScript check and the SQL check change together, and the parity test
-     enforces that. The design does not wait for B-42, but the narrowing does. Whether the reviewer
-     wants B-42 decided before the code is the reviewer's call.
+     enforces that. The design does not wait for B-42, but the narrowing does. The reviewer (round 11)
+     confirmed that B-42 is not a precondition for the code, under the three conditions listed in "Not decided here".
    - **Rejected:** (a) a narrow login role, which is a new credential with the same power, and (c)
      closing reads only, which leaves writes transitional.
 7. **`membership` stays transitional** until B-42 (who may issue sessions and
@@ -179,6 +214,22 @@ setting protects nothing. A role is bounded by its credentials.
      roles.
    - `20-core-role-passwords.sh` sets passwords for `wasla_core_auth` and `wasla_core_relay` from the
      environment, and only when the variable is present.
+   - **The `$ownership$` loop (`10-core-roles.sql:106-116`) excludes the three session functions
+     (round-11 blocker 5).** Today the loop gives every non-extension function in `public` to
+     `wasla_core_owner`. The file is re-run, so without an exclusion a re-run would silently move
+     `issue_session`, `revoke_session` and `bootstrap_issue_session` back to the owner.
+     - The function loop gets `AND p.oid::regprocedure::text NOT IN (<the three signatures>)`.
+     - A separate block after the loop gives those three to `wasla_core_session_writer`, then runs the assertion above.
+     - The list of signatures lives in one place in the file. A test runs the whole file twice against a migrated database. After each run it asserts:
+       - the writer owns the three functions;
+       - no other object is owned by the writer;
+       - the transitional count is unchanged.
+   - **Logging of the token parameter.** `log_parameter_max_length` and `log_parameter_max_length_on_error`
+     are superuser-only settings. Measured: `ALTER ROLE ... SET` as `wasla_core_owner` fails with
+     `permission denied`. So they are set in `10-core-roles.sql`, not in a migration:
+     `ALTER ROLE wasla_core_app SET log_parameter_max_length = 0` and
+     `ALTER ROLE wasla_core_app SET log_parameter_max_length_on_error = 0`, both explicit. A test reads
+     `pg_db_role_setting` for both values.
    - The `$order$` guard is extended to the batch-2 migration. A database migrated
      short of it stops the file before any role is touched, exactly as for 0035.
 10. **Expected transitional count after each batch.**
@@ -203,8 +254,12 @@ setting protects nothing. A role is bounded by its credentials.
 
 ## Not decided here
 
-- B-42 (owner). Whether it must be decided before the code is the reviewer's call (§6).
-- Server-side logging of the token parameter. PostgreSQL can log bound parameters (`log_parameter_max_length`, `log_min_duration_statement`). The code PR sets `log_parameter_max_length = 0` for `wasla_core_app` (`ALTER ROLE ... SET`) and measures it.
+- B-42 (owner). Reviewer, round 11: it need not be decided before the code, on three conditions:
+  - no policy for `wasla_core_app` is added on `membership`;
+  - the SQL check encodes today's rule unchanged;
+  - the parity test binds the TypeScript and SQL layers.
+
+  The narrowing itself is the owner's decision.
 - Which role the bootstrap CLI connects as today (UNVERIFIED, §6).
 - The principal-to-identity mapping for `trust_relationship`.
 - The relay's exact grants.

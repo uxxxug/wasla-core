@@ -43,6 +43,15 @@ approval of this PR.
   this does not protect against code that sees live tokens in transit.
 
 Bootstrap gets an owner-only `bootstrap_issue_session`.
+**Round 11 (review on #174, two new blockers):**
+- (4) Ownership. The migration creates the functions as `wasla_core_owner`. `10-core-roles.sql`, run as the
+  superuser after the migration, moves them to the writer. The writer has no members and no `CREATE`. This was
+  measured on PostgreSQL 18.7: the owner's `ALTER FUNCTION ... OWNER TO` fails, and `SET ROLE` to the writer
+  fails from app and owner logins.
+- (5) The `$ownership$` loop excludes the three signatures, and a test runs the file twice.
+
+The logging settings move to `10-core-roles.sql`, because they are superuser-only, and both are set explicitly. `revoke_session`
+checks `identity.write` before it can answer `not_found`.
 **Measured:** nothing executable changes. Line references were checked on main `4ee7105e`.
 
 ## 2026-12-18 — Market pin to 8e8a3bf7, a visible nightly heads failure, exact transitional count
