@@ -45,8 +45,12 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/repos"
+          # The checker names checkouts by registry repo id (wasla-<name>); the
+          # canonical GitHub repositories are waslah-app/<name>. The old
+          # uxxxug/wasla-<name> paths only resolve through a transfer redirect,
+          # which a new repository of that name would silently replace (F-07).
           for repo in wasla-market wasla-move-pro wasla-trust wasla-tools; do
-            git clone --quiet --depth 1 --no-tags "https://github.com/uxxxug/$repo.git" "$RUNNER_TEMP/repos/$repo"
+            git clone --quiet --depth 1 --no-tags "https://github.com/waslah-app/${repo#wasla-}.git" "$RUNNER_TEMP/repos/$repo"
             echo "$repo $(git -C "$RUNNER_TEMP/repos/$repo" rev-parse HEAD)" | tee -a "$RUNNER_TEMP/heads.txt"
           done
 

@@ -36,6 +36,21 @@ than BYPASSRLS was; principal policies for the identity, trust, notification and
 batches, each needing the principal to be set inside `PgTransactionBoundary` for its requests. The relay and
 system jobs have no principal and will need an explicit system path when their tables move.
 
+## 2026-12-15 — CI checks out the consumers from `waslah-app` (audit F-07)
+
+**Why:** `.github/workflows/ci.yml:144`, `:511` and `:518` (main `889ab8f6`) checked out `uxxxug/wasla-market`,
+`uxxxug/wasla-trust` and `uxxxug/wasla-tools`. The repositories moved to `waslah-app`; the checkout
+worked only through GitHub's redirect, and a re-created old slug would have been checked out instead,
+silently (default branch, no SHA).
+**Change:** the three checkouts name `waslah-app/market`, `waslah-app/trust`, `waslah-app/tools`
+(`ci.yml` is not a pinned workflow). `contract-registry.yml:49` cloned the four consumers as
+`https://github.com/uxxxug/$repo.git` (a variable, so a literal search missed it); it now clones
+`waslah-app/${repo#wasla-}` into the same `wasla-<name>` directories the checker reads. Step 1 of 2 for the gate workflows: `WORKFLOW_PINS.json`
+approves the hashes of `doc-gate.yml` / `doc-gate-integrity.yml` with the `Canonical policy` comment
+naming `waslah-app/core` (identical bytes to Move Pro #71). The register of the slugs that stay on
+purpose is `docs/governance/LEGACY_IDENTIFIERS.md`.
+**Measured:** `node --test tools/doc-gate/` passes; the hashes are `sha256sum` of the edited files.
+
 ## 2026-12-17 — Registry: declare the references added by tools#34 and move-pro#81
 
 **Why:** merging `waslah-app/tools#34` (`616c10c1`) and `waslah-app/move-pro#81` (`a3a7c575`) made X2 of
