@@ -5,6 +5,64 @@
 > `docs/governance/DOCUMENTATION_RULE.md`. This file is the Core ledger the gate requires for every
 > implementation change.
 
+## 2026-12-17 — Host bundle: every image pinned by digest, and a gate that keeps it so
+
+**Why:** `deploy/compose.yaml` and `Dockerfile` on main `aa69118` named five images by tag only
+(`postgres:17` for `postgres` and `backup`, `caddy:2` for `proxy`, `node:26-bookworm-slim` for both
+Dockerfile stages). A tag can be moved by the registry, so the image a host pulls is not provably the
+image CI ran; the prom/* images in the same file were already pinned, these were not, and no check
+said so.
+
+**What:** the five references now carry `@sha256:` digests — `postgres:17@sha256:97fb5337…` (the pin
+the `database` job already runs), `caddy:2@sha256:ba5419d5…` and `node:26-bookworm-slim@sha256:4a580776…`
+(what each tag resolved to on Docker Hub on 2026-12-17). New `scripts/check-image-pins.mjs` refuses an
+unpinned `image:` or `FROM`, with a 10-case self-test, run in `verify` as "Host bundle images pinned by
+digest"; documented in `docs/governance/OPS_CI_GATES.md`.
+
+**Measured:** before — `check-image-pins.mjs`: 5 problems; after — every image pinned, self-test 10
+cases, `check-compose-exposure.mjs --self-test` unchanged (9 services).
+## 2026-12-15 — Rate limiting: socket address and per-address ceiling (audit F-RL-1)
+
+**Why:** measured on `main` `ebfad787`: 500 distinct garbage bearer tokens got 500 of 500 writes,
+and so did 500 rotating `x-forwarded-for` values, against a limit of 120 (`rate-limit.ts:128-134`).
+**Change:**
+- `clientAddress()` uses the socket peer unless the peer is in `CORE_TRUSTED_PROXIES`. A trusted
+  chain is read right to left.
+- Every credential request is also counted against a per-address ceiling, the class limit ×
+  `networkCeilingFactor` (default 10). It uses its own `ceiling:` hash namespace and needs no
+  schema change.
+- `Router.handle()` takes `peer`, and `nodeListener` passes `req.socket.remoteAddress`.
+- Details are in `docs/observability.md`.
+- 2026-12-18: an IPv6 caller is counted by its /64 (`budgetKeyFor`), so rotating source addresses
+  inside one prefix gets no new anonymous budget or ceiling. Evidence: `tests/rate-limit.test.ts`
+  ("counts an IPv6 caller by its /64"); it fails when the /64 grouping is removed.
+- 2026-12-18 (review 15 on cd1fc55): ranges that embed an IPv4 address are not truncated to /64.
+  `::ffff:0:0/96` in hex form keys on its IPv4 address; `::/96`, `64:ff9b::/96` and
+  `64:ff9b:1::/48` key on the full /128. Evidence: `tests/rate-limit.test.ts` ("does not collapse
+  IPv6 ranges that embed an IPv4 address").
+
+**Measured after:** 2,000 garbage tokens from one peer: 1,200 not limited, 800 limited. 500
+rotating XFF from one direct peer: 120 not limited, 380 limited. `tests/rate-limit.test.ts`
+33/33 (memory and PostgreSQL 18.7). Full suite: 0 failed.
+**Review round 1 (xuuux-voox):** a trusted proxy with an empty `x-forwarded-for` fell back to
+`x-real-ip`, which the client can set, so rotating it re-opened the bypass; it now falls back to the
+socket address, and `x-real-ip`/`x-client-ip` are never read from a network peer.
+`CORE_TRUSTED_PROXIES` accepts CIDR ranges (IPv4, IPv6, IPv4-mapped peers) through `node:net`
+`BlockList`, and a bad entry refuses start-up. Documented: unset behind a proxy makes the ceiling
+global (hosting-readiness D-4a, an owner value), and a ceiling refusal still spends the credential
+budget. `.gitignore` reads `node_modules` without the slash; a committed symlink is removed.
+**F-RL-1b (found on approved head `8dc7f5a1`, 2026-12-16):** `nodeListener` read
+`req.socket.remoteAddress` after awaiting the body, and `clientAddress()` treated an `undefined` peer
+as an in-process caller and read the client's own `x-forwarded-for`. A client that sends its request
+and then resets the TCP connection has a destroyed socket, so Node reports `undefined`. Measured
+(Node 26.15.0, TIGHT policy, unmatched limit 2, one peer, rotating XFF, 40 requests): graceful close
+40 handled / 38 refused; with a reset, 40 handled / 0 refused. Fix: `nodeListener` marks every
+request `network: true`, and a network request with no known peer shares the `unattributed` bucket
+and its headers are never read; the address is also read before the body. Measured after: the reset
+run refuses 18 of 20 (limit 2). Mutations: reverting either the fail-closed branch or the whole fix
+fails `tests/rate-limit.test.ts` (2 cases); reading the address before the body is not by itself
+sufficient (the address is already `undefined` at listener entry under a reset).
+
 ## 2026-12-18 — ADR 0036 (proposed): RLS contexts are database roles
 
 **Why:** reviewer round 7. No second table can be closed with `wasla.principal` alone, because `session`,
@@ -263,6 +321,23 @@ the relay's four workers, `organization-main.js` and `bootstrap/main.js` as `was
 **Not closed:** the owner (used only by `migrate`) can still `DISABLE TRIGGER` on its own tables —
 PostgreSQL ties that to ownership; the superuser still exists for the image and for
 `deploy/backup` defaults; hosts already running need D-4b applied by hand.
+## 2026-12-17 — CI: database and observability images from mirror.gcr.io by digest (temporary)
+
+**Why:** since 2026-12-16 ~20:38 UTC every Docker Hub pull on the GitHub-hosted runners fails before
+any Core step runs (`authentication required - incorrect username or password`, run 49903570876 on
+main `aa69118`, retried once). "Verify against PostgreSQL", "Consumer compatibility", "Cross-repo
+integration stack", "Multi-site backup and DR drill" and "Independent host bundle" all failed there,
+so no PR could meet the required checks. No Core workflow logs in to Docker Hub.
+
+**What:** the owner approved `mirror.gcr.io` as a temporary source on condition that the SHA-256
+digests are kept, no mutable tag is used, and a missing digest fails. Service containers and promtool
+name `mirror.gcr.io/...@sha256:<same digest>`; the `container` job adds `.github/ci/compose.mirror.yaml`
+and pre-pulls the Dockerfile base by digest. Each digest was verified on both registries before the
+change (identical manifest bytes, SHA-256 equal to the pin, `linux/amd64` present).
+`deploy/compose.yaml` and `Dockerfile` are unchanged. Rollback is in `docs/governance/OPS_CI_GATES.md`.
+
+**Not claimed:** this does not decide the permanent image source.
+
 ## 2026-12-16 — Registry: declare the Move Pro references added by move-pro#63
 
 **Why:** `waslah-app/move-pro#63` (merged `d0d5dd59`) added Move Pro's account-link client, its core-live

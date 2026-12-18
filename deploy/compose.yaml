@@ -32,7 +32,7 @@ x-core: &core
 
 services:
   postgres:
-    image: postgres:17
+    image: postgres:17@sha256:97fb53376be3e4fb1a8a61421daa69dcc3bf2fa39bda3259f5245f9a455af1a9
     restart: unless-stopped
     environment:
       POSTGRES_USER: ${CORE_DB_USER:-wasla_core}
@@ -94,7 +94,7 @@ services:
       TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
 
   proxy:
-    image: caddy:2
+    image: caddy:2@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7
     restart: unless-stopped
     environment:
       CORE_DOMAIN: ${CORE_DOMAIN:?set CORE_DOMAIN}
@@ -119,7 +119,7 @@ services:
     # unencrypted mode. On a real host set CORE_BACKUP_DB_USER=wasla_backup
     # after applying deploy/postgres/roles.sql, so the backup principal can
     # read but never write; the default (the owner role) is for the CI bundle.
-    image: postgres:17
+    image: postgres:17@sha256:97fb53376be3e4fb1a8a61421daa69dcc3bf2fa39bda3259f5245f9a455af1a9
     restart: "no"
     profiles: ["backup"]
     environment:

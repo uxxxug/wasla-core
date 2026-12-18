@@ -220,7 +220,7 @@ describe("declared request headers", () => {
           const at = match.index!;
           const before = source.slice(Math.max(0, at - 24), at);
           const after = source.slice(at + match[0].length, at + match[0].length + 1);
-          if (/\.(value|firstForwarded)\(\s*$/.test(before)) continue;
+          if (/\.(value|firstForwarded|forwardedChain)\(\s*$/.test(before)) continue;
           // An object key: how the router sets the response header of the same
           // name, which is CORE's own record and not the caller's.
           if (after === ":") continue;
