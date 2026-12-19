@@ -39,7 +39,7 @@ table — deleting them is a data-minimisation decision for the owner. **Tests:*
 `tests/legacy-identity-removed.test.ts` (memory + PostgreSQL); full suite with and without `DATABASE_URL`.
 
 **Registry and pins (2026-12-19, follow-up commit):** consumer pins move to the open consumer PR heads —
-Market `87eaf71a` (market#91), Move Pro `d166e98e` (move-pro#93, stacked on move-pro#94) — and are re-pinned
+Market `87eaf71a` (market#91), Move Pro `d166e98e` (move-pro#93, which merges after move-pro#94) — and are re-pinned
 to their merge commits before this PR merges (`docs/governance/CONSUMER_PINS.md`). `contracts/registry.json`
 drops the deleted Move Pro live scripts (`scripts/live/core-identity-*-live.ts`) and declares Market's
 `client.test.ts` as a test of `POST /v1/identities`. **Still red, by design:** six C1 findings (removing
