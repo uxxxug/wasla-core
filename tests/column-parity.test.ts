@@ -165,7 +165,9 @@ describe("column parity: the declaration", () => {
     // 55 since 0023: the trust tables default `created_at`/`updated_at` to
     // `now()` and `trust_circle_member.status` to 'invited' — a row the
     // invitation created before the person answered it.
-    expect(defaultedColumns().length).toBe(55);
+    // 56 since 0036: `membership.version` defaults to 1 (B-42) — the version of
+    // every membership granted before versioning existed.
+    expect(defaultedColumns().length).toBe(56);
     expect(defaultedColumns()).toContain("outbox.created_at");
   });
 });
@@ -310,7 +312,8 @@ describe.skipIf(!url)("column parity against the live schema", () => {
     // 431 since 0032 (finance documents, ADR 0029): 17 on `finance_document`,
     // 10 on `finance_provider_event`. Both together: 443. 444 since 0034
     // (erasure, ADR 0035, review on #153): `identity_link.erasure_requested_at`.
-    expect(columns.length, "no columns read: the gate would pass vacuously").toBe(444);
+    // 447 since 0036 (B-42): `membership.version`, `expires_at`, `revoked_at`.
+    expect(columns.length, "no columns read: the gate would pass vacuously").toBe(447);
     const problems: string[] = [];
     for (const column of columns) {
       const shapes = COLUMN_SHAPES[column.table] ?? [];
@@ -411,8 +414,9 @@ describe.skipIf(!url)("column parity against the live schema", () => {
     // `source_import_id`); the city's governorate and the district point are
     // nullable because "no source has said" is a real state.
     // 322 since 0032: 11 not-null on `finance_document`, 6 on `finance_provider_event`.
-    // Both together: 328.
-    expect(live).toBe(328);
+    // Both together: 328. 329 since 0036 (B-42): `membership.version`; its
+    // expiry and revocation are nullable because "never" is a real state.
+    expect(live).toBe(329);
   });
 
   it("raises the same message the database raises for the same bad value", async () => {

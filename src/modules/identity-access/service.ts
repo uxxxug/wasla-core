@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import type { TransactionBoundary } from "../../platform/persistence/transaction.js";
 import type { Clock } from "../../platform/clock.js";
-import { conflict, forbidden, invalid, notFound, unauthenticated } from "../../platform/errors.js";
+import { CoreError, conflict, forbidden, invalid, notFound, unauthenticated } from "../../platform/errors.js";
 import { assertId, hashToken, isId, newId, newToken } from "../../platform/ids.js";
 import type { AuditLog } from "../../platform/audit/audit.js";
 import { makeEvent } from "../../platform/eventing/envelope.js";
@@ -22,6 +22,7 @@ import {
   type Role,
   type Session,
   type ToolPermission,
+  isMembershipActive,
   isSessionActive,
   permissionsForRoles,
   toolPermissionsForRoles,
@@ -57,14 +58,49 @@ const GRANT_CEILING_ROLES: readonly Role[] = ["platform_admin", "service", "supp
 const UNSCOPED_ROLES: readonly Role[] = ["platform_admin", "service"];
 
 /**
- * The roles a principal holds **per organization**, attached by `authenticate`.
+ * What `authenticate` read from the authoritative store, keyed by the claims
+ * object it minted (B-42, owner decision 2026-12-19).
  *
- * Kept off `AuthenticatedPrincipal` itself because that object is the body of
- * `GET /v1/sessions/current`, a published v1 shape. A principal that did not
- * come from `authenticate` has no entry and is refused any organization-scoped
- * permission its unscoped roles do not give it (fail closed).
+ * The claims object is the body of `GET /v1/sessions/current`, a published v1
+ * shape, so nothing is added to it. This record is the other half: the session
+ * the claims came from and the version of every membership they were computed
+ * from. It is how a decision tells claims CORE minted from claims somebody
+ * built (no entry: refused, 401), and current claims from stale ones (a
+ * membership whose version, revocation or expiry moved: refused, 401).
+ *
+ * A WeakMap, so it is never a cache of anybody's authority: it holds only what
+ * a live claims object was minted from, and every decision re-reads the store
+ * and compares against it.
  */
-const ORGANIZATION_ROLES = new WeakMap<AuthenticatedPrincipal, ReadonlyMap<string, readonly Role[]>>();
+interface MintedClaims {
+  readonly session_id: string;
+  readonly principal_id: string;
+  /** membership_id → version, for every membership active when minted. */
+  readonly versions: ReadonlyMap<string, number>;
+}
+const MINTED = new WeakMap<AuthenticatedPrincipal, MintedClaims>();
+
+/**
+ * The authority a decision is taken against: read from the store at the
+ * moment of the decision, never from the claims a caller holds.
+ */
+export interface CurrentAuthority {
+  readonly principal_id: string;
+  /** Union of the roles of every ACTIVE membership. */
+  readonly roles: readonly Role[];
+  /** organization_id → roles of the active membership there. */
+  readonly organizationRoles: ReadonlyMap<string, readonly Role[]>;
+}
+
+/**
+ * The one question every role- or permission-gated service asks (B-42). Kept
+ * as an interface so `AccountLinkService`, `AccountLinkReviewService` and
+ * `FinanceAccess` depend on the decision, not on the identity module's
+ * internals, and so no service can take a decision from `actor.roles` again.
+ */
+export interface AuthorityReader {
+  currentAuthority(actor: AuthenticatedPrincipal): Promise<CurrentAuthority>;
+}
 
 /**
  * Roles a session may be issued for only by a `platform_admin` issuer (B-42a).
@@ -143,15 +179,22 @@ function backoffFor(attempt: number): number {
 }
 const SESSION_TTL_MS = 12 * 60 * 60 * 1000;
 
+/**
+ * The claims `authenticate` mints for one bearer token. Deeply frozen: it is a
+ * description of what the store said at authentication, and nothing may edit
+ * it. It is NOT what decisions are taken from — `authorize` and every other
+ * gate re-read the session and the memberships (B-42) — so holding an old one
+ * grants nothing the store no longer says.
+ */
 export interface AuthenticatedPrincipal {
-  principal_id: string;
-  identity_id: string;
-  session_id: string;
-  organization_ids: string[];
-  roles: Role[];
-  permissions: Permission[];
+  readonly principal_id: string;
+  readonly identity_id: string;
+  readonly session_id: string;
+  readonly organization_ids: readonly string[];
+  readonly roles: readonly Role[];
+  readonly permissions: readonly Permission[];
   /** The external system this credential belongs to, or `null` for a person. */
-  service_name: string | null;
+  readonly service_name: string | null;
 }
 
 export interface RegisterIdentityInput {
@@ -174,7 +217,7 @@ export interface RegisterIdentityResult {
   created: boolean;
 }
 
-export class IdentityService {
+export class IdentityService implements AuthorityReader {
   constructor(
     private readonly repo: IdentityRepository,
     private readonly outbox: OutboxStore,
@@ -696,6 +739,7 @@ export class IdentityService {
     issued_by?: { actor_type: "principal"; actor_id: string; roles: readonly Role[] };
   }): Promise<{ session: Session; token: string }> {
     assertId("principal_id", input.principal_id);
+    const now = this.clock.now();
     const principal = await this.repo.getPrincipal(input.principal_id);
     if (!principal) throw notFound("principal not found");
     const identity = await this.repo.getIdentity(principal.identity_id);
@@ -706,8 +750,16 @@ export class IdentityService {
     // `authenticate` unions roles across memberships. Who an adapter may issue
     // for otherwise (B-42) is still an owner decision; this is the part every
     // option of it keeps. The bootstrap CLI has no caller and is the system.
+    //
+    // B-42: the target's roles are its ACTIVE memberships at this instant — a
+    // revoked or expired membership grants nothing, so it neither blocks nor
+    // permits. The SQL `issue_session` (ADR 0036) must apply the same filter.
     if (input.issued_by !== undefined && !input.issued_by.roles.includes("platform_admin")) {
-      const held = new Set((await this.repo.listMemberships(principal.principal_id)).flatMap((m) => m.roles));
+      const held = new Set(
+        (await this.repo.listMemberships(principal.principal_id))
+          .filter((m) => isMembershipActive(m, now))
+          .flatMap((m) => m.roles),
+      );
       const platformWide = SESSION_CEILING_ROLES.filter((role) => held.has(role));
       if (platformWide.length > 0) {
         throw forbidden("only a platform_admin may issue a session for a platform-wide role", {
@@ -716,7 +768,6 @@ export class IdentityService {
       }
     }
 
-    const now = this.clock.now();
     const token = newToken();
     const session: Session = {
       session_id: newId(),
@@ -772,9 +823,13 @@ export class IdentityService {
     correlationId: string,
   ): Promise<void> {
     assertId("session_id", sessionId);
+    // Whose session this is is decided by the principal CORE minted the claims
+    // for, never by a `principal_id` written on an object (B-42).
+    const minted = MINTED.get(actor);
+    if (minted === undefined) throw unauthenticated("claims were not issued by CORE; re-authenticate");
     const session = await this.repo.getSession(sessionId);
-    if (session === undefined || session.principal_id !== actor.principal_id) {
-      this.authorize(actor, "identity.write");
+    if (session === undefined || session.principal_id !== minted.principal_id) {
+      await this.authorize(actor, "identity.write");
     }
     if (session === undefined) throw notFound("session not found");
     await this.revokeSession(session.session_id, correlationId);
@@ -808,47 +863,107 @@ export class IdentityService {
     return principal.principal_id;
   }
 
-  /** Authenticates a bearer token and resolves the acting principal. */
+  /**
+   * Authenticates a bearer token and mints the claims for this request.
+   *
+   * Everything is read from the store: the session by the token's hash (the
+   * token is opaque random bytes and carries no claims, so there is nothing in
+   * it to tamper with), the principal, the identity, and the memberships that
+   * are ACTIVE now — not revoked, not expired (B-42). The claims are frozen and
+   * registered; they describe this moment and are not what later decisions are
+   * taken from (see `currentAuthority`).
+   */
   async authenticate(token: string): Promise<AuthenticatedPrincipal> {
     if (!token) throw unauthenticated();
+    const now = this.clock.now();
     const session = await this.repo.getSessionByTokenHash(hashToken(token));
     if (!session) throw unauthenticated("unknown session token");
-    if (!isSessionActive(session, this.clock.now())) throw unauthenticated("session expired or revoked");
+    if (!isSessionActive(session, now)) throw unauthenticated("session expired or revoked");
 
     const principal = await this.repo.getPrincipal(session.principal_id);
     if (!principal) throw unauthenticated("principal no longer exists");
     const identity = await this.repo.getIdentity(principal.identity_id);
     if (!identity || identity.status !== "active") throw forbidden("identity is not active");
 
-    const memberships = await this.repo.listMemberships(principal.principal_id);
+    const memberships = (await this.repo.listMemberships(principal.principal_id)).filter((m) =>
+      isMembershipActive(m, now),
+    );
     const roles = [...new Set(memberships.flatMap((m) => m.roles))];
-    const actor: AuthenticatedPrincipal = {
+    const actor: AuthenticatedPrincipal = Object.freeze({
       principal_id: principal.principal_id,
       identity_id: identity.identity_id,
       session_id: session.session_id,
-      organization_ids: memberships.map((m) => m.organization_id),
-      roles,
-      permissions: [...permissionsForRoles(roles)],
+      organization_ids: Object.freeze(memberships.map((m) => m.organization_id)),
+      roles: Object.freeze(roles),
+      permissions: Object.freeze([...permissionsForRoles(roles)]),
       service_name: principal.service_name,
-    };
-    ORGANIZATION_ROLES.set(
+    });
+    MINTED.set(
       actor,
-      new Map(memberships.map((m) => [m.organization_id, [...m.roles]] as const)),
+      Object.freeze({
+        session_id: session.session_id,
+        principal_id: principal.principal_id,
+        versions: new Map(memberships.map((m) => [m.membership_id, m.version] as const)),
+      }),
     );
     return actor;
   }
 
   /**
-   * The roles that apply to `actor` inside `organizationId`: the roles of its
-   * membership there, plus any role whose reach is not tied to a membership.
-   * `roles` and `permissions` on the principal are the union over every
-   * membership, which is right for an unscoped question and wrong for a scoped
-   * one — an `org_admin` of tenant A who is an `org_member` of tenant B is not
-   * an administrator of B (F-AUTHZ-2).
+   * The authority `actor` holds NOW, read from the authoritative store (B-42).
+   *
+   * Every decision goes through here, and refuses, in this order:
+   *
+   *  - claims CORE did not mint, including a faithful copy or an edited copy
+   *    of claims it did (401) — the claims object is the only handle, and a
+   *    handle anybody can build is not one;
+   *  - a session that is no longer active: revoked, expired, or no longer the
+   *    principal's (401);
+   *  - an identity that is no longer active (403, as `authenticate` answers);
+   *  - claims minted under memberships that have since changed — a role
+   *    change, a revocation, an expiry, a new grant (401, "stale"). A caller
+   *    re-authenticates and gets claims for what the store says now.
+   *
+   * There is no cache in front of this: two reads per decision is the price
+   * of a revocation being honoured by the very next decision.
    */
-  private rolesIn(actor: AuthenticatedPrincipal, organizationId: string): Role[] {
-    const scoped = ORGANIZATION_ROLES.get(actor)?.get(organizationId) ?? [];
-    const unscoped = actor.roles.filter((role) => UNSCOPED_ROLES.includes(role));
+  async currentAuthority(actor: AuthenticatedPrincipal): Promise<CurrentAuthority> {
+    const minted = MINTED.get(actor);
+    if (minted === undefined) throw unauthenticated("claims were not issued by CORE; re-authenticate");
+    const now = this.clock.now();
+    const session = await this.repo.getSession(minted.session_id);
+    if (session === undefined || session.principal_id !== minted.principal_id || !isSessionActive(session, now)) {
+      throw unauthenticated("session expired or revoked");
+    }
+    const principal = await this.repo.getPrincipal(minted.principal_id);
+    if (!principal) throw unauthenticated("principal no longer exists");
+    const identity = await this.repo.getIdentity(principal.identity_id);
+    if (!identity || identity.status !== "active") throw forbidden("identity is not active");
+
+    const memberships = (await this.repo.listMemberships(minted.principal_id)).filter((m) =>
+      isMembershipActive(m, now),
+    );
+    const stale =
+      memberships.length !== minted.versions.size ||
+      memberships.some((m) => minted.versions.get(m.membership_id) !== m.version);
+    if (stale) throw unauthenticated("session claims are stale: a membership changed; re-authenticate");
+    return {
+      principal_id: minted.principal_id,
+      roles: [...new Set(memberships.flatMap((m) => m.roles))],
+      organizationRoles: new Map(memberships.map((m) => [m.organization_id, [...m.roles]] as const)),
+    };
+  }
+
+  /**
+   * The roles that apply inside `organizationId`: the roles of the active
+   * membership there, plus any role whose reach is not tied to a membership.
+   * The union over every membership is right for an unscoped question and
+   * wrong for a scoped one — an `org_admin` of tenant A who is an `org_member`
+   * of tenant B is not an administrator of B (F-AUTHZ-2).
+   */
+  private rolesIn(authority: CurrentAuthority, organizationId: string): Role[] {
+    const scoped = authority.organizationRoles.get(organizationId) ?? [];
+    const unscoped = authority.roles.filter((role) => UNSCOPED_ROLES.includes(role));
     return [...new Set([...scoped, ...unscoped])];
   }
 
@@ -876,36 +991,192 @@ export class IdentityService {
     correlation_id: string;
     /** The principal who granted it, recorded in the audit entry; absent for an operator/bootstrap grant. */
     granted_by?: string;
+    /** When the membership stops granting anything; `null`/absent: never. Must be in the future. */
+    expires_at?: string | null;
   }): Promise<Membership> {
     assertId("principal_id", input.principal_id);
     assertId("organization_id", input.organization_id);
+    const now = this.clock.now();
+    const expiresAt = this.expiryAfter(input.expires_at ?? null, now);
     if (!await this.repo.getPrincipal(input.principal_id)) throw notFound("principal not found");
-    if (await this.repo.findMembership(input.principal_id, input.organization_id)) {
+    const existing = await this.repo.findMembership(input.principal_id, input.organization_id);
+    if (existing && isMembershipActive(existing, now)) {
       throw conflict("membership already exists");
+    }
+    if (existing) {
+      // A revoked or expired membership is re-granted in place, under a new
+      // version: one row per (principal, organization) stays true, the old
+      // grant's history stays in the audit trail, and every claim minted under
+      // the old version stays stale (B-42).
+      const regranted: Membership = {
+        ...existing,
+        roles: input.roles,
+        version: existing.version + 1,
+        revoked_at: null,
+        expires_at: expiresAt,
+      };
+      await this.writeMembership(regranted, existing.version, "membership.granted", input.correlation_id, input.granted_by, {
+        organization_id: input.organization_id,
+        roles: input.roles,
+        expires_at: expiresAt,
+        regranted: true,
+      });
+      return regranted;
     }
     const membership: Membership = {
       membership_id: newId(),
       principal_id: input.principal_id,
       organization_id: input.organization_id,
       roles: input.roles,
-      created_at: this.clock.now().toISOString(),
+      created_at: now.toISOString(),
+      version: 1,
+      expires_at: expiresAt,
+      revoked_at: null,
     };
     // Membership is an authorization fact. The grant and the record of who
     // granted it commit together or not at all.
     await withTransaction(this.tx, (uow) => {
       uow.stage((scope) => this.repo.insertMembership(membership, scope));
       uow.audit({
-        ...(input.granted_by !== undefined
-          ? { actor_type: "principal" as const, actor_id: input.granted_by }
-          : { actor_type: "system" as const, actor_id: null }),
+        ...this.membershipActor(input.granted_by),
         action: "membership.granted",
         entity_type: "membership",
         entity_id: membership.membership_id,
         correlation_id: input.correlation_id,
-        metadata: { organization_id: input.organization_id, roles: input.roles },
+        metadata: {
+          organization_id: input.organization_id,
+          roles: input.roles,
+          version: membership.version,
+          expires_at: expiresAt,
+        },
       });
     });
     return membership;
+  }
+
+  /**
+   * Ends a membership now (B-42). Takes effect for every existing session at
+   * its next decision: claims minted while it was active are stale from the
+   * commit on. Idempotent: an already revoked membership is returned as it is,
+   * with its first revocation instant and version. The row is kept.
+   */
+  async revokeMembership(input: {
+    membership_id: string;
+    correlation_id: string;
+    revoked_by?: string;
+  }): Promise<Membership> {
+    assertId("membership_id", input.membership_id);
+    for (;;) {
+      const current = await this.repo.getMembership(input.membership_id);
+      if (!current) throw notFound("membership not found");
+      if (current.revoked_at !== null) return current;
+      const revoked: Membership = {
+        ...current,
+        version: current.version + 1,
+        revoked_at: this.clock.now().toISOString(),
+      };
+      try {
+        await this.writeMembership(revoked, current.version, "membership.revoked", input.correlation_id, input.revoked_by, {
+          organization_id: current.organization_id,
+          roles: current.roles,
+        });
+        return revoked;
+      } catch (error) {
+        // A concurrent change moved the version first. A revocation does not
+        // lose to a role change: it re-reads and revokes what is there now.
+        if (error instanceof CoreError && error.code === "conflict") continue;
+        throw error;
+      }
+    }
+  }
+
+  /**
+   * Replaces a membership's roles, conditionally on the version the caller
+   * read (B-42). A version that moved is a `409` and changes nothing; a
+   * revoked or expired membership is not edited (re-grant it instead).
+   */
+  async changeMembershipRoles(input: {
+    membership_id: string;
+    roles: Role[];
+    expected_version: number;
+    correlation_id: string;
+    changed_by?: string;
+  }): Promise<Membership> {
+    assertId("membership_id", input.membership_id);
+    if (input.roles.length === 0) throw invalid("roles must not be empty", { field: "roles" });
+    const current = await this.repo.getMembership(input.membership_id);
+    if (!current) throw notFound("membership not found");
+    if (current.version !== input.expected_version) {
+      throw conflict("membership changed since it was read; reload and retry", {
+        membership_id: current.membership_id,
+        version: current.version,
+      });
+    }
+    if (!isMembershipActive(current, this.clock.now())) {
+      throw conflict("membership is revoked or expired; grant it again instead", {
+        membership_id: current.membership_id,
+      });
+    }
+    const changed: Membership = { ...current, roles: input.roles, version: current.version + 1 };
+    await this.writeMembership(changed, current.version, "membership.roles_changed", input.correlation_id, input.changed_by, {
+      organization_id: current.organization_id,
+      roles: input.roles,
+      previous_roles: current.roles,
+    });
+    return changed;
+  }
+
+  /** Every membership of a principal as stored, active or not (operators, tests). */
+  async membershipsOf(principalId: string): Promise<Membership[]> {
+    assertId("principal_id", principalId);
+    return await this.repo.listMemberships(principalId);
+  }
+
+  /** A conditional membership write and its audit entry, in one transaction. */
+  private async writeMembership(
+    next: Membership,
+    expectedVersion: number,
+    action: "membership.granted" | "membership.revoked" | "membership.roles_changed",
+    correlationId: string,
+    actorId: string | undefined,
+    metadata: Record<string, unknown>,
+  ): Promise<void> {
+    await withTransaction(this.tx, (uow) => {
+      uow.stage(async (scope) => {
+        const applied = await this.repo.updateMembership(next, expectedVersion, scope);
+        // Lost the race: the version moved between the read and this write.
+        // Throwing rolls the unit back, so no audit entry claims a change
+        // that did not happen.
+        if (!applied) {
+          throw conflict("membership changed since it was read; reload and retry", {
+            membership_id: next.membership_id,
+          });
+        }
+      });
+      uow.audit({
+        ...this.membershipActor(actorId),
+        action,
+        entity_type: "membership",
+        entity_id: next.membership_id,
+        correlation_id: correlationId,
+        metadata: { ...metadata, version: next.version },
+      });
+    });
+  }
+
+  private membershipActor(actorId: string | undefined) {
+    return actorId !== undefined
+      ? { actor_type: "principal" as const, actor_id: actorId }
+      : { actor_type: "system" as const, actor_id: null };
+  }
+
+  /** A membership expiry: `null`, or an ISO instant strictly after `now`. */
+  private expiryAfter(expiresAt: string | null, now: Date): string | null {
+    if (expiresAt === null) return null;
+    const at = Date.parse(expiresAt);
+    if (!Number.isFinite(at)) throw invalid("expires_at must be an ISO-8601 instant", { field: "expires_at" });
+    if (at <= now.getTime()) throw invalid("expires_at must be in the future", { field: "expires_at" });
+    return new Date(at).toISOString();
   }
 
   /**
@@ -914,15 +1185,16 @@ export class IdentityService {
    * organization the caller is not a member of is refused unless the caller is
    * a `platform_admin`. Answers a boolean; never throws for a refusal.
    */
-  hasToolPermission(
+  async hasToolPermission(
     actor: AuthenticatedPrincipal,
     permission: ToolPermission,
     organizationId?: string,
-  ): boolean {
-    if (!toolPermissionsForRoles(actor.roles).has(permission)) return false;
-    if (organizationId === undefined || actor.roles.includes("platform_admin")) return true;
-    if (!actor.organization_ids.includes(organizationId)) return false;
-    return toolPermissionsForRoles(this.rolesIn(actor, organizationId)).has(permission);
+  ): Promise<boolean> {
+    const authority = await this.currentAuthority(actor);
+    if (!toolPermissionsForRoles(authority.roles).has(permission)) return false;
+    if (organizationId === undefined || authority.roles.includes("platform_admin")) return true;
+    if (!authority.organizationRoles.has(organizationId)) return false;
+    return toolPermissionsForRoles(this.rolesIn(authority, organizationId)).has(permission);
   }
 
   /**
@@ -937,14 +1209,14 @@ export class IdentityService {
    * an `org_admin` granted `platform_admin` to a colleague inside its own
    * tenant and that colleague read every other tenant.
    */
-  authorizeMembershipGrant(
+  async authorizeMembershipGrant(
     actor: AuthenticatedPrincipal,
     organizationId: string,
     roles: readonly Role[],
-  ): void {
-    this.authorize(actor, "organization.write", organizationId);
+  ): Promise<void> {
+    const authority = await this.authorize(actor, "organization.write", organizationId);
     const platformWide = roles.filter((role) => GRANT_CEILING_ROLES.includes(role));
-    if (platformWide.length > 0 && !actor.roles.includes("platform_admin")) {
+    if (platformWide.length > 0 && !authority.roles.includes("platform_admin")) {
       throw forbidden("only a platform_admin may grant a platform-wide role", {
         roles: platformWide,
       });
@@ -954,28 +1226,35 @@ export class IdentityService {
   /**
    * Authorization check. Tenant isolation is enforced here: a permission is only
    * granted inside an organization the principal belongs to.
+   *
+   * B-42: decided from `currentAuthority` — the session and the memberships
+   * as the store holds them at this call — and never from the permissions
+   * written on the claims. Answers the authority it decided from, so a caller
+   * that needs a role (the platform-operator surfaces) asks the same read.
    */
-  authorize(
+  async authorize(
     actor: AuthenticatedPrincipal,
     permission: Permission,
     organizationId?: string,
-  ): void {
-    if (!actor.permissions.includes(permission)) {
+  ): Promise<CurrentAuthority> {
+    const authority = await this.currentAuthority(actor);
+    if (!permissionsForRoles(authority.roles).has(permission)) {
       throw forbidden("missing permission", { permission });
     }
-    if (organizationId === undefined || actor.roles.includes("platform_admin")) return;
-    if (!actor.organization_ids.includes(organizationId)) {
+    if (organizationId === undefined || authority.roles.includes("platform_admin")) return authority;
+    if (!authority.organizationRoles.has(organizationId)) {
       throw forbidden("principal is not a member of this organization", {
         organization_id: organizationId,
       });
     }
     // The permission has to come from a role held **in this organization**
     // (or from an unscoped role), not from a membership somewhere else.
-    if (!permissionsForRoles(this.rolesIn(actor, organizationId)).has(permission)) {
+    if (!permissionsForRoles(this.rolesIn(authority, organizationId)).has(permission)) {
       throw forbidden("missing permission in this organization", {
         permission,
         organization_id: organizationId,
       });
     }
+    return authority;
   }
 }

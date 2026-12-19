@@ -297,6 +297,9 @@ describe.each(harnesses)("%s adapters", (_name, harness) => {
         organization_id: org.organization_id,
         roles: ["org_admin" as const, "org_member" as const],
         created_at: AT,
+        version: 1,
+        expires_at: null,
+        revoked_at: null,
       };
       await backend.identity.insertMembership(membership, NO_SCOPE);
 
@@ -307,6 +310,13 @@ describe.each(harnesses)("%s adapters", (_name, harness) => {
       expect(
         await backend.identity.findMembership(principal.principal_id, randomUUID()),
       ).toBeUndefined();
+
+      // B-42 (0036): the conditional update applies only from the version read.
+      expect(await backend.identity.getMembership(membership.membership_id)).toEqual(membership);
+      const revoked = { ...membership, version: 2, revoked_at: "2026-01-02T00:00:00.000Z" };
+      expect(await backend.identity.updateMembership(revoked, 1, NO_SCOPE)).toBe(true);
+      expect(await backend.identity.updateMembership({ ...revoked, version: 3 }, 1, NO_SCOPE)).toBe(false);
+      expect(await backend.identity.getMembership(membership.membership_id)).toEqual(revoked);
     });
 
     it("applies an update in place rather than inserting a second row", async () => {

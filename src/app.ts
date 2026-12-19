@@ -239,8 +239,8 @@ export function createCoreApp(
   // Built before the relay because the notification fan-out resolves addresses
   // through identity's published service.
   const identity = new IdentityService(store.identity, outbox, boundary, audit, clock);
-  const accountLinkReviews = new AccountLinkReviewService(store.identity, outbox, boundary, audit, clock);
-  const accountLinks = new AccountLinkService(store.identity, outbox, boundary, audit, clock, accountLinkReviews);
+  const accountLinkReviews = new AccountLinkReviewService(store.identity, outbox, boundary, audit, clock, identity);
+  const accountLinks = new AccountLinkService(store.identity, outbox, boundary, audit, clock, accountLinkReviews, identity);
   const fanOut = new DeliveryFanOut(store.delivery, clock, newId);
   // Addresses come from identity links through a port, never from a table this
   // module reads itself (ADR 0016, ADR 0017).
@@ -389,6 +389,7 @@ export function createCoreApp(
     paymentGateway,
     paymentsConfig,
     options.chargeMode ?? "production",
+    identity,
   );
   // Two subscriptions rather than one handler branching on the event type: each
   // consumer name is a separate delivery position, so a poisoned retraction

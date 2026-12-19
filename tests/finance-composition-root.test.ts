@@ -37,7 +37,8 @@ import { startHttp } from "../src/platform/runtime/http.js";
 
 const url = process.env["DATABASE_URL"];
 const START = new Date("2026-12-13T09:00:00.000Z");
-const TABLES = "finance_provider_event, finance_document, finance_journal_line, finance_journal, finance_account";
+const TABLES = `finance_provider_event, finance_document, finance_journal_line, finance_journal, finance_account,
+  session, membership, principal, identity_link, identity_public_handle, identity, organization`;
 const MARKET_TAP_KEY = "sk_test_marketTapFixture01";
 const TRUST_TAP_KEY = "sk_test_trustTapFixture001";
 
@@ -86,19 +87,43 @@ function schedule(book: FinanceBook): ChargeSchedule {
   };
 }
 
-const principal = (service_name: string | null, roles: AuthenticatedPrincipal["roles"] = ["service"]): AuthenticatedPrincipal => ({
-  principal_id: `p-${service_name ?? "person"}`,
-  identity_id: `i-${service_name ?? "person"}`,
-  session_id: "s-1",
-  organization_ids: [],
-  roles,
-  permissions: [],
-  service_name,
-});
+let minted = 0;
 
-const MARKET = principal("wasla-market");
-const MOVE = principal("wasla-move");
-const TRUST = principal("wasla-trust");
+/**
+ * A credential CORE actually minted (B-42): registered, granted `roles` in an
+ * organization of its own, given a session, authenticated. A hand-built claims
+ * object is refused by every gate now, so the fixtures are real ones.
+ */
+async function principal(
+  core: CoreApp,
+  service_name: string | null,
+  roles: AuthenticatedPrincipal["roles"] = ["service"],
+): Promise<AuthenticatedPrincipal> {
+  minted += 1;
+  const org = await core.organization.create({ name: `finance-${minted}`, country_code: "SA", correlation_id: "finance" });
+  const registered = await core.identity.registerIdentity({
+    channel_type: "partner_api",
+    external_id: `finance-fixture-${service_name ?? "person"}-${minted}`,
+    service_name,
+    correlation_id: "finance",
+  });
+  await core.identity.grantMembership({
+    principal_id: registered.principal.principal_id,
+    organization_id: org.organization_id,
+    roles: [...roles],
+    correlation_id: "finance",
+  });
+  const { token } = await core.identity.issueSession({
+    principal_id: registered.principal.principal_id,
+    channel_type: "partner_api",
+    correlation_id: "finance",
+  });
+  return core.identity.authenticate(token);
+}
+
+let MARKET: AuthenticatedPrincipal;
+let MOVE: AuthenticatedPrincipal;
+let TRUST: AuthenticatedPrincipal;
 
 /** `code:reason` of a CoreError, so a test reads the HTTP vocabulary and the domain reason together. */
 async function refusal(work: () => Promise<unknown>): Promise<string> {
@@ -164,12 +189,16 @@ for (const backend of backends) {
   describe.skipIf(!backend.enabled)(`finance through the composition root — ${backend.name}`, () => {
     let store: Persistence;
 
-    beforeEach(async () => {
-      store = await backend.make();
-    });
-
     const app = (options: Partial<Parameters<typeof createCoreApp>[0]> = {}): CoreApp =>
       createCoreApp({ clock: new FixedClock(START), persistence: store, rateLimit: false, ...options });
+
+    beforeEach(async () => {
+      store = await backend.make();
+      const issuer = app();
+      MARKET = await principal(issuer, "wasla-market");
+      MOVE = await principal(issuer, "wasla-move");
+      TRUST = await principal(issuer, "wasla-trust");
+    });
 
     const invoiceInput = (key: string, book: FinanceBook = "market") => ({
       idempotency_key: key,
@@ -179,35 +208,60 @@ for (const backend of backends) {
       payee: { payee_reference: "payee-1" },
     });
 
-    it("wires one surface, payments disabled by default, and no production mode", () => {
+    it("wires one surface, payments disabled by default, and no production mode", async () => {
       const core = app();
       expect(core.finance).toBeDefined();
       expect(core.finance.paymentsMode).toBe("disabled");
       expect(core.finance.chargeMode).toBe("production");
-      expect(core.finance.paymentsStatus(MARKET)).toEqual({
+      expect(await core.finance.paymentsStatus(MARKET)).toEqual({
         book: "market",
         mode: "disabled",
         production_enabled: false,
         providers: { tap: { configured: false }, moyasar: { configured: false } },
       });
-      expect(core.finance.paymentsStatus(MOVE).book).toBe("move_pro");
-      expect(core.finance.paymentsStatus(TRUST).book).toBe("trust");
+      expect((await core.finance.paymentsStatus(MOVE)).book).toBe("move_pro");
+      expect((await core.finance.paymentsStatus(TRUST)).book).toBe("trust");
     });
 
     it("derives the book from the credential and refuses anything else", async () => {
       const core = app({ chargeMode: "sandbox" });
+      // Market's own credential, once its `service` membership is revoked and it
+      // holds `platform_admin` instead: the name alone is not the product.
+      const [marketMembership] = await core.identity.membershipsOf(MARKET.principal_id);
+      await core.identity.revokeMembership({ membership_id: marketMembership!.membership_id, correlation_id: "finance" });
+      const marketAsAdmin = await principal(core, null, ["platform_admin"]).then(async (admin) => {
+        const org = await core.organization.create({ name: "market-admin", country_code: "SA", correlation_id: "finance" });
+        await core.identity.grantMembership({
+          principal_id: MARKET.principal_id,
+          organization_id: org.organization_id,
+          roles: ["platform_admin"],
+          correlation_id: "finance",
+          granted_by: admin.principal_id,
+        });
+        const { token } = await core.identity.issueSession({
+          principal_id: MARKET.principal_id,
+          channel_type: "partner_api",
+          correlation_id: "finance",
+        });
+        return core.identity.authenticate(token);
+      });
       for (const actor of [
-        principal(null, ["platform_admin"]),
-        principal(null, ["org_admin"]),
-        principal("wasla-market", ["platform_admin"]),
-        principal("wasla-tools"),
-        principal(null),
+        await principal(core, null, ["platform_admin"]),
+        await principal(core, null, ["org_admin"]),
+        marketAsAdmin,
+        await principal(core, "wasla-tools"),
+        await principal(core, null),
       ]) {
-        expect(() => core.finance.bookOf(actor)).toThrow(CoreError);
+        await expect(core.finance.bookOf(actor)).rejects.toThrow(CoreError);
         expect(await refusal(() => core.finance.listDocuments(actor))).toBe("forbidden");
         expect(await refusal(() => core.finance.issueInvoice(actor, invoiceInput("x")))).toBe("forbidden");
         expect(await refusal(() => core.finance.reconcile(actor, "tap", []))).toBe("forbidden");
       }
+      // The old credential of Market, minted before the revocation, is stale:
+      // refused as unauthenticated rather than read for its old book.
+      await expect(core.finance.bookOf(MARKET)).rejects.toThrow(CoreError);
+      expect(await refusal(() => core.finance.listDocuments(MARKET))).toBe("unauthenticated");
+      expect(await refusal(() => core.finance.issueInvoice(MARKET, invoiceInput("x")))).toBe("unauthenticated");
       expect(await core.financeDocuments.listDocuments("market")).toEqual([]);
     });
 
@@ -314,9 +368,9 @@ for (const backend of backends) {
       };
 
       it("reports configuration per book without a key, and refuses an unconfigured book before any call", async () => {
-        expect(core.finance.paymentsStatus(MARKET).providers).toEqual({ tap: { configured: true }, moyasar: { configured: false } });
-        expect(core.finance.paymentsStatus(MOVE).providers.tap.configured).toBe(false);
-        expect(JSON.stringify(core.finance.paymentsStatus(MARKET))).not.toContain("sk_test");
+        expect((await core.finance.paymentsStatus(MARKET)).providers).toEqual({ tap: { configured: true }, moyasar: { configured: false } });
+        expect((await core.finance.paymentsStatus(MOVE)).providers.tap.configured).toBe(false);
+        expect(JSON.stringify(await core.finance.paymentsStatus(MARKET))).not.toContain("sk_test");
         const { document: inv } = await core.finance.issueInvoice(MOVE, invoiceInput("mv", "move_pro"));
         expect(await refusal(() =>
           core.finance.createCheckout(MOVE, { provider: "tap", invoice_id: inv.document_id, idempotency_key: "c", redirect_url: "https://r.test", webhook_url: null }),

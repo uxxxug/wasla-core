@@ -60,6 +60,9 @@ interface MembershipRow {
   organization_id: string;
   roles: Role[];
   created_at: Date;
+  version: number;
+  expires_at: Date | null;
+  revoked_at: Date | null;
 }
 
 interface PublicHandleRow {
@@ -122,6 +125,9 @@ const toMembership = (row: MembershipRow): Membership => ({
   organization_id: row.organization_id,
   roles: [...row.roles],
   created_at: isoRequired(row.created_at),
+  version: row.version,
+  expires_at: iso(row.expires_at),
+  revoked_at: iso(row.revoked_at),
 });
 
 const IDENTITY_COLUMNS = `identity_id, status, canonical_identity_id, display_name,
@@ -160,7 +166,8 @@ function toAccountLink(row: AccountLinkRow): AccountLink {
 const LINK_COLUMNS = `identity_link_id, identity_id, channel_type, external_id, verified_at, created_at, erasure_requested_at`;
 const SESSION_COLUMNS = `session_id, principal_id, token_hash, channel_type, issued_at, expires_at, revoked_at`;
 const PUBLIC_HANDLE_COLUMNS = `identity_id, wasla_code, qr_token_version, qr_rotated_at, created_at`;
-const MEMBERSHIP_COLUMNS = `membership_id, principal_id, organization_id, roles, created_at`;
+const MEMBERSHIP_COLUMNS = `membership_id, principal_id, organization_id, roles, created_at,
+  version, expires_at, revoked_at`;
 
 /**
  * Postgres adapter for the identity ports.
@@ -687,13 +694,16 @@ export class PgIdentityRepository implements IdentityRepository {
     scope: TransactionScope = NO_SCOPE,
   ): Promise<void> {
     await runner(this.pool, scope).query(
-      `insert into membership (${MEMBERSHIP_COLUMNS}) values ($1,$2,$3,$4,$5)`,
+      `insert into membership (${MEMBERSHIP_COLUMNS}) values ($1,$2,$3,$4,$5,$6,$7,$8)`,
       [
         membership.membership_id,
         membership.principal_id,
         membership.organization_id,
         membership.roles,
         membership.created_at,
+        membership.version,
+        membership.expires_at,
+        membership.revoked_at,
       ],
     );
   }
@@ -716,6 +726,37 @@ export class PgIdentityRepository implements IdentityRepository {
     );
     const row = result.rows[0];
     return row ? toMembership(row) : undefined;
+  }
+
+  async getMembership(membershipId: string): Promise<Membership | undefined> {
+    const result = await this.pool.query<MembershipRow>(
+      `select ${MEMBERSHIP_COLUMNS} from membership where membership_id = $1`,
+      [membershipId],
+    );
+    const row = result.rows[0];
+    return row ? toMembership(row) : undefined;
+  }
+
+  async updateMembership(
+    membership: Membership,
+    expectedVersion: number,
+    scope: TransactionScope = NO_SCOPE,
+  ): Promise<boolean> {
+    // Conditional on the version the writer read (migration 0036). Two changes
+    // read from one version cannot both apply: the second matches no row.
+    const result = await runner(this.pool, scope).query(
+      `update membership set roles = $2, version = $3, expires_at = $4, revoked_at = $5
+        where membership_id = $1 and version = $6`,
+      [
+        membership.membership_id,
+        membership.roles,
+        membership.version,
+        membership.expires_at,
+        membership.revoked_at,
+        expectedVersion,
+      ],
+    );
+    return (result.rowCount ?? 0) === 1;
   }
 
   async insertPublicHandle(

@@ -68,7 +68,7 @@ import { CurrencyError } from "../books/currency.js";
 import { PostingTemplateError } from "../books/postings.js";
 import type { DeploymentMode } from "../money/policy.js";
 import { ACCOUNT_SYSTEMS, type AccountSystem } from "../identity-access/domain.js";
-import type { AuthenticatedPrincipal } from "../identity-access/service.js";
+import type { AuthenticatedPrincipal, AuthorityReader } from "../identity-access/service.js";
 import { credentialKey, type PaymentsConfig } from "./config.js";
 import type { PaymentGateway, ProviderRefundOutcome, WebhookOutcome } from "./gateway.js";
 import { ProviderRefusal, type CreatedPayment } from "./provider.js";
@@ -181,11 +181,15 @@ export class FinanceAccess {
     private readonly payments: PaymentsConfig,
     /** The pricing mode of this deployment; `production` unless the root says `sandbox`. */
     readonly chargeMode: DeploymentMode,
+    /** Where the caller's CURRENT roles come from (B-42); never `actor.roles`. */
+    private readonly authority: AuthorityReader,
   ) {}
 
   /** The book a credential speaks for, or `forbidden`. */
-  bookOf(actor: AuthenticatedPrincipal): FinanceBook {
-    if (!actor.roles.includes("service")) {
+  async bookOf(actor: AuthenticatedPrincipal): Promise<FinanceBook> {
+    // The role is read from the store at this call (B-42), not from the claims.
+    const { roles } = await this.authority.currentAuthority(actor);
+    if (!roles.includes("service")) {
       throw forbidden("the finance books are used by a product's own service credential");
     }
     const name = actor.service_name;
@@ -197,8 +201,8 @@ export class FinanceAccess {
 
   // ---- reads ---------------------------------------------------------------
 
-  getDocument(actor: AuthenticatedPrincipal, documentId: string): Promise<FinanceDocument> {
-    const book = this.bookOf(actor);
+  async getDocument(actor: AuthenticatedPrincipal, documentId: string): Promise<FinanceDocument> {
+    const book = await this.bookOf(actor);
     return translated(async () => {
       const document = await this.documents.getDocument(book, documentId);
       // Another book's document answers exactly like a document that does not exist.
@@ -207,34 +211,34 @@ export class FinanceAccess {
     });
   }
 
-  listDocuments(actor: AuthenticatedPrincipal, kind?: FinanceDocumentKind): Promise<readonly FinanceDocument[]> {
-    const book = this.bookOf(actor);
+  async listDocuments(actor: AuthenticatedPrincipal, kind?: FinanceDocumentKind): Promise<readonly FinanceDocument[]> {
+    const book = await this.bookOf(actor);
     return translated(() => this.documents.listDocuments(book, kind));
   }
 
-  trialBalance(actor: AuthenticatedPrincipal): Promise<readonly TrialBalance[]> {
-    const book = this.bookOf(actor);
+  async trialBalance(actor: AuthenticatedPrincipal): Promise<readonly TrialBalance[]> {
+    const book = await this.bookOf(actor);
     return translated(() => this.books.trialBalance(book));
   }
 
-  verifyChain(actor: AuthenticatedPrincipal): Promise<ChainVerdict> {
-    const book = this.bookOf(actor);
+  async verifyChain(actor: AuthenticatedPrincipal): Promise<ChainVerdict> {
+    const book = await this.bookOf(actor);
     return translated(() => this.books.verifyChain(book));
   }
 
   /** Read-only; works with payments disabled, because a report is an input, not a provider call. */
-  reconcile(
+  async reconcile(
     actor: AuthenticatedPrincipal,
     provider: PaymentProviderName,
     report: readonly ProviderReportLine[],
     since?: string,
   ): Promise<ReconciliationReport> {
-    const book = this.bookOf(actor);
+    const book = await this.bookOf(actor);
     return translated(() => this.documents.reconcile(book, provider, report, since));
   }
 
-  paymentsStatus(actor: AuthenticatedPrincipal): PaymentsStatus {
-    const book = this.bookOf(actor);
+  async paymentsStatus(actor: AuthenticatedPrincipal): Promise<PaymentsStatus> {
+    const book = await this.bookOf(actor);
     const providers = Object.fromEntries(
       PAYMENT_PROVIDERS.map((p) => [
         p,
@@ -246,20 +250,20 @@ export class FinanceAccess {
 
   // ---- documents (no provider involved) -------------------------------------
 
-  issueInvoice(actor: AuthenticatedPrincipal, input: InvoiceInput): Promise<DocumentOutcome> {
-    const book = this.bookOf(actor);
+  async issueInvoice(actor: AuthenticatedPrincipal, input: InvoiceInput): Promise<DocumentOutcome> {
+    const book = await this.bookOf(actor);
     return translated(() => this.documents.issueInvoice({ ...input, book, mode: this.chargeMode }));
   }
 
   /** A payment taken outside the provider layer (no provider object), e.g. bank transfer. */
-  recordPayment(actor: AuthenticatedPrincipal, input: PaymentInput): Promise<DocumentOutcome> {
-    const book = this.bookOf(actor);
+  async recordPayment(actor: AuthenticatedPrincipal, input: PaymentInput): Promise<DocumentOutcome> {
+    const book = await this.bookOf(actor);
     return translated(() => this.documents.recordPayment({ ...input, book, provider: null }));
   }
 
   /** A refund of a payment taken outside the provider layer. Provider payments refund through `refundThroughProvider`. */
-  recordRefund(actor: AuthenticatedPrincipal, input: RefundInput): Promise<DocumentOutcome> {
-    const book = this.bookOf(actor);
+  async recordRefund(actor: AuthenticatedPrincipal, input: RefundInput): Promise<DocumentOutcome> {
+    const book = await this.bookOf(actor);
     return translated(async () => {
       const payment = await this.documents.getDocument(book, input.payment_id);
       if (payment && payment.provider !== null) {
@@ -274,13 +278,13 @@ export class FinanceAccess {
 
   // ---- provider operations (fail closed, degrade gracefully) ----------------
 
-  createCheckout(actor: AuthenticatedPrincipal, input: CheckoutInput): Promise<CreatedPayment> {
-    const book = this.bookOf(actor);
+  async createCheckout(actor: AuthenticatedPrincipal, input: CheckoutInput): Promise<CreatedPayment> {
+    const book = await this.bookOf(actor);
     return translated(() => this.gateway.createCheckout({ ...input, book }));
   }
 
-  refundThroughProvider(actor: AuthenticatedPrincipal, input: RefundInput): Promise<ProviderRefundOutcome> {
-    const book = this.bookOf(actor);
+  async refundThroughProvider(actor: AuthenticatedPrincipal, input: RefundInput): Promise<ProviderRefundOutcome> {
+    const book = await this.bookOf(actor);
     return translated(() => this.gateway.refund({ ...input, book }));
   }
 
