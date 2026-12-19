@@ -88,6 +88,11 @@ production throughput. A load test on business routes is step D-6 below.
   [`backup-dr.md`](backup-dr.md). The two remote sites do not exist yet (BLOCKED).
 - Separate credentials from MOVE: its own SSH key, its own database role, its
   own service credentials issued with `bootstrap:credential`.
+  Since 2026-12-19 (ADR 0037) the identity `bootstrap:credential` creates no
+  longer records `source_system = 'bootstrap'`; it stores the retired constant
+  `'wasla-core'` like every other identity. The CLI's arguments and output are
+  unchanged. (`bootstrap:organization` still uses `source_system = 'bootstrap'`
+  as its idempotency key; that is unchanged.)
 
 ## 5. Cost estimate (excluding VAT, checked 2026-12-02)
 
