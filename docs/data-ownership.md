@@ -23,6 +23,12 @@ Reputation signal and the central rating policy, Notification routing, Audit
 entry, Outbox, Inbox, Channel, Channel adapter, Integration, Fulfillment,
 contracts and the contract registry. The account-link review case — its evidence, assignment, decision, decision reason and appeal — is CORE's record too; a reviewer's decision is a finding, never a link change, so a product reads the case through CORE's API and keeps no parallel review queue of its own.
 
+Membership lifecycle (migration 0036, B-42, 2026-12-19): `membership.version`,
+`expires_at` and `revoked_at` are CORE's authoritative record of whether a
+membership grants anything *now*. A revoked or expired membership is kept as
+history, never deleted, and every session minted against an older version is
+refused at its next decision. Products read memberships only through CORE.
+
 Former CORE claims now owned elsewhere: KYC record, Document, Network
 relationship, Endorsement, Circle, Circle membership, Circle consent log, Trust
 signal semantics → **WASLA Trust**. Plan/Subscription *decisions* for Move Pro
