@@ -2496,5 +2496,77 @@
       "reason": "Trust is registered as a planned consumer of POST /v1/account-links/erase (ADR 0035), which this PR adds. Trust can pin a Core commit that has the route only after this PR merges, and Trust PR #100 will not bump the pin before then. This waiver covers that window and is removed once the pin includes the merge.",
       "expires": "2026-12-30"
     }
+  ],
+  "retired": [
+    {
+      "kind": "contract",
+      "id": "core.identity.linked.v1",
+      "decision": "owner directive 2026-12-19 §6.2",
+      "date": "2026-12-19",
+      "pr": "waslah-app/core#179",
+      "since": "0ba953a1ad0c265fea7539acd1b9a07444adae2d"
+    },
+    {
+      "kind": "contract",
+      "id": "move.identity.linked.v1",
+      "decision": "owner directive 2026-12-19 §6.2",
+      "date": "2026-12-19",
+      "pr": "waslah-app/core#179",
+      "since": "0ba953a1ad0c265fea7539acd1b9a07444adae2d"
+    },
+    {
+      "kind": "contract",
+      "id": "POST /v1/legacy-identities/erase",
+      "decision": "owner directive 2026-12-19 §6.2",
+      "date": "2026-12-19",
+      "pr": "waslah-app/core#179",
+      "since": "0ba953a1ad0c265fea7539acd1b9a07444adae2d"
+    },
+    {
+      "kind": "property",
+      "id": "POST /v1/identities",
+      "pointer": "/requestBody/content/application/json/schema/properties/legacy_id",
+      "decision": "owner directive 2026-12-19 §6.2",
+      "date": "2026-12-19",
+      "pr": "waslah-app/core#179",
+      "since": "0ba953a1ad0c265fea7539acd1b9a07444adae2d"
+    },
+    {
+      "kind": "property",
+      "id": "POST /v1/identities",
+      "pointer": "/requestBody/content/application/json/schema/properties/source_system",
+      "decision": "owner directive 2026-12-19 §6.2",
+      "date": "2026-12-19",
+      "pr": "waslah-app/core#179",
+      "since": "0ba953a1ad0c265fea7539acd1b9a07444adae2d"
+    },
+    {
+      "kind": "property",
+      "id": "GET /v1/identities/{identity_id}",
+      "pointer": "/responses/200/content/application/json/schema/properties/legacy_id",
+      "decision": "owner directive 2026-12-19 §6.2",
+      "date": "2026-12-19",
+      "pr": "waslah-app/core#179",
+      "since": "0ba953a1ad0c265fea7539acd1b9a07444adae2d"
+    },
+    {
+      "kind": "property",
+      "id": "GET /v1/identities/{identity_id}",
+      "pointer": "/responses/200/content/application/json/schema/properties/source_system",
+      "decision": "owner directive 2026-12-19 §6.2",
+      "date": "2026-12-19",
+      "pr": "waslah-app/core#179",
+      "since": "0ba953a1ad0c265fea7539acd1b9a07444adae2d"
+    },
+    {
+      "kind": "enum-value",
+      "id": "POST /v1/account-links/erase",
+      "pointer": "/responses/200/content/application/json/schema/properties/retained_identity_links/items/properties/reason/enum",
+      "value": "legacy_id",
+      "decision": "owner directive 2026-12-19 §6.2",
+      "date": "2026-12-19",
+      "pr": "waslah-app/core#179",
+      "since": "0ba953a1ad0c265fea7539acd1b9a07444adae2d"
+    }
   ]
 }

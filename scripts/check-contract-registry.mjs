@@ -27,6 +27,15 @@
  *       against) is on Core history, and no contract it participates in has
  *       changed in Core since that commit.
  *
+ * Retired surfaces (`retired` in the registry; scripts/lib/contract-retire.mjs):
+ *   R0. every entry is well formed and names no contract still in contracts[];
+ *   R1. (with --base or --repos) every entry is proven against Core history: the
+ *       surface existed at its `since` commit and is gone at HEAD;
+ *   R2. (with --repos) no consumer checkout references a retired surface — no
+ *       waiver, no ignoreReferences.
+ *   C1 and X4 accept a removal or narrowing only when a retired entry matches
+ *   it exactly; every other breaking change still fails.
+ *
  * Usage:
  *   node scripts/check-contract-registry.mjs                 # local checks
  *   node scripts/check-contract-registry.mjs --write         # regenerate §2 table
@@ -39,6 +48,7 @@ import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from "
 import { createHash } from "node:crypto";
 import { join, relative } from "node:path";
 import { classify, canonical, contractContent, gitShow } from "./lib/contract-compat.mjs";
+import { retiredProofError, retiredShapeErrors, retiredToken, uncoveredBreaking } from "./lib/contract-retire.mjs";
 
 const root = new URL("..", import.meta.url).pathname;
 const args = process.argv.slice(2);
@@ -194,6 +204,13 @@ waivers.forEach((w, i) => {
   if (w.kind === "vendored" && !w.path) errors.push(`${where}: path of the vendored copy is required`);
 });
 
+// ---------------------------------------------------------------- retired
+// Owner-decided removals (docs/governance/CONTRACT_REGISTRY.md §5). R0 here;
+// R1 (history proof) below once git is needed; R2 (consumers) in --repos mode.
+const retired = registry.retired ?? [];
+errors.push(...retiredShapeErrors(retired, new Set(registry.contracts.map((e) => e.id))));
+const retiredKind = (id) => (/^[A-Z]+ \//.test(id) ? "http" : "event");
+
 // ------------------------------------------- C1: compatibility against base
 // `--base <rev>` (or `--base auto`: the merge-base with origin/main, or the
 // first parent when HEAD is already on main). Any breaking change to a contract
@@ -242,15 +259,17 @@ if (baseOption) {
       const after = await contractContent(entry, atHead, headCache);
       const consumers = consumedBy(baseRegistry.contracts.find((e) => e.id === entry.id) ?? entry);
       if (after === undefined) {
-        compatReport.changed.push({ id: entry.id, breaking: ["contract removed"], additive: [] });
-        if (consumers.length) errors.push(`C1 ${entry.id}: removed, but consumed by ${consumers.join(", ")} — keep it published until every consumer has moved off it`);
+        const retiredHere = uncoveredBreaking(retired, entry.id, ["contract removed"], before, after).length === 0;
+        compatReport.changed.push({ id: entry.id, breaking: ["contract removed"], additive: [], retired: retiredHere });
+        if (consumers.length && !retiredHere) errors.push(`C1 ${entry.id}: removed, but consumed by ${consumers.join(", ")} — keep it published until every consumer has moved off it`);
         continue;
       }
       if (canonical(before) === canonical(after)) continue;
       const diff = classify(before, after);
-      compatReport.changed.push({ id: entry.id, ...diff });
-      if (diff.breaking.length && consumers.length) {
-        errors.push(`C1 ${entry.id}: breaking change for ${consumers.join(", ")}: ${diff.breaking.slice(0, 5).join("; ")}${diff.breaking.length > 5 ? " …" : ""} — publish a new version (.vN or /v2) beside this one instead (R-3)`);
+      const unretired = uncoveredBreaking(retired, entry.id, diff.breaking, before, after);
+      compatReport.changed.push({ id: entry.id, ...diff, breaking: unretired, retired: diff.breaking.length - unretired.length });
+      if (unretired.length && consumers.length) {
+        errors.push(`C1 ${entry.id}: breaking change for ${consumers.join(", ")}: ${unretired.slice(0, 5).join("; ")}${unretired.length > 5 ? " …" : ""} — publish a new version (.vN or /v2) beside this one instead (R-3), or retire the surface by owner decision (registry "retired")`);
       }
     }
     // The envelope is not a registry entry but every event consumer depends on it.
@@ -262,8 +281,43 @@ if (baseOption) {
       if (diff.breaking.length) errors.push(`C1 envelope: breaking change for every event consumer: ${diff.breaking.slice(0, 5).join("; ")}`);
     }
     process.stdout.write(
-      `\nCompatibility against ${base.slice(0, 12)}: ${compatReport.changed.length ? compatReport.changed.map((c) => `${c.id} (${c.breaking.length ? `breaking: ${c.breaking.length}` : "additive"})`).join(", ") : "no contract changed"}\n`,
+      `\nCompatibility against ${base.slice(0, 12)}: ${compatReport.changed.length ? compatReport.changed.map((c) => `${c.id} (${c.retired === true ? "retired" : c.breaking.length ? `breaking: ${c.breaking.length}` : c.retired ? `retired: ${c.retired}` : "additive"})`).join(", ") : "no contract changed"}\n`,
     );
+  }
+}
+
+// -------------------------------------------- R1: retirements are history
+// A retired entry must record a removal that happened: the surface existed at
+// `since` (an ancestor of HEAD) and is gone at HEAD. An entry for a surface
+// still published, or one that never existed, fails — the list can record an
+// owner-decided removal but never pre-authorise one.
+if (retired.length && (baseOption || option("--repos"))) {
+  const readNow = (f) => {
+    try {
+      return readFileSync(join(root, f), "utf8");
+    } catch {
+      return null;
+    }
+  };
+  const caches = new Map();
+  const nowCache = new Map();
+  for (const [i, r] of retired.entries()) {
+    if (!/^[0-9a-f]{40}$/.test(r.since ?? "")) continue; // R0 already failed it
+    const where = `R1 retired[${i}] ${r.kind} ${r.id}${r.pointer ? ` ${r.pointer}` : ""}${r.value ? ` "${r.value}"` : ""}`;
+    try {
+      execFileSync("git", ["-C", root, "merge-base", "--is-ancestor", r.since, "HEAD"], { stdio: "ignore" });
+    } catch {
+      errors.push(`${where}: since ${r.since.slice(0, 12)} is not on Core history (fetch-depth 0?)`);
+      continue;
+    }
+    const sinceRegistry = JSON.parse(gitShow(root, r.since, REGISTRY_PATH) ?? '{"contracts":[]}');
+    const def = sinceRegistry.contracts.find((e) => e.id === r.id) ?? registry.contracts.find((e) => e.id === r.id);
+    const shape = def ?? { id: r.id, kind: retiredKind(r.id), file: retiredKind(r.id) === "http" ? "contracts/openapi/core-v1.yaml" : `contracts/events/${r.id}.schema.json` };
+    if (!caches.has(r.since)) caches.set(r.since, new Map());
+    const then = await contractContent(shape, (f) => gitShow(root, r.since, f), caches.get(r.since));
+    const now = await contractContent(shape, readNow, nowCache);
+    const why = retiredProofError(r, then, now, classify);
+    if (why) errors.push(`${where}: does not record a removal — ${why}`);
   }
 }
 
@@ -405,6 +459,29 @@ if (reposDir) {
           suggestions.push(`${entry.id}\t${repo}\t${kind}\t${f}`);
           errors.push(`X2 ${entry.id}: undeclared ${kind} reference in ${repo}:${f} — declare it in ${REGISTRY_PATH} (parties) or ignoreReferences with a reason`);
         }
+      }
+    }
+  }
+  // R2: a retired surface has no consumer left. Whole contracts by the same
+  // matcher as X2; a narrowed property or enum value by a file that references
+  // the contract AND names the property / quotes the value. No waiver and no
+  // ignoreReferences: the owner retired it, so a reference is a defect. The one
+  // scope rule: applied SQL migrations (`migrations/*.sql`) are history that
+  // must never be edited (a forward migration is the only change allowed), so
+  // the migration that created a retired surface cannot be "fixed" — it is
+  // excluded by class, not by file, and every other file is scanned.
+  const MIGRATION_HISTORY = /(^|\/)migrations\/[^/]+\.sql$/;
+  for (const r of retired) {
+    if (!r.id) continue;
+    const rx = matcher({ kind: retiredKind(r.id), id: r.id });
+    const token = r.kind === "contract" ? null : retiredToken(r);
+    for (const [repo, list] of Object.entries(files)) {
+      for (const f of list) {
+        if (MIGRATION_HISTORY.test(f)) continue;
+        const text = read(repo, f);
+        if (!text || !rx.test(text) || (token && !token.test(text))) continue;
+        const what = r.kind === "contract" ? r.id : `${r.id} ${r.kind === "property" ? r.pointer : `${r.pointer} "${r.value}"`}`;
+        errors.push(`R2 retired ${what}: still referenced in ${repo}:${f} — remove the reference (a retired surface has no waiver)`);
       }
     }
   }
@@ -568,10 +645,18 @@ if (reposDir) {
         const before = await contractContent(e, atPin, pinCache);
         const after = await contractContent(e, readHead, headCache);
         if (before === undefined && after === undefined) continue;
-        if (before === undefined || after === undefined || canonical(before) !== canonical(after)) {
+        if (before !== undefined && after !== undefined && canonical(before) !== canonical(after)) {
+          // Changes a retired entry covers do not count: R2 proves the consumer
+          // no longer references the retired surface.
+          const diff = classify(before, after);
+          const unretired = uncoveredBreaking(retired, e.id, diff.breaking, before, after);
+          if (unretired.length || diff.additive.length || diff.breaking.length === 0) {
+            changed.push(e.id);
+            breaking.push(...unretired.map((b) => `${e.id} ${b}`));
+          }
+        } else if (before === undefined || after === undefined) {
           changed.push(e.id);
-          if (before !== undefined && after !== undefined) breaking.push(...classify(before, after).breaking.map((b) => `${e.id} ${b}`));
-          else if (after === undefined) breaking.push(`${e.id} removed`);
+          if (after === undefined) breaking.push(`${e.id} removed`);
         }
       }
       if (participates.some((e) => e.kind === "event")) {

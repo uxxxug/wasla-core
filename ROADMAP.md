@@ -38,14 +38,20 @@ and the consumer pins land first. **Not done, flagged:** historical `identity.le
 table — deleting them is a data-minimisation decision for the owner. **Tests:** new
 `tests/legacy-identity-removed.test.ts` (memory + PostgreSQL); full suite with and without `DATABASE_URL`.
 
+**Retired surfaces instead of /v2 (2026-12-19, decision by root within §6.2):** `contracts/registry.json`
+gains `retired[]` (rule R-7, `docs/governance/CONTRACT_REGISTRY.md` §5, ADR 0037). C1/X4 accept a removal
+or narrowing only when an entry matches it exactly; R0 refuses an entry for a still-published contract, R1
+proves each entry against Core history (`since`), R2 fails any consumer file that still references a retired
+surface (no waiver; applied `migrations/*.sql` excluded as history). Eight entries cover this PR. Consumer
+comments/tests that named the surfaces were reworded (market#91, move-pro#93). Local cross-repo registry: 7
+findings → 0. Tests: `tests/contract-registry-retired.test.ts` (11, incl. mutation proof).
+
 **Registry and pins (2026-12-19, follow-up commit):** consumer pins move to the open consumer PR heads —
-Market `87eaf71a` (market#91), Move Pro `d166e98e` (move-pro#93, which merges after move-pro#94) — and are re-pinned
+Market `27190cc2` (market#91), Move Pro `85e49ee2` (move-pro#93, which merges after move-pro#94) — and are re-pinned
 to their merge commits before this PR merges (`docs/governance/CONSUMER_PINS.md`). `contracts/registry.json`
 drops the deleted Move Pro live scripts (`scripts/live/core-identity-*-live.ts`) and declares Market's
-`client.test.ts` as a test of `POST /v1/identities`. **Still red, by design:** six C1 findings (removing
-or narrowing v1 contracts that products registered — the §6.2 removal conflicts with R-2 "breaking changes
-need /v2" and §6.2 forbids a compat layer: owner decision) and X4 for Market (its `WASLA_CORE_SHA` must be
-on Core main, so it can be bumped only after this PR merges; a waiver cannot excuse a breaking change).
+`client.test.ts` as a test of `POST /v1/identities`. The six C1 findings and Market's X4 that this left are resolved by the
+retired surfaces above, not by a waiver or a `/v2`.
 
 ## 2026-12-19 — Identity: every decision reads the current session and membership (B-42, owner decision)
 

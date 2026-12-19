@@ -71,6 +71,25 @@ real data is never destructively deleted.
   refuses removing a contract that a product still registers as consumed, so
   those product PRs and the consumer pins move first.
 
+## Contract registry: retired, not versioned (2026-12-19)
+
+R-3 says a breaking change ships as `.vN`/`/v2` beside the old version. §6.2
+forbids exactly that (a compatibility layer), and an admin override of the
+check is forbidden. The registry therefore gains an explicit, reviewed path:
+`retired[]` in `contracts/registry.json` (`docs/governance/CONTRACT_REGISTRY.md`
+§5, rule R-7). Each removed surface of this ADR is one entry: three whole
+contracts, four properties (`legacy_id`/`source_system` on `POST /v1/identities`
+and `GET /v1/identities/{identity_id}`) and one enum value (`legacy_id` in the
+account-link erasure reasons), each with `decision`, `date`, `pr` and `since`
+(`0ba953a1`, the Core commit that still had them).
+
+C1 and X4 accept a removal only when an entry matches it exactly; any other
+breaking change fails as before. R1 proves every entry against history, so an
+entry cannot pre-authorise a future removal. R2 fails any consumer file that
+still references a retired surface, with no waiver; applied
+`migrations/*.sql` are excluded as immutable history. Tests:
+`tests/contract-registry-retired.test.ts`, including a mutation proof.
+
 ## Rollback
 
 `db/migrations/0037_retire_legacy_identity.down.sql` recreates the index and
