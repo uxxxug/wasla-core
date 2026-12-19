@@ -330,7 +330,9 @@ describe.each(backends)("erasing a product account's contact basis (%s)", (_name
     expect(retained).toHaveLength(1);
     expect(retained[0]).toMatchObject({ channel_type: "phone", reason: "active_link:wasla-market" });
     expect(Object.keys(retained[0]!).sort()).toEqual(["channel_type", "identity_link_id", "reason"]);
-    expect(JSON.stringify(partial.body)).not.toContain("4321");
+    // The subscriber digits (any national/international form), not a 4-digit tail: a random UUID in the
+    // body can hold "4321" by chance (core#162 run 50455327107). Nine digits fit only the last UUID group, p < 1e-10.
+    expect(JSON.stringify(partial.body)).not.toContain("500004321");
     const last = await market.erase("market-acc-1");
     expect(last.body).toMatchObject({ erasure_complete: true, retained_identity_links: [] });
     expect((last.body as { erased_identity_links: unknown[] }).erased_identity_links).toEqual([
