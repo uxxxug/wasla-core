@@ -72,6 +72,13 @@ recorded in the ADR. **Tests:** the new file (40/40 after), plus the existing su
 built claims by hand; full suite with and without `DATABASE_URL`. Record: `docs/session-entitlement.md`
 §"Current session and membership (B-42)".
 
+**Consumer pin (registry X3):** `Membership` is vendored by Move Pro byte for byte, so the registry job
+failed with `X3 wasla-move-pro:docs/contracts/core/transport/core-v1.yaml differs`. Move Pro
+waslah-app/move-pro#94 re-vendors this PR's `core-v1.yaml`, and `contract-registry.yml` pins Move
+Pro to its head `6f327d77` (temporary: move-pro#94 merges first, then the pin moves to its merge
+commit; `docs/governance/CONSUMER_PINS.md`). Locally the registry check passes against the four
+pins: 106 entries, cross-repository checks passed.
+
 ## 2026-12-19 — Tests: erasure-response redaction check no longer trips on random UUIDs
 
 - Measured: `Verify against PostgreSQL` failed on core#162 (run 50455327107) in
