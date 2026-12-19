@@ -3854,6 +3854,23 @@ components:
           type: array
           items: { $ref: "#/components/schemas/Role" }
         created_at: { type: string, format: date-time }
+        version:
+          type: integer
+          minimum: 1
+          description: >-
+            Bumped by every grant, role change and revocation (B-42). A session
+            authorizes only while the versions it was minted against are still
+            current; any change refuses it.
+        expires_at:
+          type: string
+          format: date-time
+          nullable: true
+          description: The membership grants nothing from this instant (B-42).
+        revoked_at:
+          type: string
+          format: date-time
+          nullable: true
+          description: The membership grants nothing since this instant (B-42).
     Wallet:
       type: object
       required: [wallet_id, owner_type, owner_id, currency, status, created_at]

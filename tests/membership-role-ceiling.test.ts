@@ -195,15 +195,15 @@ describe("organization-scoped permissions", () => {
   it("a scoped permission from A does not apply in B (service level)", async () => {
     const f = await twoTenants();
     const actor = await f.core.identity.authenticate(f.dualToken);
-    expect(() => f.core.identity.authorize(actor, "organization.write", f.foreignId)).toThrow();
-    expect(() => f.core.identity.authorize(actor, "organization.write", f.tenantId)).not.toThrow();
-    expect(() => f.core.identity.authorize(actor, "organization.read", f.foreignId)).not.toThrow();
+    await expect(f.core.identity.authorize(actor, "organization.write", f.foreignId)).rejects.toThrow();
+    await expect(f.core.identity.authorize(actor, "organization.write", f.tenantId)).resolves.toBeDefined();
+    await expect(f.core.identity.authorize(actor, "organization.read", f.foreignId)).resolves.toBeDefined();
   });
 
   it("a principal not built by authenticate is refused any scoped permission (fail closed)", async () => {
     const f = await twoTenants();
     const real = await f.core.identity.authenticate(f.dualToken);
     const forged = { ...real };
-    expect(() => f.core.identity.authorize(forged, "organization.read", f.tenantId)).toThrow();
+    await expect(f.core.identity.authorize(forged, "organization.read", f.tenantId)).rejects.toThrow(/unauthenticated|not issued/i);
   });
 });

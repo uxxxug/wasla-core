@@ -150,6 +150,38 @@ instead of two. That invariant is asserted as a set equality rather than a count
 so neither statement can drift without the other — the disagreement this cycle
 found on `/v1/sessions/revoke` cannot recur silently.
 
+## Current session and membership (B-42)
+
+Owner decision, 2026-12-19: an authorization decision reads the session and
+the memberships **as they are now**, from the store that owns them.
+
+- `authenticate(token)` mints an `AuthenticatedPrincipal` and records, out of
+  reach of the caller, which session and which membership versions it was
+  minted against. The object is deep-frozen; a copy or an edit is not
+  something CORE minted and is refused `401`.
+- `currentAuthority(actor)` is what every gate calls. It re-reads the session
+  (revoked or expired → `401`), the identity (not active → `403`) and the
+  active memberships (any version, revocation, expiry or new grant since the
+  claims were minted → `401` "stale"). The roles a decision uses come from
+  that read, never from `actor.roles`. There is no cache in front of it.
+- A membership carries `version`, `expires_at` and `revoked_at` (migration
+  0036). `revokeMembership` and `changeMembershipRoles` bump the version with
+  a write conditional on the old one, so of two concurrent changes exactly one
+  wins and the other is `409`; a decision racing a revocation is either
+  allowed before it or refused after it, never allowed after it returns.
+- The B-42a ceiling and the `session.issue` check read active memberships, so
+  a revoked `service` membership can no longer issue sessions.
+- HTTP requests already authenticated per request from the bearer token; that
+  is unchanged. What changed is that claims held across awaits, or built by
+  hand, no longer decide anything.
+
+Measured: `tests/session-membership-currency.test.ts`, 20 cases on memory and
+20 on real PostgreSQL; 38 of 40 failed on `main` `b86b53e`, 40 pass after.
+
+What it does **not** answer: for *which* principals a `service` credential may
+issue a session (the original B-42 question). That still needs an owner
+decision about MOVE and MARKET's adapters.
+
 ## What this does not claim
 
 **`session.issue` is unscoped.** A `service` credential may mint a session for

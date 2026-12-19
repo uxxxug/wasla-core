@@ -80,6 +80,15 @@ unnoticed until somebody moves its pin (review on #172). The nightly and manual 
 Neither step gates, and neither runs on push or PR. The workflows themselves still may not clone a
 consumer by branch; `--checkout-heads` is the one route to a head, and it is used only there.
 
+## Pinning to an open consumer PR head
+
+When a CORE PR changes a contract a consumer vendors byte for byte (registry X3) or calls, the
+consumer's matching PR is not merged yet, so its default branch cannot satisfy the check. The CORE
+PR may then pin that consumer to the consumer PR's head commit (`--set repo=<full-sha>`), naming
+the consumer PR in its description. Before the CORE PR merges, the consumer PR merges first and the
+pin moves to the consumer's merge commit, so main never points at an unmerged commit. First use:
+CORE #178 pins Move Pro to move-pro#94 (`core-v1.yaml` at B-42), 2026-12-19.
+
 ## Not covered
 
 - A consumer merge that breaks the registry first fails in the PR that moves the pin. Before that,

@@ -151,6 +151,7 @@
 | طبقةُ ربطِ الحسابات (ADR 0027، 2026-12-12) | Core | `POST /v1/account-links`، `GET /v1/account-links/{account_id}`، `POST /v1/account-links/unlink` — بدورِ `service` واسمِ اعتمادِ المنتج فقط؛ المنتجُ من الاعتماد لا من الجسم | لا مُستدعيَ في المنتجات بعد؛ الأطرافُ المستهلكةُ `planned` في `contracts/registry.json` |
 | نقلُ عقدِ النقلِ إلى Move Pro (مراجعةُ التعارضات) | Core | نسخةُ Move Pro المنقولةُ `docs/contracts/core/transport/core-v1.yaml` ببايتاتِ `992183e`، وسندُها في `PROVENANCE.md` يشيرُ إلى التزامِ الدمجِ نفسِه | استثناءُ `X3` الموقّتُ الذي حملَه دمجُ CORE #112 انتهى بدمجِ تحديثِ Move Pro يومَ 2026-12-12، فحُذفَ من `contracts/registry.json`؛ لا استثناءَ نافذٌ الآنَ |
 | صلاحيّاتُ الأدوات (ADR 0033، 2026-12-13) | Core | `POST /v1/tools/access/check` بجسمِ `{permission, organization_id?}` حيثُ `permission` من القائمةِ المغلقةِ `ToolPermission` (`tools.execute`، `tools.approve`) خارجَ تعدادِ `Permission` في v1؛ ممنوحتان لـ`platform_admin` وحدَه ولا تظهرانِ في أيِّ استجابةِ v1 أخرى | المُستهلِكُ الوحيدُ المُعلَن منصّةُ الأدوات (`planned` في `contracts/registry.json`)؛ توسيعُ المنحِ لأدوارٍ أخرى قرارُ المالك |
+| دورةُ حياةِ العضويّة (B-42، 2026-12-19) | Core | مخطّطُ `Membership` يكتسبُ `version` و`expires_at` و`revoked_at` (إضافةٌ متوافقة، additive)؛ كلُّ قرارِ تفويضٍ يقرأُ الجلسةَ والعضويّةَ الحاليّتَين، وأيُّ مطالباتٍ صيغت قبلَ تغيّرِ العضويّة تُرفَض `401` | لا مسارَ HTTP بعدُ لإلغاءِ عضويّةٍ أو تغييرِ أدوارها (على مستوى الخدمة فقط) |
 
 ## ٦. تعديلاتٌ مطلوبةٌ في هذه المرحلة: **لا شيء**
 
