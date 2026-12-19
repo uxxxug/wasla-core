@@ -200,7 +200,7 @@ for (const backend of backends) {
         expect(Object.isFrozen(actor.roles)).toBe(true);
         expect(() => (actor.permissions as Permission[]).push("events.replay")).toThrow(TypeError);
         expect(() => {
-          (actor as { roles: Role[] }).roles = ["platform_admin"];
+          (actor as unknown as { roles: Role[] }).roles = ["platform_admin"];
         }).toThrow(TypeError);
         expect(await decision(() => core.identity.authorize(actor, "events.replay"))).toBe("forbidden");
       });
@@ -418,7 +418,9 @@ for (const backend of backends) {
         await core.identity.revokeMembership({ membership_id: membership.membership_id, correlation_id: CORR });
         const actions = (await core.audit.entries())
           .filter((entry) => entry.entity_id === membership.membership_id)
-          .map((entry) => [entry.action, (entry.metadata as { version?: number }).version]);
+          .map((entry) => [entry.action, (entry.metadata as { version?: number }).version] as const)
+          // One clock instant for all three; the version is the order.
+          .sort((a, b) => (a[1] ?? 0) - (b[1] ?? 0));
         expect(actions).toEqual([
           ["membership.granted", 1],
           ["membership.roles_changed", 2],

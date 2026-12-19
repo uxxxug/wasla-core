@@ -94,8 +94,20 @@ export interface IdentityRepository {
   updateSession(session: Session, scope: TransactionScope): Promise<void>;
 
   insertMembership(membership: Membership, scope: TransactionScope): Promise<void>;
+  /**
+   * Every membership the principal has, active or not (B-42: the caller
+   * decides what is active at its own `now`). Always read from the store,
+   * never from a cache: this is the authoritative membership source.
+   */
   listMemberships(principalId: string): Promise<Membership[]>;
   findMembership(principalId: string, organizationId: string): Promise<Membership | undefined>;
+  getMembership(membershipId: string): Promise<Membership | undefined>;
+  /**
+   * Conditional update (migration 0036): applies only when the stored
+   * `version` still equals `expectedVersion`, and reports whether it did. A
+   * false return means a concurrent change won; the caller refuses (409).
+   */
+  updateMembership(membership: Membership, expectedVersion: number, scope: TransactionScope): Promise<boolean>;
 
   // The public handle (Wasla ID, migration 0022, ADR 0021). No route reads or
   // writes these in Phase 0; they exist so the shape is proved on both backends.

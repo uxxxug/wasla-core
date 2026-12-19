@@ -209,10 +209,13 @@ setting protects nothing. A role is bounded by its credentials.
         - If `wasla.principal` is set, it must equal the token's principal, or the function raises.
      4. The authorization is re-checked in SQL from the actor's memberships:
         - `session.issue` to issue;
-        - the B-42a ceiling, as in `service.ts:704-712`;
-        - `identity.write` to revoke another principal's session (`service.ts:776-777`). Revoking one's
+        - the B-42a ceiling, as in `IdentityService.issueSession`;
+        - **only active memberships count (B-42, 2026-12-19):** `revoked_at is null` and `expires_at`
+          null or in the future, exactly as `isMembershipActive` in `domain.ts`. A revoked or expired
+          membership grants neither `session.issue` nor `identity.write`, and no longer trips the ceiling;
+        - `identity.write` to revoke another principal's session (`IdentityService.revokeSessionAs`). Revoking one's
           own session is always allowed.
-        - **The order in `revoke_session` matches `service.ts:775-779` (round-11 note).** The lookup is
+        - **The order in `revoke_session` matches `IdentityService.revokeSessionAs` (round-11 note).** The lookup is
           first restricted to the actor's own sessions. If none matches, the actor must hold `identity.write`
           before the function looks further, and only then can it answer `not_found`. Without that right
           the answer is `forbidden`, never `not_found`. So a caller without `identity.write` cannot learn
@@ -241,7 +244,10 @@ setting protects nothing. A role is bounded by its credentials.
      closing reads only, which leaves writes transitional.
 7. **`membership` stays transitional** until B-42 (who may issue sessions and
    memberships for whom) is decided by the owner. No policy is designed for it
-   before that.
+   before that. (2026-12-19: the owner decided the *currency* half of B-42 —
+   every decision reads the current session and membership; migration 0036 adds
+   `version`, `expires_at`, `revoked_at`. The *scope* half is still open, so the
+   table stays transitional.)
 8. **`trust_relationship` is a later batch.** It will have a two-party policy (owner
    or counterpart). Open item: it is keyed on identities, so the policy needs a
    defined mapping from `wasla.principal` to `owner_identity_id` (through

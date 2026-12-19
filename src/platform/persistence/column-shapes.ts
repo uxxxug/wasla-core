@@ -445,6 +445,9 @@ export const COLUMN_SHAPES: Readonly<Record<string, readonly ColumnShape[]>> = {
     { column: "organization_id", type: "uuid", notNull: true },
     { column: "roles", type: "text array", notNull: true },
     { column: "created_at", type: "timestamptz", notNull: true, databaseDefault: "now()" },
+    { column: "version", type: "integer", notNull: true, databaseDefault: "1" },
+    { column: "expires_at", type: "timestamptz", notNull: false },
+    { column: "revoked_at", type: "timestamptz", notNull: false },
   ],
   notification: [
     { column: "notification_id", type: "text", notNull: true },

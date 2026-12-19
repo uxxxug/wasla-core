@@ -112,12 +112,35 @@ export interface Session {
 /** Roles are CORE-level. Product-specific capability lives in the product. */
 export type Role = "platform_admin" | "org_admin" | "org_member" | "support_agent" | "service";
 
+/**
+ * A principal's place in an organization, and the only source of its roles.
+ *
+ * B-42 (owner decision 2026-12-19): this row is the authoritative membership
+ * store. Every authorization decision re-reads it; nothing a caller holds — a
+ * token, an `AuthenticatedPrincipal`, a cache — is trusted in its place.
+ *
+ *  - `version` starts at 1 and every change (roles, revocation, re-grant)
+ *    raises it by exactly one, conditionally on the version the writer read
+ *    (migration 0036). Claims minted under an older version are stale.
+ *  - `revoked_at` ends the membership; the row stays, because who held what
+ *    and when is history, and the audit trail refers to it.
+ *  - `expires_at` (optional) ends it without a write; `null` never expires.
+ */
 export interface Membership {
   membership_id: string;
   principal_id: string;
   organization_id: string;
   roles: Role[];
   created_at: string;
+  version: number;
+  expires_at: string | null;
+  revoked_at: string | null;
+}
+
+/** Whether a membership grants anything at `now`: not revoked and not expired. */
+export function isMembershipActive(membership: Membership, now: Date): boolean {
+  if (membership.revoked_at !== null) return false;
+  return membership.expires_at === null || new Date(membership.expires_at).getTime() > now.getTime();
 }
 
 export type Permission =

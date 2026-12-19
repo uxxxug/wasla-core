@@ -146,8 +146,8 @@ describe("authorization and tenant isolation", () => {
     });
     const actor = await core.identity.authenticate(token);
 
-    expect(() => core.identity.authorize(actor, "organization.read", testId("org-1"))).not.toThrow();
-    expect(() => core.identity.authorize(actor, "organization.write", testId("org-1"))).toThrow(/missing permission/);
+    await expect(core.identity.authorize(actor, "organization.read", testId("org-1"))).resolves.toBeDefined();
+    await expect(core.identity.authorize(actor, "organization.write", testId("org-1"))).rejects.toThrow(/missing permission/);
   });
 
   it("blocks access to an organization the principal does not belong to", async () => {
@@ -170,7 +170,7 @@ describe("authorization and tenant isolation", () => {
     });
     const actor = await core.identity.authenticate(token);
 
-    expect(() => core.identity.authorize(actor, "organization.read", testId("org-2"))).toThrow(/not a member/);
+    await expect(core.identity.authorize(actor, "organization.read", testId("org-2"))).rejects.toThrow(/not a member/);
   });
 
   it('reads an identity by id and refuses an unknown one', async () => {
