@@ -18,9 +18,16 @@
 #     two PRs: (1) add the new hash to WORKFLOW_PINS.json, (2) change the file. See README §٤.
 name: doc-gate
 
+#   * Merge Queue (2026-12-16): `merge_group` runs the same two jobs on the merge-group commit. There is
+#     no PR in that event, so the queued PR is read from the ref GitHub names
+#     (gh-readonly-queue/<base>/pr-<n>-<sha>) and its CURRENT body and labels are fetched through the API;
+#     the change judged is exactly what the queue will merge (merge_group.base_sha..head_sha). Any
+#     inconsistency fails closed. doc-gate-integrity (1.3.0+) accepts these runs only for a queue head.
 on:
   pull_request:
     types: [opened, synchronize, reopened, edited, labeled, unlabeled, ready_for_review]
+  merge_group:
+    types: [checks_requested]
 
 permissions:
   contents: read
@@ -28,7 +35,7 @@ permissions:
   issues: read
 
 concurrency:
-  group: doc-gate-${{ github.event.pull_request.number }}
+  group: doc-gate-${{ github.event.pull_request.number || github.event.merge_group.head_ref }}
   cancel-in-progress: true
 
 jobs:
@@ -48,8 +55,10 @@ jobs:
 
       - name: Load engine and policy from the base branch
         env:
-          BASE_REF: ${{ github.event.pull_request.base.ref }}
+          BASE_REF: ${{ github.event.pull_request.base.ref || github.event.merge_group.base_ref }}
         run: |
+          BASE_REF="${BASE_REF#refs/heads/}"
+          test -n "$BASE_REF" || { echo "::error::No base branch in the event — fail-closed."; exit 1; }
           git fetch --no-tags origin "+refs/heads/${BASE_REF}:refs/remotes/origin/${BASE_REF}"
           mkdir -p "$RUNNER_TEMP/dg"
           if git cat-file -e "origin/${BASE_REF}:tools/doc-gate/doc-gate.mjs" 2>/dev/null; then
@@ -65,10 +74,49 @@ jobs:
             exit 1
           fi
 
+      - name: Read the queued pull request (merge_group only)
+        if: github.event_name == 'merge_group'
+        id: queued
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MG_HEAD_REF: ${{ github.event.merge_group.head_ref }}
+          MG_BASE_REF: ${{ github.event.merge_group.base_ref }}
+          MG_BASE_SHA: ${{ github.event.merge_group.base_sha }}
+          MG_HEAD_SHA: ${{ github.event.merge_group.head_sha }}
+        run: |
+          set -euo pipefail
+          ref="${MG_HEAD_REF#refs/heads/}"
+          re='^gh-readonly-queue/(.+)/pr-([1-9][0-9]*)-([0-9a-f]{40})$'
+          [[ "$ref" =~ $re ]] || { echo "::error::merge_group head_ref '$ref' is not a merge-queue ref — fail-closed."; exit 1; }
+          base="${BASH_REMATCH[1]}"; pr="${BASH_REMATCH[2]}"
+          [ "refs/heads/$base" = "$MG_BASE_REF" ] || { echo "::error::queue ref names base '$base' but the event says '$MG_BASE_REF' — fail-closed."; exit 1; }
+          [ "$(git rev-parse HEAD)" = "$MG_HEAD_SHA" ] || { echo "::error::checkout is not the merge-group head — fail-closed."; exit 1; }
+          git merge-base --is-ancestor "$MG_BASE_SHA" "$MG_HEAD_SHA" || { echo "::error::merge_group.base_sha is not an ancestor of head_sha — fail-closed."; exit 1; }
+          gh api "repos/$GITHUB_REPOSITORY/pulls/$pr" > "$RUNNER_TEMP/dg/pr.json"
+          jq -e --arg base "$base" '.state == "open" and .base.ref == $base' "$RUNNER_TEMP/dg/pr.json" >/dev/null \
+            || { echo "::error::PR #$pr is not an open PR into '$base' — fail-closed."; exit 1; }
+          jq -j '.body // ""' "$RUNNER_TEMP/dg/pr.json" > "$RUNNER_TEMP/dg/body.md"
+          echo "labels=$(jq -r '[.labels[].name] | join(",")' "$RUNNER_TEMP/dg/pr.json")" >> "$GITHUB_OUTPUT"
+          echo "pr=$pr" >> "$GITHUB_OUTPUT"
+          echo "merge group for PR #$pr: ${MG_BASE_SHA:0:12}..${MG_HEAD_SHA:0:12} (base $base)"
+
       - name: Enforce documentation in the same change
         env:
           GITHUB_TOKEN: ${{ github.token }}
-        run: node "$RUNNER_TEMP/dg/doc-gate.mjs" --policy "$RUNNER_TEMP/dg/policy.json" --head "${{ github.event.pull_request.head.sha }}"
+          EVENT_NAME: ${{ github.event_name }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          MG_BASE_SHA: ${{ github.event.merge_group.base_sha }}
+          MG_HEAD_SHA: ${{ github.event.merge_group.head_sha }}
+          MG_PR: ${{ steps.queued.outputs.pr }}
+          MG_LABELS: ${{ steps.queued.outputs.labels }}
+        run: |
+          if [ "$EVENT_NAME" = "merge_group" ]; then
+            node "$RUNNER_TEMP/dg/doc-gate.mjs" --policy "$RUNNER_TEMP/dg/policy.json" \
+              --base "$MG_BASE_SHA" --head "$MG_HEAD_SHA" --pr "$MG_PR" \
+              --body-file "$RUNNER_TEMP/dg/body.md" --labels "${MG_LABELS:-,}"
+          else
+            node "$RUNNER_TEMP/dg/doc-gate.mjs" --policy "$RUNNER_TEMP/dg/policy.json" --head "$PR_HEAD_SHA"
+          fi
 
   doc-gate-selftest:
     name: doc-gate-selftest
