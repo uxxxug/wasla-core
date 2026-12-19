@@ -87,6 +87,11 @@ ruleset requires every check on the `gh-readonly-queue/main/pr-<n>-<sha>` commit
 `doc-gate.yml` (`1241bd5e…`), `integrity.mjs` 1.3.0 (`f788cbdd…`), `integrity.test.mjs` (`ffc5a43f…`) and
 `INTEGRITY.sha256` (`d8efaeeb…`) — the two-step gate change. Design: `tools/doc-gate/README.md`
 (الفاحص 1.3.0). The merge-queue rule is NOT enabled in any ruleset by this change.
+## 2026-12-13 — Dependency: `@types/node` 26.6.11 → 26.6.12 (Dependabot #136)
+
+**Why:** patch release of a development-only type package; no runtime dependency changes.
+**What:** `package.json` and `package-lock.json` only. Recorded in `docs/governance/DEPENDENCY_LOG.md`.
+**Proof:** the required CI checks on #136 (typecheck, tests against PostgreSQL).
 ## 2026-12-16 — Docs: current names and `waslah-app` paths in current-facing text
 
 **Why:** directive §4 (file-tree notes): the README still said "formerly Ceezr/SkyOSV10" in the product
