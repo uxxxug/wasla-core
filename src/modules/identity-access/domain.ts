@@ -258,7 +258,7 @@ export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
 };
 
 /**
- * Tool Plane permissions (uxxxug/wasla-tools), kept **outside** `Permission`.
+ * Tool Plane permissions (waslah-app/tools), kept **outside** `Permission`.
  *
  * The published v1 `Permission` enum is closed: `scripts/lib/contract-compat.mjs`
  * classifies an added enum value as breaking (R-3), because a consumer that
