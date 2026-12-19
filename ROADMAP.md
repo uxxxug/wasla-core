@@ -92,6 +92,13 @@ ruleset requires every check on the `gh-readonly-queue/main/pr-<n>-<sha>` commit
 **Why:** patch release of a development-only type package; no runtime dependency changes.
 **What:** `package.json` and `package-lock.json` only. Recorded in `docs/governance/DEPENDENCY_LOG.md`.
 **Proof:** the required CI checks on #136 (typecheck, tests against PostgreSQL).
+## 2026-12-16 — Ownership: live repository locations under `waslah-app`, and the missing Tools row
+
+**Why:** `ECOSYSTEM_OWNERSHIP.md` §1 named the transferred slugs (`uxxxug/wasla-*`) as the repositories that implement each
+product today, and listed four products: WASLA Tools, one of the five repositories in scope (owner directive 2026-12-16
+§2 and §5.1), had no row. **Change:** §1 names `waslah-app/{trust,market,move-pro,core}`; a WASLA Tools row cites §5.1,
+ADR 0025 and §5.7 (Core and Tools are separate services); §2 gains a location note and keeps the Stage 0 table as a
+dated measurement. Documentation only.
 ## 2026-12-16 — Docs: hosting target is a project-owned server; Render is history only (directive §5.7)
 
 **Why:** owner directive 2026-12-16 §5.7 excludes Render from the target plan and sets a project-owned local
