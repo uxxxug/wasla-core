@@ -80,3 +80,7 @@ vitest/vite؛ لا شيء منها يُشحن في صورة `Dockerfile` الإ�
 dist/<entry>.js`، بنمطِ `geography:seed` و`start`. **لا حزمةَ جديدة، ولا تغييرَ في `package-lock.json`.** وأُضيفَ سكربتٌ
 `check:npm-scripts` (`node scripts/check-npm-scripts.mjs`) وخطوتا CI تجعلانِ ملفاً تنفيذيّاً مفقوداً في أيِّ سكربتٍ فشلاً
 في البوابة لا مفاجأةً وقتَ الحادثة؛ التفاصيلُ في [`NPM_SCRIPTS_START.md`](NPM_SCRIPTS_START.md).
+
+## 2026-12-13 — `@types/node` ‏26.6.11 → 26.6.12 (Dependabot #136)
+
+ترقيةٌ إصلاحيّةٌ (patch) لحزمةِ أنواعٍ **تطويريّةٍ فقط** (`devDependencies`). لا أثرَ لها على بيئةِ التشغيل، ولا حزمةَ جديدة. تغيّرَ `package.json` و`package-lock.json` وحدَهما، والحكمُ هو اجتيازُ فحوصِ CI المطلوبةِ على الطلب.
