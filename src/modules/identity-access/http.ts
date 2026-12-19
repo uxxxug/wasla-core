@@ -238,7 +238,7 @@ export function registerIdentityRoutes(
     }
   });
 
-  // The Tool Plane's authorization probe (uxxxug/wasla-tools). Its own
+  // The Tool Plane's authorization probe (waslah-app/tools). Its own
   // operation rather than two more values on `/v1/access/check`, because the v1
   // `Permission` enum is closed (R-3) — see `ToolPermission` in domain.ts. A
   // closed enum here too: an unknown tool permission is a `400`, not a silent

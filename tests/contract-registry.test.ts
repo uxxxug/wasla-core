@@ -222,7 +222,7 @@ ${extra}`;
       cpSync(join(root, "contracts/tools", f), join(repos, "wasla-tools/schemas", f));
     }
     const pin = {
-      source: "uxxxug/wasla-core",
+      source: "waslah-app/core",
       commit: "5007a1aac93a24c71c84296ace37772cb0335954",
       path: "contracts/tools/",
       files: { "tool-manifest.v1.schema.json": `sha256:${"0".repeat(64)}` },
