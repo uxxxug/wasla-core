@@ -5,7 +5,23 @@ import {
   journalOf,
   type TransactionScope,
 } from "../../platform/persistence/transaction.js";
-import type { AccountLink, AccountSystem, ChannelType, Identity, IdentityLink, Membership, Principal, Session } from "./domain.js";
+import {
+  RETIRED_IDENTITY_COLUMNS,
+  type AccountLink,
+  type AccountSystem,
+  type ChannelType,
+  type Identity,
+  type IdentityLink,
+  type Membership,
+  type Principal,
+  type Session,
+} from "./domain.js";
+
+/** An `Identity` as callers see it: the stored row less the retired legacy columns. */
+function withoutRetired(row: Identity): Identity {
+  const { source_system: _s, legacy_id: _l, ...identity } = row as Identity & { source_system?: unknown; legacy_id?: unknown };
+  return identity;
+}
 import type { AccountLinkReviewCase, ReviewStatus } from "./account-link-review.js";
 import type { IdentityRepository } from "./ports.js";
 import type { IdentityPublicHandle } from "./public-handle.js";
@@ -58,38 +74,29 @@ export class InMemoryIdentityRepository implements IdentityRepository {
   }
 
   /**
-   * `identity_legacy_idx`: one row per (source_system, legacy_id), and only
-   * where `legacy_id` is not null, because an identity CORE created itself has
-   * no legacy record to be a second copy of.
+   * The row carries the retired legacy columns, as the table does (migration
+   * 0037): a new identity writes `RETIRED_IDENTITY_COLUMNS`, an update leaves
+   * what the row holds — PostgreSQL's update does not name them either. They
+   * are never returned: an `Identity` has no legacy fields.
    */
-  private assertIdentityLegacyFree(identity: Identity): void {
-    if (identity.legacy_id === null) return;
-    for (const existing of this.identities.values()) {
-      if (existing.identity_id === identity.identity_id) continue;
-      if (
-        existing.legacy_id === identity.legacy_id &&
-        existing.source_system === identity.source_system
-      ) {
-        throw this.duplicate("identity_legacy_idx");
-      }
-    }
-  }
-
   async insertIdentity(identity: Identity, _scope?: TransactionScope): Promise<void> {
-    this.assertIdentityLegacyFree(identity);
     journalMapWrite(_scope, this.identities, identity.identity_id);
-    putRow("identity", this.identities, identity.identity_id, identity);
+    putRow("identity", this.identities, identity.identity_id, { ...identity, ...RETIRED_IDENTITY_COLUMNS } as Identity);
   }
   async getIdentity(identityId: string): Promise<Identity | undefined> {
-    return this.identities.get(identityId);
+    const row = this.identities.get(identityId);
+    return row ? withoutRetired(row) : undefined;
   }
   async updateIdentity(identity: Identity, _scope?: TransactionScope): Promise<void> {
-    this.assertIdentityLegacyFree(identity);
+    const stored = this.identities.get(identity.identity_id) as (Identity & Record<string, unknown>) | undefined;
+    const retired = stored
+      ? { source_system: stored["source_system"], legacy_id: stored["legacy_id"] }
+      : RETIRED_IDENTITY_COLUMNS;
     journalMapWrite(_scope, this.identities, identity.identity_id);
-    putRow("identity", this.identities, identity.identity_id, identity);
+    putRow("identity", this.identities, identity.identity_id, { ...identity, ...retired } as Identity);
   }
   async listIdentities(): Promise<Identity[]> {
-    return orderedBy(this.identities.values(), (i) => i.created_at, (i) => i.identity_id);
+    return orderedBy(this.identities.values(), (i) => i.created_at, (i) => i.identity_id).map(withoutRetired);
   }
 
   async insertLink(link: IdentityLink, _scope?: TransactionScope): Promise<void> {
@@ -112,12 +119,6 @@ export class InMemoryIdentityRepository implements IdentityRepository {
   private channelLink(channelType: ChannelType, externalId: string): IdentityLink | undefined {
     for (const l of this.links.values()) {
       if (l.channel_type === channelType && l.external_id === externalId) return l;
-    }
-    return undefined;
-  }
-  async findIdentityByLegacyId(sourceSystem: string, legacyId: string): Promise<Identity | undefined> {
-    for (const identity of this.identities.values()) {
-      if (identity.source_system === sourceSystem && identity.legacy_id === legacyId) return identity;
     }
     return undefined;
   }

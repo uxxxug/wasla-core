@@ -12,7 +12,9 @@
         {
           "repo": "wasla-core",
           "role": "producer",
-          "status": "implemented"
+          "status": "implemented",
+          "evidence": [],
+          "tests": []
         },
         {
           "repo": "wasla-market",
@@ -56,7 +58,9 @@
         {
           "repo": "wasla-core",
           "role": "producer",
-          "status": "implemented"
+          "status": "implemented",
+          "evidence": [],
+          "tests": []
         },
         {
           "repo": "wasla-market",
@@ -83,7 +87,9 @@
         {
           "repo": "wasla-core",
           "role": "producer",
-          "status": "implemented"
+          "status": "implemented",
+          "evidence": [],
+          "tests": []
         },
         {
           "repo": "wasla-market",
@@ -131,7 +137,9 @@
         {
           "repo": "wasla-core",
           "role": "producer",
-          "status": "implemented"
+          "status": "implemented",
+          "evidence": [],
+          "tests": []
         },
         {
           "repo": "wasla-market",
@@ -160,7 +168,9 @@
         {
           "repo": "wasla-core",
           "role": "producer",
-          "status": "implemented"
+          "status": "implemented",
+          "evidence": [],
+          "tests": []
         },
         {
           "repo": "wasla-market",
@@ -176,38 +186,6 @@
       ]
     },
     {
-      "id": "core.identity.linked.v1",
-      "kind": "event",
-      "file": "contracts/events/core.identity.linked.v1.schema.json",
-      "owner": "wasla-core",
-      "version": "v1",
-      "compatibility": "Additive optional fields only within v1; removing/renaming a field or changing a type requires a new .vN schema file and both versions published during migration (R-2/R-3).",
-      "parties": [
-        {
-          "repo": "wasla-core",
-          "role": "producer",
-          "status": "implemented"
-        },
-        {
-          "repo": "wasla-move-pro",
-          "role": "consumer",
-          "status": "implemented",
-          "evidence": [
-            "packages/application/wasla/fulfillment-lifecycle.ts",
-            "packages/domain/wasla/event-envelope.ts",
-            "packages/domain/wasla/operational-job.ts"
-          ],
-          "tests": [
-            "deferred/core-integration/migrations/20261213120000_i1_move_identity_linked.sql",
-            "deferred/core-integration/migrations/20261214120000_p17_core_identity_linked.sql",
-            "deferred/core-integration/tests/core-identity-linked.test.ts",
-            "scripts/lib/skip-registry.ts",
-            "scripts/live/core-identity-roundtrip-live.ts"
-          ]
-        }
-      ]
-    },
-    {
       "id": "core.identity.account_link_review.opened.v1",
       "kind": "event",
       "file": "contracts/events/core.identity.account_link_review.opened.v1.schema.json",
@@ -218,7 +196,9 @@
         {
           "repo": "wasla-core",
           "role": "producer",
-          "status": "implemented"
+          "status": "implemented",
+          "evidence": [],
+          "tests": []
         },
         {
           "repo": "wasla-trust",
@@ -243,7 +223,9 @@
         {
           "repo": "wasla-core",
           "role": "producer",
-          "status": "implemented"
+          "status": "implemented",
+          "evidence": [],
+          "tests": []
         },
         {
           "repo": "wasla-trust",
@@ -288,7 +270,9 @@
         {
           "repo": "wasla-core",
           "role": "producer",
-          "status": "implemented"
+          "status": "implemented",
+          "evidence": [],
+          "tests": []
         }
       ],
       "ignoreReferences": [
@@ -310,7 +294,9 @@
         {
           "repo": "wasla-core",
           "role": "producer",
-          "status": "implemented"
+          "status": "implemented",
+          "evidence": [],
+          "tests": []
         }
       ]
     },
@@ -325,7 +311,9 @@
         {
           "repo": "wasla-core",
           "role": "producer",
-          "status": "implemented"
+          "status": "implemented",
+          "evidence": [],
+          "tests": []
         }
       ]
     },
@@ -340,7 +328,9 @@
         {
           "repo": "wasla-core",
           "role": "producer",
-          "status": "implemented"
+          "status": "implemented",
+          "evidence": [],
+          "tests": []
         },
         {
           "repo": "wasla-market",
@@ -374,7 +364,9 @@
         {
           "repo": "wasla-core",
           "role": "producer",
-          "status": "implemented"
+          "status": "implemented",
+          "evidence": [],
+          "tests": []
         }
       ]
     },
@@ -389,7 +381,9 @@
         {
           "repo": "wasla-core",
           "role": "producer",
-          "status": "implemented"
+          "status": "implemented",
+          "evidence": [],
+          "tests": []
         }
       ]
     },
@@ -404,7 +398,9 @@
         {
           "repo": "wasla-core",
           "role": "producer",
-          "status": "implemented"
+          "status": "implemented",
+          "evidence": [],
+          "tests": []
         }
       ]
     },
@@ -419,7 +415,9 @@
         {
           "repo": "wasla-core",
           "role": "producer",
-          "status": "implemented"
+          "status": "implemented",
+          "evidence": [],
+          "tests": []
         }
       ]
     },
@@ -434,7 +432,9 @@
         {
           "repo": "wasla-core",
           "role": "producer",
-          "status": "implemented"
+          "status": "implemented",
+          "evidence": [],
+          "tests": []
         }
       ]
     },
@@ -449,7 +449,9 @@
         {
           "repo": "wasla-core",
           "role": "producer",
-          "status": "implemented"
+          "status": "implemented",
+          "evidence": [],
+          "tests": []
         }
       ]
     },
@@ -464,7 +466,9 @@
         {
           "repo": "wasla-core",
           "role": "producer",
-          "status": "implemented"
+          "status": "implemented",
+          "evidence": [],
+          "tests": []
         }
       ]
     },
@@ -479,7 +483,9 @@
         {
           "repo": "wasla-core",
           "role": "producer",
-          "status": "implemented"
+          "status": "implemented",
+          "evidence": [],
+          "tests": []
         }
       ]
     },
@@ -494,7 +500,9 @@
         {
           "repo": "wasla-core",
           "role": "producer",
-          "status": "implemented"
+          "status": "implemented",
+          "evidence": [],
+          "tests": []
         }
       ]
     },
@@ -509,7 +517,9 @@
         {
           "repo": "wasla-core",
           "role": "producer",
-          "status": "implemented"
+          "status": "implemented",
+          "evidence": [],
+          "tests": []
         }
       ]
     },
@@ -524,7 +534,9 @@
         {
           "repo": "wasla-core",
           "role": "consumer",
-          "status": "implemented"
+          "status": "implemented",
+          "evidence": [],
+          "tests": []
         },
         {
           "repo": "wasla-market",
@@ -555,7 +567,9 @@
         {
           "repo": "wasla-core",
           "role": "consumer",
-          "status": "implemented"
+          "status": "implemented",
+          "evidence": [],
+          "tests": []
         },
         {
           "repo": "wasla-market",
@@ -599,7 +613,9 @@
         {
           "repo": "wasla-core",
           "role": "consumer",
-          "status": "implemented"
+          "status": "implemented",
+          "evidence": [],
+          "tests": []
         },
         {
           "repo": "wasla-market",
@@ -634,7 +650,9 @@
         {
           "repo": "wasla-core",
           "role": "consumer",
-          "status": "implemented"
+          "status": "implemented",
+          "evidence": [],
+          "tests": []
         },
         {
           "repo": "wasla-market",
@@ -658,42 +676,6 @@
       ]
     },
     {
-      "id": "move.identity.linked.v1",
-      "kind": "event",
-      "file": "contracts/events/move.identity.linked.v1.schema.json",
-      "owner": "wasla-move-pro",
-      "version": "v1",
-      "compatibility": "Additive optional fields only within v1; removing/renaming a field or changing a type requires a new .vN schema file and both versions published during migration (R-2/R-3).",
-      "parties": [
-        {
-          "repo": "wasla-core",
-          "role": "consumer",
-          "status": "implemented"
-        },
-        {
-          "repo": "wasla-move-pro",
-          "role": "producer",
-          "status": "implemented",
-          "evidence": [
-            "packages/domain/identity/core-link.ts",
-            "packages/domain/wasla/event-envelope.ts",
-            "packages/infrastructure/identity/core-identity-link.ts"
-          ],
-          "tests": [
-            "deferred/core-integration/migrations/20261213120000_i1_move_identity_linked.sql",
-            "deferred/core-integration/migrations/20261214120000_p17_core_identity_linked.sql",
-            "deferred/core-integration/tests/core-identity-linked.test.ts",
-            "deferred/core-integration/tests/move-identity-linked.test.ts",
-            "scripts/lib/skip-registry.ts",
-            "scripts/live/core-identity-link-live.ts",
-            "scripts/live/core-identity-roundtrip-live.ts",
-            "tests/unit/move-identity-linked.test.ts",
-            "tests/unit/skip-audit.test.ts"
-          ]
-        }
-      ]
-    },
-    {
       "id": "move.job.accepted.v1",
       "kind": "event",
       "file": "contracts/events/move.job.accepted.v1.schema.json",
@@ -704,7 +686,9 @@
         {
           "repo": "wasla-core",
           "role": "consumer",
-          "status": "implemented"
+          "status": "implemented",
+          "evidence": [],
+          "tests": []
         },
         {
           "repo": "wasla-market",
@@ -749,7 +733,9 @@
         {
           "repo": "wasla-core",
           "role": "consumer",
-          "status": "implemented"
+          "status": "implemented",
+          "evidence": [],
+          "tests": []
         },
         {
           "repo": "wasla-market",
@@ -790,7 +776,9 @@
         {
           "repo": "wasla-core",
           "role": "consumer",
-          "status": "implemented"
+          "status": "implemented",
+          "evidence": [],
+          "tests": []
         },
         {
           "repo": "wasla-market",
@@ -830,13 +818,17 @@
         {
           "repo": "wasla-core",
           "role": "consumer",
-          "status": "implemented"
+          "status": "implemented",
+          "evidence": [],
+          "tests": []
         },
         {
           "repo": "wasla-move-pro",
           "role": "producer",
           "status": "planned",
-          "note": "W-7 / DEP-CORE-002: Move Pro's payment adapters (Tap, Moyasar) will relay provider confirmations to POST /v1/events as producer wasla-move; the producer PR is owned by the Move Pro engineer and not merged yet."
+          "note": "W-7 / DEP-CORE-002: Move Pro's payment adapters (Tap, Moyasar) will relay provider confirmations to POST /v1/events as producer wasla-move; the producer PR is owned by the Move Pro engineer and not merged yet.",
+          "evidence": [],
+          "tests": []
         }
       ]
     },
@@ -851,13 +843,17 @@
         {
           "repo": "wasla-core",
           "role": "consumer",
-          "status": "implemented"
+          "status": "implemented",
+          "evidence": [],
+          "tests": []
         },
         {
           "repo": "wasla-move-pro",
           "role": "producer",
           "status": "planned",
-          "note": "W-7 / DEP-CORE-002: Move Pro's payment adapters (Tap, Moyasar) will relay provider confirmations to POST /v1/events as producer wasla-move; the producer PR is owned by the Move Pro engineer and not merged yet."
+          "note": "W-7 / DEP-CORE-002: Move Pro's payment adapters (Tap, Moyasar) will relay provider confirmations to POST /v1/events as producer wasla-move; the producer PR is owned by the Move Pro engineer and not merged yet.",
+          "evidence": [],
+          "tests": []
         }
       ],
       "ignoreReferences": [
@@ -975,16 +971,6 @@
             "tests/core-live/identity-events.test.ts",
             "tests/core-live/account-links.test.ts"
           ]
-        },
-        {
-          "repo": "wasla-move-pro",
-          "role": "consumer",
-          "status": "test-only",
-          "evidence": [],
-          "tests": [
-            "tests/core-live/core-erasure-live.test.ts"
-          ],
-          "note": "waslah-app/move-pro#81: the core-live erasure test seeds a Core identity keyed by Move's legacy_id (as the migration path registers it) before exercising POST /v1/legacy-identities/erase. Move Pro production code does not call this operation."
         }
       ],
       "ignoreReferences": [
@@ -1068,7 +1054,9 @@
           "repo": "wasla-core",
           "role": "producer",
           "status": "implemented",
-          "note": "The reviewer queue for account-link review cases (ADR 0031). Read by the authorized reviewer surface, not by products."
+          "note": "The reviewer queue for account-link review cases (ADR 0031). Read by the authorized reviewer surface, not by products.",
+          "evidence": [],
+          "tests": []
         }
       ],
       "ignoreReferences": [
@@ -1096,7 +1084,9 @@
           "repo": "wasla-core",
           "role": "producer",
           "status": "implemented",
-          "note": "One review case, read by its owning product or a reviewer (ADR 0031)."
+          "note": "One review case, read by its owning product or a reviewer (ADR 0031).",
+          "evidence": [],
+          "tests": []
         },
         {
           "repo": "wasla-trust",
@@ -1136,7 +1126,9 @@
           "repo": "wasla-core",
           "role": "producer",
           "status": "implemented",
-          "note": "Assign a review case to a reviewer (ADR 0031)."
+          "note": "Assign a review case to a reviewer (ADR 0031).",
+          "evidence": [],
+          "tests": []
         }
       ],
       "ignoreReferences": [
@@ -1164,7 +1156,9 @@
           "repo": "wasla-core",
           "role": "producer",
           "status": "implemented",
-          "note": "Ask the product for information on a review case (ADR 0031)."
+          "note": "Ask the product for information on a review case (ADR 0031).",
+          "evidence": [],
+          "tests": []
         }
       ]
     },
@@ -1180,7 +1174,9 @@
           "repo": "wasla-core",
           "role": "producer",
           "status": "implemented",
-          "note": "Record that requested information arrived (ADR 0031)."
+          "note": "Record that requested information arrived (ADR 0031).",
+          "evidence": [],
+          "tests": []
         }
       ]
     },
@@ -1196,7 +1192,9 @@
           "repo": "wasla-core",
           "role": "producer",
           "status": "implemented",
-          "note": "Decide a review case; never links, unlinks or merges (ADR 0031)."
+          "note": "Decide a review case; never links, unlinks or merges (ADR 0031).",
+          "evidence": [],
+          "tests": []
         }
       ],
       "ignoreReferences": [
@@ -1224,7 +1222,9 @@
           "repo": "wasla-core",
           "role": "producer",
           "status": "implemented",
-          "note": "Appeal a resolved review case within 72 hours (ADR 0031)."
+          "note": "Appeal a resolved review case within 72 hours (ADR 0031).",
+          "evidence": [],
+          "tests": []
         }
       ]
     },
@@ -1449,36 +1449,6 @@
             "tests/unit/core-erasure-client.test.ts"
           ],
           "note": "ADR 0035 §12: Move Pro calls this for accounts it linked through POST /v1/account-links, as part of its own erasure. waslah-app/move-pro#81 (merged a3a7c575, 2026-12-17): packages/infrastructure/wasla/core-erasure-client.ts, dispatched by the worker job dispatch-core-erasures (packages/application/privacy/core-erasure-dispatch.ts) only when MOVE_CORE_ERASURE=enabled (off by default; enabling it and the production wasla-move service token are owner decisions). Durable requests in supabase/migrations/20261227100000_wr_87_core_erasure_requests.sql. Live test tests/core-live/core-erasure-live.test.ts runs against a real Core."
-        }
-      ],
-      "ignoreReferences": [
-        {
-          "repo": "wasla-move-pro",
-          "path": "scripts/lib/wasla-boundary-registry.ts",
-          "reason": "Move Pro's boundary register documents the push direction to Core in prose; the call is core-erasure-client.ts"
-        }
-      ]
-    },
-    {
-      "id": "POST /v1/legacy-identities/erase",
-      "kind": "http",
-      "file": "contracts/openapi/core-v1.yaml",
-      "owner": "wasla-core",
-      "version": "v1",
-      "compatibility": "OpenAPI v1: additive changes only (new optional request fields, new response fields, new operations); breaking changes require /v2 (R-2).",
-      "parties": [
-        {
-          "repo": "wasla-move-pro",
-          "role": "consumer",
-          "status": "implemented",
-          "evidence": [
-            "packages/infrastructure/wasla/core-erasure-client.ts",
-            "supabase/migrations/20261227100000_wr_87_core_erasure_requests.sql"
-          ],
-          "tests": [
-            "tests/unit/core-erasure-client.test.ts"
-          ],
-          "note": "ADR 0035 MOVE path: Move Pro's independent erase path for a person Core knows only by MOVE's legacy_id. Only a wasla-move credential may call it. waslah-app/move-pro#81 (merged a3a7c575, 2026-12-17): packages/infrastructure/wasla/core-erasure-client.ts, dispatched by the worker job dispatch-core-erasures (packages/application/privacy/core-erasure-dispatch.ts) only when MOVE_CORE_ERASURE=enabled (off by default; enabling it and the production wasla-move service token are owner decisions). Durable requests in supabase/migrations/20261227100000_wr_87_core_erasure_requests.sql. Live test tests/core-live/core-erasure-live.test.ts runs against a real Core."
         }
       ],
       "ignoreReferences": [
@@ -2121,8 +2091,6 @@
           ],
           "tests": [
             "deferred/core-integration/tests/wasla-core-transport.test.ts",
-            "scripts/live/core-identity-link-live.ts",
-            "scripts/live/core-identity-roundtrip-live.ts",
             "scripts/live/core-interop-live.ts",
             "tests/unit/core-event-shipper.test.ts"
           ]
@@ -2169,7 +2137,6 @@
           "status": "test-only",
           "evidence": [],
           "tests": [
-            "scripts/live/core-identity-roundtrip-live.ts",
             "scripts/live/core-interop-live.ts"
           ]
         },
@@ -2208,7 +2175,6 @@
           "status": "test-only",
           "evidence": [],
           "tests": [
-            "scripts/live/core-identity-roundtrip-live.ts",
             "scripts/live/core-interop-live.ts"
           ]
         },
@@ -2496,7 +2462,9 @@
           "repo": "wasla-core",
           "role": "consumer",
           "status": "deferred",
-          "note": "CORE admits it at POST /v1/events for the wasla-trust credential only (INGRESS_PRODUCERS wasla-trust -> trust.*; normalize.ts refuses any payload outside this schema and grants_permissions other than false) and holds it durably in inbound_event, where the dispatcher marks it processed; no CORE subscriber acts on it: a verification level grants nothing (owner decision), and what CORE should do with it is not decided. CORE does not fan trust.* out to other products (its subscriptions deliver CORE's own outbox). The generic envelope.schema.json still lists core/move/market only: this schema is a complete, self-contained envelope for Trust's event, and tests/trust-envelope-admission.test.ts keeps the two consistent with the ingress map (docs/governance/CONTRACT_REGISTRY.md §2.1)."
+          "note": "CORE admits it at POST /v1/events for the wasla-trust credential only (INGRESS_PRODUCERS wasla-trust -> trust.*; normalize.ts refuses any payload outside this schema and grants_permissions other than false) and holds it durably in inbound_event, where the dispatcher marks it processed; no CORE subscriber acts on it: a verification level grants nothing (owner decision), and what CORE should do with it is not decided. CORE does not fan trust.* out to other products (its subscriptions deliver CORE's own outbox). The generic envelope.schema.json still lists core/move/market only: this schema is a complete, self-contained envelope for Trust's event, and tests/trust-envelope-admission.test.ts keeps the two consistent with the ingress map (docs/governance/CONTRACT_REGISTRY.md §2.1).",
+          "evidence": [],
+          "tests": []
         }
       ]
     }
@@ -2514,18 +2482,8 @@
     },
     {
       "repo": "wasla-move-pro",
-      "path": "docs/contracts/core/core.identity.linked.v1.schema.json",
-      "core": "contracts/events/core.identity.linked.v1.schema.json"
-    },
-    {
-      "repo": "wasla-move-pro",
       "path": "docs/contracts/core/envelope.schema.json",
       "core": "contracts/events/envelope.schema.json"
-    },
-    {
-      "repo": "wasla-move-pro",
-      "path": "docs/contracts/core/move.identity.linked.v1.schema.json",
-      "core": "contracts/events/move.identity.linked.v1.schema.json"
     },
     {
       "repo": "wasla-move-pro",
@@ -2580,5 +2538,86 @@
       "pattern": "\"commit\":\\s*\"([0-9a-f]{40})\""
     }
   ],
-  "waivers": []
+  "waivers": [
+    {
+      "kind": "vendored",
+      "repo": "wasla-move-pro",
+      "path": "docs/contracts/core/transport/core-v1.yaml",
+      "coreSha": "f9da69b2e6b295f0508ef044d6e61946c79ded78",
+      "reason": "Move Pro vendors Core main byte for byte until this PR merges; it re-vendors from the merge commit right after.",
+      "expires": "2026-12-31"
+    }
+  ],
+  "retired": [
+    {
+      "kind": "contract",
+      "id": "core.identity.linked.v1",
+      "decision": "owner directive 2026-12-19 §6.2",
+      "date": "2026-12-19",
+      "pr": "waslah-app/core#179",
+      "since": "0ba953a1ad0c265fea7539acd1b9a07444adae2d"
+    },
+    {
+      "kind": "contract",
+      "id": "move.identity.linked.v1",
+      "decision": "owner directive 2026-12-19 §6.2",
+      "date": "2026-12-19",
+      "pr": "waslah-app/core#179",
+      "since": "0ba953a1ad0c265fea7539acd1b9a07444adae2d"
+    },
+    {
+      "kind": "contract",
+      "id": "POST /v1/legacy-identities/erase",
+      "decision": "owner directive 2026-12-19 §6.2",
+      "date": "2026-12-19",
+      "pr": "waslah-app/core#179",
+      "since": "0ba953a1ad0c265fea7539acd1b9a07444adae2d"
+    },
+    {
+      "kind": "property",
+      "id": "POST /v1/identities",
+      "pointer": "/requestBody/content/application/json/schema/properties/legacy_id",
+      "decision": "owner directive 2026-12-19 §6.2",
+      "date": "2026-12-19",
+      "pr": "waslah-app/core#179",
+      "since": "0ba953a1ad0c265fea7539acd1b9a07444adae2d"
+    },
+    {
+      "kind": "property",
+      "id": "POST /v1/identities",
+      "pointer": "/requestBody/content/application/json/schema/properties/source_system",
+      "decision": "owner directive 2026-12-19 §6.2",
+      "date": "2026-12-19",
+      "pr": "waslah-app/core#179",
+      "since": "0ba953a1ad0c265fea7539acd1b9a07444adae2d"
+    },
+    {
+      "kind": "property",
+      "id": "GET /v1/identities/{identity_id}",
+      "pointer": "/responses/200/content/application/json/schema/properties/legacy_id",
+      "decision": "owner directive 2026-12-19 §6.2",
+      "date": "2026-12-19",
+      "pr": "waslah-app/core#179",
+      "since": "0ba953a1ad0c265fea7539acd1b9a07444adae2d"
+    },
+    {
+      "kind": "property",
+      "id": "GET /v1/identities/{identity_id}",
+      "pointer": "/responses/200/content/application/json/schema/properties/source_system",
+      "decision": "owner directive 2026-12-19 §6.2",
+      "date": "2026-12-19",
+      "pr": "waslah-app/core#179",
+      "since": "0ba953a1ad0c265fea7539acd1b9a07444adae2d"
+    },
+    {
+      "kind": "enum-value",
+      "id": "POST /v1/account-links/erase",
+      "pointer": "/responses/200/content/application/json/schema/properties/retained_identity_links/items/properties/reason/enum",
+      "value": "legacy_id",
+      "decision": "owner directive 2026-12-19 §6.2",
+      "date": "2026-12-19",
+      "pr": "waslah-app/core#179",
+      "since": "0ba953a1ad0c265fea7539acd1b9a07444adae2d"
+    }
+  ]
 }

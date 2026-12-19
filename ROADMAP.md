@@ -31,6 +31,62 @@
 - Verify after merge: `GET /repos/waslah-app/core/codeowners/errors` empty; a PR stays REVIEW_REQUIRED until
   a code owner other than the author approves its current head.
 
+## 2026-12-19 — Identity: the legacy-identity bridge is removed (owner decision §6.2, ADR 0037)
+
+**Why (owner decision §6.2, 2026-12-19):** WASLA starts with a new independent identity — no legacy
+identity source, no legacy linking, no `legacy_id`, no `source_system` where it bridges a legacy identity,
+no hidden compatibility layer, no automatic linking between products; historical audit records are kept
+and real data is never destructively deleted. Measured before the change: `POST /v1/identities` stored a
+caller's `source_system`/`legacy_id`; `move.identity.linked` created or adopted a person under MOVE's key
+and answered `core.identity.linked`; `POST /v1/legacy-identities/erase` erased by that key; a `legacy_id`
+kept a channel from account erasure.
+**Change:**
+- Removed: the `move.identity.linked` consumer and normaliser, the `core.identity.linked` producer, both
+  event schemas and their registry/vendored entries; `source_system`/`legacy_id` on `POST /v1/identities`
+  (now `400` as undeclared fields) and on `IdentitySummary`; `POST /v1/legacy-identities/erase` and
+  `LegacyIdentityErasure`; the `legacy_id` retention reason; the `legacy:` lock key;
+  `findIdentityByLegacyId`; `tests/identity-link.test.ts`, `tests/identity-link-return.test.ts` and the
+  legacy cases of the erasure and lock-order tests.
+- Migration `0037_retire_legacy_identity` (forward, lossless down): drops `identity_legacy_idx`, comments
+  the two columns as retired. The columns are **kept** as history (not dropped — irreversible); no code
+  reads them and every write stores `RETIRED_IDENTITY_COLUMNS` (`'wasla-core'`, `NULL`).
+- Kept, documented in ADR 0037 and `docs/governance/LEGACY_IDENTIFIERS.md`: `organization.source_system`/
+  `legacy_id`/`organization_legacy_idx` (the `bootstrap:organization` idempotency key),
+  `reputation_signal.source_system` (producing product), the envelope `producer`.
+- Same-channel resolution (`registerIdentity` on `(channel_type, external_id)`; account links on a verified
+  basis) is **unchanged** and recorded as an open owner decision in ADR 0027 (note 2026-12-19); its current
+  behaviour is pinned by `tests/legacy-identity-removed.test.ts`.
+
+**Consumers:** Move Pro (producer of `move.identity.linked`, consumer of `core.identity.linked`, caller of
+the legacy erase) and Market (`IdentitySummary` parsing in `packages/core-client`) change in their own PRs;
+the cross-repository registry check (C1) refuses removing a contract a product still registers, so those PRs
+and the consumer pins land first. **Not done, flagged:** historical `identity.legacy_id` values stay in the
+table — deleting them is a data-minimisation decision for the owner. **Tests:** new
+`tests/legacy-identity-removed.test.ts` (memory + PostgreSQL); full suite with and without `DATABASE_URL`.
+
+**Retired surfaces instead of /v2 (2026-12-19, decision by root within §6.2):** `contracts/registry.json`
+gains `retired[]` (rule R-7, `docs/governance/CONTRACT_REGISTRY.md` §5, ADR 0037). C1/X4 accept a removal
+or narrowing only when an entry matches it exactly; R0 refuses an entry for a still-published contract, R1
+proves each entry against Core history (`since`), R2 fails any consumer file that still references a retired
+surface (no waiver; applied `migrations/*.sql` excluded as history). Eight entries cover this PR. Consumer
+comments/tests that named the surfaces were reworded (market#91, move-pro#93). Local cross-repo registry: 7
+findings → 0. Tests: `tests/contract-registry-retired.test.ts` (11, incl. mutation proof).
+
+**Registry and pins (2026-12-19, follow-up commit):** consumer pins move to the open consumer PR heads —
+Market `27190cc2` (market#91), Move Pro `85e49ee2` (move-pro#93, which merges after move-pro#94) — and are re-pinned
+to their merge commits before this PR merges (`docs/governance/CONSUMER_PINS.md`). `contracts/registry.json`
+drops the deleted Move Pro live scripts (`scripts/live/core-identity-*-live.ts`) and declares Market's
+`client.test.ts` as a test of `POST /v1/identities`. The six C1 findings and Market's X4 that this left are resolved by the
+retired surfaces above, not by a waiver or a `/v2`.
+
+**Round 24 (2026-12-19, merge of main after CORE #180):** pins stay temporary until the consumers merge —
+Market `a5fed2aa` (market#91), Move Pro `54635f52` (move-pro#93), Trust `266d4e67` (trust#113, which drops the
+retired retained reason so R2 passes), Tools `fb15fbee` (main) — and move to the merge commits before this PR
+merges. Move Pro now vendors Core main's `core-v1.yaml`, so X3 accepts it through one `vendored` waiver; X3's
+waiver path now subtracts changes a `retired` entry matches exactly, the rule C1 and X4 already apply (test:
+"X3: …" in `tests/contract-registry-retired.test.ts`, which fails without the change). The expired Trust pin waiver is
+gone (CORE #180). Local cross-repo registry at these pins: 103 entries, 0 findings.
+
 ## 2026-12-19 — Identity: every decision reads the current session and membership (B-42, owner decision)
 
 **Why (owner decision 2026-12-19):** every authorization must check the *current* session and the

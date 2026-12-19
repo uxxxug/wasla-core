@@ -8,7 +8,6 @@ Delivery is at-least-once. Consumers must be idempotent on `event_id` via their 
 | Event type | Version | Status | Entity | Consumers | Schema |
 |---|---|---|---|---|---|
 | `core.identity.verified` | 1 | implemented | identity | MOVE, MARKET, TRUST (webhook `POST /v1/events/core`, subscriber `wasla-trust`, wasla-trust PR #59) | `contracts/events/core.identity.verified.v1.schema.json` |
-| `core.identity.linked` | 1 | implemented | identity | MOVE | `contracts/events/core.identity.linked.v1.schema.json` |
 | `core.identity.account_link_review.opened` | 1 | implemented | account_link_review_case | none required (operational signal; queue read via API) | `contracts/events/core.identity.account_link_review.opened.v1.schema.json` |
 | `core.money.credited` | 1 | implemented | wallet | authorized consumers | `contracts/events/core.money.credited.v1.schema.json` |
 | `core.payment.authorized` | 1 | implemented | payment authorization | MARKET | `contracts/events/core.payment.authorized.v1.schema.json` |
@@ -39,7 +38,6 @@ Delivery is at-least-once. Consumers must be idempotent on `event_id` via their 
 | `move.job.completed` | 1 | MOVE | implemented in local bus | `core.fulfillment.move-completion` |
 | `market.review.rated` | 1 | MARKET | implemented in local bus, no producer yet | `core.reputation.market-review` |
 | `market.review.retracted` | 1 | MARKET | implemented in local bus, no producer yet | `core.reputation.market-review-retraction` |
-| `move.identity.linked` | 1 | MOVE | implemented in local bus; MOVE producer written (stage I1), call site wired by P-1.7 in Move Pro | `core.identity.move-link` |
 | `market.notification.requested` | 1 | MARKET | implemented in local bus; MARKET emits it for order notifications (ADR 0026) | `core.notification.product-request` |
 | `move.payment.provider_captured` | 1 | MOVE PRO (`wasla-move`) | implemented (migration 0024); MOVE PRO producer planned (W-7, DEP-CORE-002) | `core.money.move-provider-capture` |
 | `move.payment.provider_refunded` | 1 | MOVE PRO (`wasla-move`) | implemented (migration 0024); MOVE PRO producer planned | `core.money.move-provider-refund` |
@@ -74,38 +72,14 @@ either accumulates this stream, which it receives exactly-once, or reads
 `GET /v1/reputation/{subject_type}/{subject_id}`, where the answer is derived
 from the signals at the moment of the read. See `docs/reputation.md`.
 
-## The identity link round trip (ADR 0024, D-2 = option A)
+## Removed: the identity link round trip (2026-12-19)
 
-```
-move.identity.linked       (MOVE -> CORE)   after MOVE proved the channel and fixed the person + WSL- code
-  └─ core.identity.linked  (CORE -> MOVE)   same transaction as the link; MOVE sets core_identity_id
-```
-
-- **Owner:** CORE. **Consumer:** MOVE (`wasla_identities.core_identity_id`).
-- **When it is published:** every time `core.identity.move-link` applies a
-  link successfully — the person resolved or created by
-  `(channel_type, external_id)`, MOVE's `legacy_id` recorded, the Wasla ID
-  recorded unchanged. The outbox row is staged in the same unit of work as
-  those writes, so the answer exists if and only if the link committed.
-- **Never published for a refusal:** a malformed code (400), a code that
-  belongs to another identity, a person who already carries a different code,
-  a channel already linked to a different MOVE `legacy_id`, or a `legacy_id`
-  already carried by another identity (all 409). A refusal commits nothing.
-- **Re-delivery:** the same inbound `event_id` is absorbed by CORE's inbox and
-  publishes nothing new (the first answer is still being delivered by the
-  outbox). A **new** inbound `event_id` for a link that already exists — MOVE's
-  reconciliation — changes nothing and publishes the answer again with the
-  same `identity_id`, so MOVE can always obtain it.
-- **Correlation:** `causation_id` is the inbound `move.identity.linked`
-  `event_id`; `correlation_id` is carried unchanged; `entity_id` is the CORE
-  `identity_id`.
-- **Idempotency key for the consumer:** `event_id` in its inbox, plus the
-  natural key `legacy_id → identity_id`, which is set once and never changes.
-  A different `identity_id` for a `legacy_id` that already has one, or a
-  different `wasla_code`, is refused by the consumer, never overwritten.
-- **Retry and failure:** standard outbound delivery (`docs/outbound-delivery.md`):
-  at-least-once, signed; 5xx/408/429/no answer retried with backoff; any other
-  4xx dead-letters the delivery, revivable with `npm run revive`.
+`move.identity.linked` (MOVE → CORE) and its answer `core.identity.linked`
+(CORE → MOVE, ADR 0024) were removed by owner decision §6.2 (ADR 0037): WASLA
+starts with a new independent identity, with no legacy linking. CORE has no
+consumer, normaliser or producer for either, and neither schema is in
+`contracts/events/`. An inbound `move.identity.linked` is refused at the edge
+as an unsupported event type (`tests/legacy-identity-removed.test.ts`).
 
 ## Lifecycle of a fulfillment as seen on the bus
 

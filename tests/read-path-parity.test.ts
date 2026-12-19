@@ -74,6 +74,20 @@ interface Unread {
 }
 
 const UNREAD: readonly Unread[] = [
+  // Retired by owner decision §6.2 (migration 0037): the legacy-identity
+  // bridge. The columns stay as history; no read returns them on either
+  // backend, and every write sets the fixed RETIRED_IDENTITY_COLUMNS values,
+  // which tests/legacy-identity-removed.test.ts checks against the database.
+  {
+    table: "identity",
+    column: "legacy_id",
+    why: "retired legacy-identity key (owner decision 6.2, migration 0037): kept as history, read by nothing; every write stores NULL, asserted against PostgreSQL in tests/legacy-identity-removed.test.ts",
+  },
+  {
+    table: "identity",
+    column: "source_system",
+    why: "retired legacy-identity provenance (owner decision 6.2, migration 0037): kept as history, read by nothing; every write stores 'wasla-core', asserted against PostgreSQL in tests/legacy-identity-removed.test.ts",
+  },
   // `InboxStore` is `claim`/`seen`/`release`/`size`: four questions, none of
   // which is "give me the row". `claim` returns whether the insert won,
   // `seen` is `select 1`. There is no record type for an inbox row on either

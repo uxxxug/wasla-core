@@ -12,8 +12,6 @@ export interface IdentityRepository {
   insertLink(link: IdentityLink, scope: TransactionScope): Promise<void>;
   findLink(channelType: ChannelType, externalId: string, scope?: TransactionScope): Promise<IdentityLink | undefined>;
   listLinksForIdentity(identityId: string, scope?: TransactionScope): Promise<IdentityLink[]>;
-  /** The identity MOVE knows by this key (`identity_legacy_idx`), or none (ADR 0035 §MOVE). */
-  findIdentityByLegacyId(sourceSystem: string, legacyId: string, scope?: TransactionScope): Promise<Identity | undefined>;
 
   // Account links (migration 0026, ADR 0027). Only active rows are unique.
   /**

@@ -34,8 +34,8 @@ Repositories: `wasla-core` (central services), `wasla-market`, `wasla-move-pro`,
 
 | Domain | Contracts | Market | Move Pro | Trust | Tools |
 |---|---|---|---|---|---|
-| Account links & review (ADR 0027/0031/0035) | 13 | 0 / 0 / 3 | 2 / 4 / 0 | 3 / 0 / 3 | — |
-| Identity, sessions, access (per-product IdPs; CORE link layer) | 12 | 1 / 2 / 4 | 2 / 1 / 0 | 2 / 4 / 0 | 1 / 0 / 0 |
+| Account links & review (ADR 0027/0031/0035) | 12 | 0 / 0 / 3 | 1 / 4 / 0 | 3 / 0 / 3 | — |
+| Identity, sessions, access (per-product IdPs; CORE link layer) | 10 | 1 / 2 / 4 | — | 2 / 4 / 0 | 1 / 0 / 0 |
 | Outbox / inbox / event delivery | 6 | 1 / 2 / 0 | 1 / 2 / 0 | 1 / 3 / 0 | — |
 | Finance: wallets, payments, plans, subscriptions (ADR 0029) | 29 | 0 / 1 / 0 | 0 / 1 / 4 | — | — |
 | Fulfillment & reconciliation | 14 | 6 / 4 / 0 | 5 / 1 / 0 | — | — |
@@ -68,20 +68,17 @@ P = producer, C = consumer, S = simulator; the status is the registry's, verifie
 | `POST /v1/account-links` | http | wasla-core | C:planned | C:test-only | C:implemented | — |
 | `POST /v1/account-links/erase` | http | wasla-core | — | C:implemented | C:implemented | — |
 | `POST /v1/account-links/unlink` | http | wasla-core | C:planned | C:test-only | C:planned | — |
-| `POST /v1/legacy-identities/erase` | http | wasla-core | — | C:implemented | — | — |
 
 #### Identity, sessions, access (per-product IdPs; CORE link layer)
 
 | Contract | Kind | Owner | Market | Move Pro | Trust | Tools |
 |---|---|---|---|---|---|---|
-| `core.identity.linked.v1` | event | wasla-core | — | C:implemented | — | — |
 | `core.identity.verified.v1` | event | wasla-core | — | — | C:implemented | — |
 | `GET /v1/identities/{identity_id}` | http | wasla-core | C:implemented | — | — | — |
 | `GET /v1/organizations/{organization_id}` | http | wasla-core | — | — | — | — |
 | `GET /v1/sessions/current` | http | wasla-core | C:deferred | — | C:implemented | C:implemented |
-| `move.identity.linked.v1` | event | wasla-move-pro | — | P:implemented | — | — |
 | `POST /v1/access/check` | http | wasla-core | C:deferred | — | — | — |
-| `POST /v1/identities` | http | wasla-core | C:test-only | C:test-only | C:test-only | — |
+| `POST /v1/identities` | http | wasla-core | C:test-only | — | C:test-only | — |
 | `POST /v1/memberships` | http | wasla-core | C:test-only | — | C:test-only | — |
 | `POST /v1/organizations` | http | wasla-core | — | — | — | — |
 | `POST /v1/sessions` | http | wasla-core | C:deferred | — | C:test-only | — |
@@ -269,6 +266,8 @@ NOT VERIFIED / BLOCKED. Column meanings:
   `docs/retry-idempotency.md`, `docs/outbound-delivery.md`, `docs/replay.md`,
   `docs/queue-revival.md`) and whether the product side implements its half.
 - **Journey proof** — an end-to-end run through the product's own process and the real CORE.
+
+> **2026-12-19 (ADR 0037):** rows 1 and 4 below still name `move.identity.linked.v1`, `core.identity.linked.v1` and `tests/identity-link.test.ts`. Those were removed with the legacy-identity bridge (owner decision §6.2); this hand-read snapshot is kept as dated and is not regenerated here. §2 above is generated and current.
 
 Heads read for this table: CORE main `e86dcbf`, Market `fef398c`, Move Pro `0396d0d`, Trust
 `34be1cd`, Tools `fa8ea19`.

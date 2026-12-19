@@ -104,11 +104,9 @@ because erasure does not depend on how the case is handled. `POST
 /v1/account-links` gains a `400` for a basis starting with `erased:`, so no
 link can imitate an erased one; it is driven by `tests/account-link-erasure.test.ts`.
 
-`POST /v1/legacy-identities/erase` joins the matrix the same way: `400` for an
-undeclared body, a missing `legacy_id`/`reason`, or a key starting with
-`erased:`; `401` anonymous; `403` for any credential that is not `wasla-move`'s
-(driven by `tests/account-link-erasure.test.ts`). Like the account erasure it
-documents `503` and no `409`.
+`POST /v1/legacy-identities/erase` was removed on 2026-12-19 (owner decision
+§6.2, ADR 0037) and is no longer in the matrix; the router answers `404` for it
+(`tests/legacy-identity-removed.test.ts`).
 
 ### What this gate does not claim
 
@@ -157,14 +155,9 @@ transaction rolls back so nothing is half-erased. Before this change it threw an
 untyped `Error`, which surfaced as `500`. The re-read now carries the
 transaction scope (`getReviewCase(id, scope)`).
 
-The legacy erasure (`POST /v1/legacy-identities/erase`) answers the same
-`503 unavailable` (review on #153, `adc5064`). It reads the identity's channel
-links without a lock, locks them with the legacy key in one sorted call, and
-reads them again under the lock. A channel that appeared in between is not
-covered by the locks it holds, so the attempt rolls back and starts over. After
-`LINK_MAX_ATTEMPTS` such attempts it gives up as `503`, retryable, with nothing
-written. The driver is `tests/account-link-lock-order.test.ts` ("re-reads under
-the lock …").
+The legacy erasure (`POST /v1/legacy-identities/erase`), which answered the same
+`503` after re-reading under its legacy-key lock, was removed on 2026-12-19
+(ADR 0037), with the `legacy:` lock key.
 
 The driver is in `tests/account-link-erasure.test.ts` ("re-reads a moving review
 case …"). It makes every rewrite report "moved" and expects `503`, retryable,

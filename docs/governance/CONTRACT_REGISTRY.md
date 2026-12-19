@@ -14,6 +14,7 @@
 | R-4 | تغيير عقد مشترك لا يُدمج قبل أن تمر فحوص توافق المستهلكين المؤتمتة عليه | §٣ أدناه: وظيفة `Consumer compatibility (wasla-market core-e2e)` في Core، وحارس `pin-fresh.sh` في Market |
 | R-5 | المستهلك يفشل مغلقًا: انقطاع Core أو انتهاء المهلة أو رد خارج العقد يؤدي إلى الرفض (503/401)، ولا يُعامل أبدًا كسماح أو كـ"غير موجود" | اختبارات S15 وS25 في Market، و`tests/` في Trust |
 | R-6 | السجل بيانات لا وثيقة: `contracts/registry.json` هو المصدر، والجدول في §٢-د مولَّد منه. وجود مستهلك غير مسجَّل، أو دليل لم يعد يشير إلى العقد، أو نسخة منقولة انحرفت، أو نسخة منقولة غير مسجَّلة (X3)، أو بصمة `schemas/PIN.json` لا تطابق الملفات أو Core عند الالتزام المثبّت (X3)، أو تثبيت Core تغيّرت بعده — دلاليًا، عمليةً عملية في HTTP ومع الغلاف للأحداث — عقود يستعملها المستهلك (X4)، أو ادّعاء Core إنتاجًا/استهلاكًا لا يطابق `src/` (L4: نوع الحدث مُصدَر في `src/`، أو مسجَّل في `normalize.ts` و`app.ts`، ولكل عملية HTTP مسار)، أو تغيير كاسر لعقد له مستهلك أو نسخة منقولة مقارنةً بالقاعدة التي سيُدمج فيها (C1: إضافة خاصية أو حالة استجابة أو معامل اختياري فقط تُعدّ إضافة؛ تغيير `required` أو `enum` أو النوع أو إضافة/حذف قيد = كسر يتطلب إصدارًا جديدًا) = فشل. الاستثناء الوحيد إعفاء في `registry.waivers` (نوع `pin` أو `vendored`، SHA كامل، سبب ≥ 8 كلمات، انتهاء خلال 30 يومًا)؛ الإعفاء المنتهي أو غير المستعمل يفشل، ولا إعفاء من تغيير كاسر | `scripts/check-contract-registry.mjs`: محليًا ضمن `npm run check:contracts`، وعبر المستودعات الخمسة في `.github/workflows/contract-registry.yml` (كل PR وpush ويوميًا) |
+| R-7 | **التقاعد بقرار المالك، لا `/v2`:** حين يقرّر المالك إزالة سطح بلا طبقة توافق (مثل قرار §6.2 في 2026-12-19) لا يُنشر `.v2` ولا يُتجاوز الفحص؛ يُسجَّل كل سطح مُزال في `registry.retired` بدقّة (عقد كامل، أو خاصية، أو قيمة `enum`) مع `decision` و`date` و`pr` و`since`. C1 وX4 يقبلان الإزالة أو التضييق **فقط** إن طابقها مدخل حرفيًا؛ كل كسر غير مدرج يفشل كما كان. تفاصيل §٥ | `scripts/check-contract-registry.mjs` (R0–R2) و`scripts/lib/contract-retire.mjs`؛ الاختبارات `tests/contract-registry-retired.test.ts` |
 
 ## ٢. السجل
 
@@ -55,7 +56,6 @@
 | `core.fulfillment.dispatched.v1` | event | core | v1 | core (implemented) | market (implemented) | — | market:`packages/core-client/src/__tests__/client.test.ts`<br>market:`services/delivery/src/__tests__/core-bridge.integration.test.ts`<br>market:`services/delivery/src/__tests__/core-cross-system.integration.test.ts` |
 | `core.fulfillment.executed_after_cancellation.v1` | event | core | v1 | core (implemented) | market (implemented) | — | market:`services/delivery/src/__tests__/core-cross-system.integration.test.ts` |
 | `core.identity.account_link_review.opened.v1` | event | core | v1 | core (implemented) | trust (planned) | — | trust:`tests/core-pin.test.ts` |
-| `core.identity.linked.v1` | event | core | v1 | core (implemented) | move-pro (implemented) | — | move-pro:`deferred/core-integration/migrations/20261213120000_i1_move_identity_linked.sql`<br>move-pro:`deferred/core-integration/migrations/20261214120000_p17_core_identity_linked.sql`<br>move-pro:`deferred/core-integration/tests/core-identity-linked.test.ts` |
 | `core.identity.verified.v1` | event | core | v1 | core (implemented) | trust (implemented) | — | trust:`tests/conformance/core-identity-events.test.ts`<br>trust:`tests/core-live/identity-events.test.ts`<br>trust:`tests/pg/schema.test.ts` |
 | `core.money.credited.v1` | event | core | v1 | core (implemented) | لا مستهلك خارجي | — | — |
 | `core.notification.issued.v1` | event | core | v1 | core (implemented) | لا مستهلك خارجي | — | — |
@@ -78,7 +78,7 @@
 | `GET /v1/account-link-review-cases/{review_case_id}` | http | core | v1 | core (implemented) | trust (implemented) | move-pro (test-only) | trust:`tests/conformance/core-links.test.ts`<br>trust:`tests/core-live/account-links.test.ts`<br>move-pro:`tests/unit/core-account-link-client.test.ts` |
 | `GET /v1/account-links/{account_id}` | http | core | v1 | core | market (planned)، trust (planned) | move-pro (test-only) | move-pro:`tests/unit/core-account-link-client.test.ts`<br>move-pro:`tests/core-live/core-account-link-live.test.ts` |
 | `GET /v1/event-deliveries/undelivered` | http | core | v1 | core | لا مستهلك خارجي | — | — |
-| `GET /v1/event-subscriptions` | http | core | v1 | core | لا مستهلك خارجي | market (test-only)، move-pro (test-only)، trust (test-only) | market:`services/delivery/src/__tests__/core-cross-system.integration.test.ts`<br>move-pro:`scripts/live/core-identity-roundtrip-live.ts`<br>move-pro:`scripts/live/core-interop-live.ts` |
+| `GET /v1/event-subscriptions` | http | core | v1 | core | لا مستهلك خارجي | market (test-only)، move-pro (test-only)، trust (test-only) | market:`services/delivery/src/__tests__/core-cross-system.integration.test.ts`<br>move-pro:`scripts/live/core-interop-live.ts`<br>trust:`scripts/ci/core-live/up.sh` |
 | `GET /v1/fulfillments/{fulfillment_id}` | http | core | v1 | core | لا مستهلك خارجي | market (test-only) | market:`services/delivery/src/__tests__/core-cross-system.integration.test.ts` |
 | `GET /v1/fulfillments/reconciliation/inconsistent` | http | core | v1 | core | لا مستهلك خارجي | — | — |
 | `GET /v1/fulfillments/reconciliation/pending-financial-decision` | http | core | v1 | core | لا مستهلك خارجي | — | — |
@@ -105,7 +105,6 @@
 | `market.order.created.v1` | event | market | v1 | market (implemented) | core (implemented) | move-pro (test-only) | market:`packages/core-client/src/__tests__/client.test.ts`<br>market:`packages/core-client/src/__tests__/core.integration.test.ts`<br>market:`services/delivery/src/__tests__/core-bridge.integration.test.ts` |
 | `market.review.rated.v1` | event | market | v1 | market (implemented) | core (implemented) | — | market:`services/marketplace/src/__tests__/customer-reviews.integration.test.ts`<br>market:`services/marketplace/src/__tests__/customer-review.test.ts`<br>market:`services/marketplace/src/__tests__/customer-reviews-core.e2e.test.ts` |
 | `market.review.retracted.v1` | event | market | v1 | market (implemented) | core (implemented) | — | market:`services/marketplace/src/__tests__/customer-reviews.integration.test.ts`<br>market:`packages/core-client/src/__tests__/client.test.ts`<br>market:`services/marketplace/src/__tests__/customer-reviews-core.e2e.test.ts` |
-| `move.identity.linked.v1` | event | move-pro | v1 | move-pro (implemented) | core (implemented) | — | move-pro:`deferred/core-integration/migrations/20261213120000_i1_move_identity_linked.sql`<br>move-pro:`deferred/core-integration/migrations/20261214120000_p17_core_identity_linked.sql`<br>move-pro:`deferred/core-integration/tests/core-identity-linked.test.ts` |
 | `move.job.accepted.v1` | event | move-pro | v1 | move-pro (implemented) | core (implemented) | market (test-only) | market:`packages/core-client/src/__tests__/client.test.ts`<br>market:`packages/core-client/src/__tests__/core.integration.test.ts`<br>market:`services/delivery/src/__tests__/core-cross-system.integration.test.ts` |
 | `move.job.completed.v1` | event | move-pro | v1 | move-pro (implemented) | core (implemented) | market (test-only) | market:`services/delivery/src/__tests__/core-cross-system.integration.test.ts`<br>move-pro:`deferred/core-integration/migrations/20260911100000_w4_operational_jobs.sql`<br>move-pro:`deferred/core-integration/migrations/20260911100100_w5_core_inbox_move_outbox.sql` |
 | `move.job.rejected.v1` | event | move-pro | v1 | move-pro (implemented) | core (implemented) | market (test-only) | market:`services/delivery/src/__tests__/core-cross-system.integration.test.ts`<br>move-pro:`deferred/core-integration/migrations/20260911100000_w4_operational_jobs.sql`<br>move-pro:`deferred/core-integration/migrations/20260911100100_w5_core_inbox_move_outbox.sql` |
@@ -121,7 +120,7 @@
 | `POST /v1/account-links` | http | core | v1 | core | market (planned)، trust (implemented) | move-pro (test-only) | move-pro:`tests/unit/core-account-link-client.test.ts`<br>trust:`tests/conformance/core-links.test.ts` |
 | `POST /v1/account-links/erase` | http | core | v1 | core | trust (implemented)، move-pro (implemented) | — | trust:`tests/core-erasure.test.ts`<br>trust:`tests/core-live/core-erasure.test.ts`<br>move-pro:`tests/unit/core-erasure-client.test.ts` |
 | `POST /v1/account-links/unlink` | http | core | v1 | core | market (planned)، trust (planned) | move-pro (test-only) | move-pro:`tests/unit/core-account-link-client.test.ts` |
-| `POST /v1/event-subscriptions` | http | core | v1 | core | لا مستهلك خارجي | market (test-only)، move-pro (test-only)، trust (test-only) | market:`services/delivery/src/__tests__/core-cross-system.integration.test.ts`<br>move-pro:`scripts/live/core-identity-roundtrip-live.ts`<br>move-pro:`scripts/live/core-interop-live.ts` |
+| `POST /v1/event-subscriptions` | http | core | v1 | core | لا مستهلك خارجي | market (test-only)، move-pro (test-only)، trust (test-only) | market:`services/delivery/src/__tests__/core-cross-system.integration.test.ts`<br>move-pro:`scripts/live/core-interop-live.ts`<br>trust:`scripts/ci/core-live/up.sh` |
 | `POST /v1/event-subscriptions/{subscription_id}/activate` | http | core | v1 | core | لا مستهلك خارجي | — | — |
 | `POST /v1/event-subscriptions/{subscription_id}/deactivate` | http | core | v1 | core | لا مستهلك خارجي | trust (test-only) | trust:`tests/core-live/identity-events.test.ts` |
 | `POST /v1/events` | http | core | v1 | core | market (implemented)، move-pro (implemented)، trust (implemented) | — | market:`services/delivery/src/__tests__/core-cross-system.integration.test.ts`<br>market:`services/marketplace/src/__tests__/customer-reviews.integration.test.ts`<br>move-pro:`deferred/core-integration/tests/wasla-core-transport.test.ts` |
@@ -130,8 +129,7 @@
 | `POST /v1/geography/countries` | http | core | v1 | core | لا مستهلك خارجي | — | — |
 | `POST /v1/geography/regions` | http | core | v1 | core | لا مستهلك خارجي | — | — |
 | `POST /v1/geography/service-areas` | http | core | v1 | core | لا مستهلك خارجي | — | — |
-| `POST /v1/identities` | http | core | v1 | core | لا مستهلك خارجي | market (test-only)، trust (test-only)، move-pro (test-only) | market:`services/delivery/src/__tests__/core-cross-system.integration.test.ts`<br>market:`packages/core-client/src/__tests__/core.integration.test.ts`<br>market:`packages/core-client/src/__tests__/client.test.ts` |
-| `POST /v1/legacy-identities/erase` | http | core | v1 | core | move-pro (implemented) | — | move-pro:`tests/unit/core-erasure-client.test.ts` |
+| `POST /v1/identities` | http | core | v1 | core | لا مستهلك خارجي | market (test-only)، trust (test-only) | market:`services/delivery/src/__tests__/core-cross-system.integration.test.ts`<br>market:`packages/core-client/src/__tests__/core.integration.test.ts`<br>market:`packages/core-client/src/__tests__/client.test.ts` |
 | `POST /v1/memberships` | http | core | v1 | core | لا مستهلك خارجي | market (test-only)، trust (test-only) | market:`packages/core-client/src/__tests__/core.integration.test.ts`<br>trust:`tests/core-live/account-links.test.ts` |
 | `POST /v1/notification-recipients` | http | core | v1 | core | لا مستهلك خارجي | market (test-only) | market:`services/delivery/src/__tests__/core-cross-system.integration.test.ts` |
 | `POST /v1/notification-recipients/{recipient_id}/deactivate` | http | core | v1 | core | لا مستهلك خارجي | — | — |
@@ -193,3 +191,30 @@
 - **دقة X4:** المقارنة الآن دلالية لكل عملية HTTP على حدة (بعد حل `$ref`) ولكل مخطط حدث مع الغلاف، وتُهمَل التعديلات الوصفية (`description`/`summary`/`examples`). أي تغيير غير وصفي في عملية يستعملها المستهلك — حتى الإضافي — يُلزمه برفع التثبيت أو بإعفاء مؤقت مبرَّر.
 - **إعفاءُ النسخةِ المنقولةِ في Move Pro (`vendored`، `docs/contracts/core/transport/core-v1.yaml`): أُزيل (2026-12-15).** أعادَ Move Pro #69 (`a28d680b`) نسخَ الملفِّ فطابقَ رأسَ Core بايتيًّا، فصارَ الإعفاءُ غيرَ مستعملٍ وأفشلَ X3 كلَّ PR في Core. يبقى إعفاءُ تثبيتِ Tools (`pin`) لأنّه ما زالَ يطابق، وينتهي في 2026-12-27.
 - **إعفاءُ النسخةِ المنقولةِ في Move Pro (`vendored`، `coreSha` `1e817af5`، ADR 0035): أُزيل (2026-12-16).** أعادَ Move Pro #83 (دُمج `814c45ff`) نسخَ الملفِّ عند Core `38d4275`، فطابقَ رأسَ Core `1e1575d` بايتيًّا (blob `1980249`)، فصارَ الإعفاءُ غيرَ مستعملٍ وأفشلَ X3 كلَّ PR في Core (مثلًا #154، run 49832567013). يبقى إعفاءُ تثبيتِ Trust (`pin`، `POST /v1/account-links/erase`) لأنّه ما زالَ يطابق، وينتهي في 2026-12-30. كلُّ طلبٍ يضيفُ إعفاءً مؤقتًا يحتاج طلبًا لاحقًا يزيله بعد أن يلحق المستهلك؛ X3/W يُفشل الإعفاءَ غير المستعمل عمدًا.
+
+## ٥. السطوح المُتقاعِدة بقرار المالك (R-7)
+
+**لماذا:** R-3 يقول «الكسر يتطلب `.v2` بجانب `.v1`». قرار المالك §6.2 (2026-12-19) يقول «أزِل، بلا طبقة توافق»، و`/v2` بجانب القديم طبقة توافق، وتجاوز الفحص إداريًا ممنوع. فالمسار الوحيد مسار مُراجَع مُسجَّل في البيانات: `registry.retired`.
+
+**المدخل** (`contracts/registry.json` → `retired[]`):
+
+| الحقل | المعنى |
+| --- | --- |
+| `kind` | `contract` (حدث بإصداره، أو `METHOD /path`)، أو `property` (خاصية واحدة)، أو `enum-value` (قيمة واحدة من `enum`) |
+| `id` | معرّف العقد كما في `contracts[]` |
+| `pointer` | للخاصية والقيمة: المسار نفسه الذي يكتبه `classify()` (مثل `/requestBody/content/application/json/schema/properties/legacy_id`) |
+| `value` | لـ`enum-value`: القيمة المُزالة |
+| `decision` · `date` · `pr` | القرار (`owner directive 2026-12-19 §6.2`)، تاريخه، وطلب الدمج (`waslah-app/core#N`) |
+| `since` | التزام Core كامل (40 hex) ما زال فيه السطح — دليل أن الإزالة حدثت فعلًا |
+
+**ما يُفحص:**
+
+- **R0 (محليًا):** شكل المدخل؛ ومدخل `contract` لعقد ما زال في `contracts[]` يفشل — المدخل يسجّل إزالة، لا يأذن بها مسبقًا.
+- **C1 وX4:** كل نتيجة كسر يجب أن يطابقها مدخل حرفيًا: `contract removed` ↔ مدخل `contract`؛ `<pointer> removed` ↔ مدخل `property` (ومعها `<schema>/required: "<name>" is no longer required` للخاصية نفسها)؛ `<pointer> changed` على `enum` ↔ مدخلات `enum-value` بشرط أن يساوي الـ`enum` الجديد القديمَ ناقصًا القيم المدرجة، بلا إضافة ولا حذف آخر ولا تغيير ترتيب. أي كسر آخر يفشل برسالة R-3 المعتادة.
+- **R1 (مع `--base` أو `--repos`):** `since` على تاريخ Core، والسطح موجود عنده وغائب في HEAD. مدخل لسطح ما زال منشورًا، أو لم يوجد قط، أو خاصية لم تُحذف، أو قيمة ما زالت في الـ`enum` = فشل. لأن الدليل يُقرأ من `since` لا من القاعدة، يبقى المدخل صحيحًا بعد الدمج.
+- **R2 (مع `--repos`، بلا إعفاء ولا `ignoreReferences`):** لا يذكر أي مستودع مستهلك سطحًا مُتقاعدًا. العقد الكامل بمطابِق X2 نفسه؛ والخاصية أو القيمة بملف يذكر العقد **و**يسمّي الخاصية (أو يقتبس القيمة). القاعدة الوحيدة للنطاق: ملفات `migrations/*.sql` تاريخ مطبَّق لا يُعدَّل (التغيير بهجرة أمامية فقط)، فتُستثنى بالصنف لا بالملف.
+- **X3 مع إعفاء `vendored`:** نسخة منقولة متأخرة عن Core بسطح مُتقاعد تُقبل بإعفاء ضيّق (SHA القاعدة، ≤ 30 يومًا) **فقط** إذا طابقت مدخلات `retired` كل نتيجة كسر بين `coreSha` الإعفاء وHEAD — القاعدة نفسها في C1 وX4. أي كسر غير مُدرج يبقى «لا إعفاء من تغيير كاسر». السبب: تقاعد سطح في ملف منقول (`core-v1.yaml` في Move Pro) لا يمكن أن يسبق دمجه في Core، لأن فحص الطزاجة لدى المستهلك يقارن برأس Core. اختبار: `tests/contract-registry-retired.test.ts` («X3: …»).
+
+**المدخلات الحالية (2026-12-19، waslah-app/core#179، `since` = `0ba953a1`):** `core.identity.linked.v1` و`move.identity.linked.v1` و`POST /v1/legacy-identities/erase` (عقود كاملة)؛ `legacy_id` و`source_system` في جسم `POST /v1/identities` وفي استجابة `GET /v1/identities/{identity_id}`؛ والقيمة `legacy_id` في `retained_identity_links[].reason` لـ`POST /v1/account-links/erase`. القرار والسياق في ADR 0037.
+
+**ترتيب الدمج (2026-12-19):** Trust أزال سبب الاحتجاز القديم في waslah-app/trust#113 (يسبق هذا الطلب، لأن R2 يرفضه)؛ Market (#91) وMove Pro (#93) يسبقانه أيضًا. Move Pro يبقى ناسخًا لـ`core-v1.yaml` من Core main حتى الدمج، بإعفاء `vendored` (X3 أعلاه) يُزال في طلب Core التالي بعد أن يعيد Move Pro النسخ من commit الدمج.

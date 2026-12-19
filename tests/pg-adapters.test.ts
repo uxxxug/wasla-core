@@ -96,8 +96,6 @@ function identity(id = randomUUID()) {
     display_name: "Sara",
     created_at: AT,
     updated_at: AT,
-    source_system: "core",
-    legacy_id: null,
   };
 }
 

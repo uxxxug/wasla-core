@@ -31,7 +31,7 @@
 | 2 | `move.job.accepted` | `core.fulfillment.move-acceptance` | Move | ⚠️ الشاحنُ مشروطٌ بمتغيّرَين | `src/app.ts:280` |
 | 3 | `move.job.rejected` | `core.fulfillment.move-rejection` | Move | ⚠️ نفسُ الشرط | `src/app.ts:283` |
 | 4 | `move.job.completed` | `core.fulfillment.move-completion` | Move | ⚠️ نفسُ الشرط | `src/app.ts:286` |
-| 5 | `move.identity.linked` | `core.identity.move-link` | Move | ❌ لا مُناديَ لدالّةِ الربطِ في مسارِ التطبيق | `src/app.ts:293` |
+| 5 | ~~`move.identity.linked`~~ | ~~`core.identity.move-link`~~ | ~~Move~~ | ~~❌ لا مُناديَ لدالّةِ الربطِ في مسارِ التطبيق~~ | ~~`src/app.ts:293`~~ — **أُزيلَ 2026-12-19** (قرارُ المالك §6.2، ADR 0037) |
 | 6 | `market.review.rated` | `core.reputation.market-review` | Market | ❌ `no producer yet` في الكتالوج | `src/app.ts:311` |
 | 7 | `market.review.retracted` | `core.reputation.market-review-retraction` | Market | ❌ `no producer yet` | `src/app.ts:314` |
 | 8 | `market.notification.requested` | `core.notification.product-request` | Market | ⚠️ العقدُ والمستهلكُ مبنيّان؛ مرسلُ Market لم يُبنَ بعد (ADR 0026) | `src/app.ts` |
@@ -99,7 +99,7 @@
 | العقد | المُصدِرُ المالك | المُنتِجُ في الكود | المستهلكون | النسخة | الحالة |
 | --- | --- | --- | --- | --- | --- |
 | `core.identity.verified.v1` | Core | `identity-access` | Trust (`src/events/core-identity.ts`، PR #59) | v1 | مبنيّ، يستهلكه Trust عبر webhook موقَّع |
-| `core.identity.linked.v1` | Core | `identity-access` (`consumeIdentityLinked`، معاملةٌ واحدة) | Move (`wasla_identities.core_identity_id`) | v1 | **مبنيٌّ في Core** (ADR 0024)؛ المستهلكُ في Move ضمنَ O-8 |
+| `core.identity.linked.v1` | ~~Core~~ | ~~`identity-access` (`consumeIdentityLinked`، معاملةٌ واحدة)~~ | ~~Move (`wasla_identities.core_identity_id`)~~ | ~~v1~~ | ~~**مبنيٌّ في Core** (ADR 0024)؛ المستهلكُ في Move ضمنَ O-8~~ — **أُزيلَ 2026-12-19** (قرارُ المالك §6.2، ADR 0037) |
 | `core.identity.account_link_review.opened.v1` | Core | `identity-access` (نفسُ معاملةِ فتحِ الحالة، ADR 0031) | لا مستهلكَ بعد؛ المنتجاتُ تقرأُ الحالةَ عبرَ HTTP | v1 | **مبنيٌّ في Core**؛ لا يُغيّرُ أيَّ رابط |
 | `core.money.credited.v1` | Core | `money` | — | v1 | مبنيّ |
 | `core.payment.{authorized,captured,refunded,voided}.v1` | Core | `money` | — | v1 | مبنيّ |
@@ -109,7 +109,7 @@
 | `market.order.created.v1` | **Market** | `delivery`/`orders` | Core (`fulfillment`) | v1 | **مُنتِجٌ مبنيٌّ، جسرٌ غيرُ منشور** |
 | `market.review.{rated,retracted}.v1` | **Market** | `reputation` | Core (`reputation`) | v1 | مبنيّ |
 | `move.job.{accepted,rejected,completed}.v1` | **Move** | تطبيقُ Move | Core (`fulfillment`) | v1 | **الشاحنُ مشروطٌ بمتغيّرَين** |
-| `move.identity.linked.v1` | **Move** | `core-event-shipper` (عبرَ outbox) | Core (`identity-access`) | v1 | **بلا مُنادٍ في مسارِ التطبيق** |
+| `move.identity.linked.v1` | ~~**Move**~~ | ~~`core-event-shipper` (عبرَ outbox)~~ | ~~Core (`identity-access`)~~ | ~~v1~~ | ~~**بلا مُنادٍ في مسارِ التطبيق**~~ — **أُزيلَ 2026-12-19** (قرارُ المالك §6.2، ADR 0037) |
 | `move.payment.{provider_captured,provider_refunded}.v1` | **Move Pro** | محوّلاتُ الدفع (Tap، Moyasar) — مُخطَّط | Core (`money`، دفترُ القيد المزدوج، الترحيل 0024) | v1 | **المستهلكُ مبنيٌّ في Core؛ المُنتِجُ مُخطَّط** |
 | `trust.verification.changed.v1` | **Trust** | `src/events/trust-verification.ts` (عبرَ `trust_outbox`، TR-10) | Core: يُقبَلُ عندَ `POST /v1/events` لاعتمادِ `wasla-trust` (`trust.*` فقط) ويُحفَظ، **بلا مشترِكٍ في Core** | v1 | **المُنتِجُ مبنيّ؛ والمُرحِّلُ مبنيٌّ (Trust #78/#80/#82، `src/events/outbox-relay.ts`) ومُختبَرٌ أمامَ Core وهميٍّ وحقيقيّ، ومرونتُه أمامَ أعطالِ الشبكةِ في Trust #85 (`tests/conformance/outbox-relay-resilience.test.ts`)؛ مُطفأٌ افتراضيًّا وغيرُ منشور (تصحيحٌ 2026-12-14)؛** نسخةٌ مطابقةٌ بايتاً في Core (X3)؛ `grants_permissions` ثابتُه `false` ويُرفَضُ غيرُه. المغلَّفُ المنشورُ لم يُوسَّع: توسيعُ `enum`/`pattern` كسرٌ بحسبِ R-6/C1 ويحتاجُ قرارَ المالك |
 | `envelope.schema.json` | Core | — | الجميع | — | مغلَّفٌ مشترك |
@@ -118,6 +118,8 @@
 **العددُ الدقيق:** 27 عقدَ حدثٍ + مغلَّف = 28 ملفّاً في `contracts/events` (وفحصُ `check:contracts` يطبعُ «28 event schemas» لأنّه يعدُّ المغلَّفَ معها)، منها 3 لـMarket و4 لـMove
 و20 لـCore (أُضيفَ `core.identity.linked.v1` في 2026-12-06). المستهلَكُ في Core: **7** (السطرُ في `docs/event-catalog.md` يذكرُ `move.identity.linked`
 بمُنتِجٍ مكتوبٍ في Move، وموضعُ ندائِه يُوصَلُ ضمنَ P-1.7).
+
+> **2026-12-19 (ADR 0037):** أُزيلَ `move.identity.linked.v1` و`core.identity.linked.v1` من `contracts/events/` ومن `contracts/registry.json`، وأُزيلَ مستهلكُ `core.identity.move-link` من `src/app.ts`؛ فنَقَصَ العددانِ أعلاه بعقدَين، ونقصَ المستهلَكُ في Core واحداً. الأرقامُ أعلاه تاريخيّة؛ العددُ الحاليُّ يطبعُه `npm run check:contracts`.
 
 ## ٣. العقودُ الغائبةُ والمزعومة
 

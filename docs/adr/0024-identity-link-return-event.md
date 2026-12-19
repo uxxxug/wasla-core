@@ -7,6 +7,12 @@
   through CORE), Move Pro (formerly Ceezr) ADR 0339 stage I1, Move Pro ADR-W09 (call site).
   Register rows: D-2 (decided), O-8, O-19.
 
+
+> **Superseded (2026-12-19, owner decision §6.2, ADR 0037).** `move.identity.linked`
+> and `core.identity.linked` are removed from CORE: no consumer, no producer, no
+> schema in `contracts/events/`. The text below is kept as the record of what was
+> decided on 2026-12-06.
+
 ## Context
 
 `move.identity.linked` v1 (MOVE → CORE) carries a person MOVE already knows and

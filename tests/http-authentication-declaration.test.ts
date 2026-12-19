@@ -179,7 +179,8 @@ describe("every route declares whether it needs a credential", () => {
     // authenticated: a review case is reviewer-facing, not a public read.
     // 64 since POST /v1/tools/access/check (the Tool Plane's probe), authenticated.
     // 66 since ADR 0035: POST /v1/account-links/erase and POST /v1/legacy-identities/erase.
-    expect(registrations.filter((route) => route.authentication.required).length).toBe(66);
+    // 65 since owner decision §6.2 removed POST /v1/legacy-identities/erase.
+    expect(registrations.filter((route) => route.authentication.required).length).toBe(65);
   });
 
   it("makes every anonymous route say why, in a sentence", () => {
@@ -450,7 +451,8 @@ describe("the contract publishes the refusal", () => {
     expect(spurious).toEqual([]);
     // 64 since POST /v1/tools/access/check;
     // 66 since POST /v1/account-links/erase and POST /v1/legacy-identities/erase (ADR 0035).
-    expect(documented.size).toBe(66);
+    // 65 since owner decision §6.2 removed POST /v1/legacy-identities/erase.
+    expect(documented.size).toBe(65);
   });
 
   it("explains the ordering where a client will read it", () => {

@@ -100,7 +100,6 @@ for (const backend of backends) {
             channel_type: "telegram",
             external_id: "990000001",
             correlation_id: `corr-race-${i}`,
-            source_system: "wasla-market",
           }),
         ),
       );

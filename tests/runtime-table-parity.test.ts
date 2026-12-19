@@ -212,7 +212,7 @@ describe("runtime tables: the two exemptions, tried rather than trusted", () => 
     // 34 since 0035_rls_principal_batch1 (RLS batch 1: idempotency_key per principal).
     // 35 since 0033_append_only_refuses_truncate (F-17c), which merged after 0034 and 0035.
     // 36 since 0036_membership_lifecycle (B-42: membership version, expiry, revocation).
-    expect(forward.length, "no migrations found: the gate would pass vacuously").toBe(36);
+    expect(forward.length, "no migrations found: the gate would pass vacuously").toBe(37);
     const silent = forward.filter((file) => {
       const sql = readFileSync(join(dir, file), "utf8");
       const version = file.replace(/\.sql$/, "");

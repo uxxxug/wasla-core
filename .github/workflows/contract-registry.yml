@@ -56,9 +56,9 @@ jobs:
           # default branch (F-07 step 2): a consumer merge reaches this check
           # only through a CORE PR that moves the pin. To move them:
           # docs/governance/CONSUMER_PINS.md.
-          PIN_market=79e7132630caf2448c681eca986aa876b8fe187e # consumer-pin: market
-          PIN_move_pro=7118383943820d1a9266bad19afd46736dcb5813 # consumer-pin: move-pro
-          PIN_trust=ef37e0ab7e38e75b81c88c74b7bd7c5c894b2ec9 # consumer-pin: trust
+          PIN_market=a5fed2aa15da449780fd2db17bd2a4d5ccd7efab # consumer-pin: market
+          PIN_move_pro=54635f523e7e38e73e853e1c7a92332fa0f4fb80 # consumer-pin: move-pro
+          PIN_trust=266d4e674050b3317299279c3230e554e126d447 # consumer-pin: trust
           PIN_tools=fb15fbee6b4adee98e181d077135e6bbc0093330 # consumer-pin: tools
           for name in market move-pro trust tools; do
             var="PIN_${name//-/_}"

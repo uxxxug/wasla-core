@@ -5,6 +5,13 @@
 **Deciders:** identity-access
 **Touches:** ADR 0027 (account links), ADR 0031 (review cases), ADR 0028 (domain ownership), migration 0034, `POST /v1/account-links/erase`
 
+
+> **Note (2026-12-19, owner decision §6.2, ADR 0037).** MOVE's legacy erase path
+> (`POST /v1/legacy-identities/erase`, the "MOVE path" below) and the `legacy_id`
+> retention reason are removed. A channel is now retained only while another
+> product's active link rests on it. `POST /v1/account-links/erase` is unchanged
+> otherwise.
+
 ## Context
 
 A product verifies a channel, such as a phone number from an OTP, and links its

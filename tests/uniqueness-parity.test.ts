@@ -267,17 +267,6 @@ const CASES: readonly ParityCase[] = [
     },
   },
   {
-    rule: "identity_legacy_idx",
-    what: "one legacy record imported twice as two identities",
-    refusal: "error",
-    async probe(store) {
-      await store.identity.insertIdentity(identity(randomUUID(), "legacy-1"), NO_SCOPE);
-      return refuse(() =>
-        store.identity.insertIdentity(identity(randomUUID(), "legacy-1"), NO_SCOPE),
-      );
-    },
-  },
-  {
     rule: "identity_link_channel_type_external_id_key",
     what: "one channel account pointing at two identities",
     refusal: "error",

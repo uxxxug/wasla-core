@@ -31,7 +31,6 @@ export async function anonymousCredential(core: Pick<CoreApp, "identity">): Prom
     channel_type: "telegram",
     external_id: `gate-probe-${Math.random().toString(36).slice(2)}`,
     display_name: "Gate probe",
-    source_system: "market",
     correlation_id: "gate-probe",
   });
   const { token } = await core.identity.issueSession({

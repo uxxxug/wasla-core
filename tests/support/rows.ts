@@ -109,7 +109,7 @@ export function reviewCase(
   } as AccountLinkReviewCase;
 }
 
-export function identity(id: string, legacy: string | null = null) {
+export function identity(id: string) {
   return {
     identity_id: id,
     status: "active" as const,
@@ -117,8 +117,6 @@ export function identity(id: string, legacy: string | null = null) {
     display_name: "Parity",
     created_at: NOW,
     updated_at: NOW,
-    source_system: "parity",
-    legacy_id: legacy,
   };
 }
 
