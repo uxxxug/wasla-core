@@ -38,6 +38,15 @@ and the consumer pins land first. **Not done, flagged:** historical `identity.le
 table — deleting them is a data-minimisation decision for the owner. **Tests:** new
 `tests/legacy-identity-removed.test.ts` (memory + PostgreSQL); full suite with and without `DATABASE_URL`.
 
+**Registry and pins (2026-12-19, follow-up commit):** consumer pins move to the open consumer PR heads —
+Market `87eaf71a` (market#91), Move Pro `d166e98e` (move-pro#93, stacked on move-pro#94) — and are re-pinned
+to their merge commits before this PR merges (`docs/governance/CONSUMER_PINS.md`). `contracts/registry.json`
+drops the deleted Move Pro live scripts (`scripts/live/core-identity-*-live.ts`) and declares Market's
+`client.test.ts` as a test of `POST /v1/identities`. **Still red, by design:** six C1 findings (removing
+or narrowing v1 contracts that products registered — the §6.2 removal conflicts with R-2 "breaking changes
+need /v2" and §6.2 forbids a compat layer: owner decision) and X4 for Market (its `WASLA_CORE_SHA` must be
+on Core main, so it can be bumped only after this PR merges; a waiver cannot excuse a breaking change).
+
 ## 2026-12-19 — Identity: every decision reads the current session and membership (B-42, owner decision)
 
 **Why (owner decision 2026-12-19):** every authorization must check the *current* session and the

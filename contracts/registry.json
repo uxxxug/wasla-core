@@ -12,7 +12,9 @@
         {
           "repo": "wasla-core",
           "role": "producer",
-          "status": "implemented"
+          "status": "implemented",
+          "evidence": [],
+          "tests": []
         },
         {
           "repo": "wasla-market",
@@ -56,7 +58,9 @@
         {
           "repo": "wasla-core",
           "role": "producer",
-          "status": "implemented"
+          "status": "implemented",
+          "evidence": [],
+          "tests": []
         },
         {
           "repo": "wasla-market",
@@ -83,7 +87,9 @@
         {
           "repo": "wasla-core",
           "role": "producer",
-          "status": "implemented"
+          "status": "implemented",
+          "evidence": [],
+          "tests": []
         },
         {
           "repo": "wasla-market",
@@ -131,7 +137,9 @@
         {
           "repo": "wasla-core",
           "role": "producer",
-          "status": "implemented"
+          "status": "implemented",
+          "evidence": [],
+          "tests": []
         },
         {
           "repo": "wasla-market",
@@ -160,7 +168,9 @@
         {
           "repo": "wasla-core",
           "role": "producer",
-          "status": "implemented"
+          "status": "implemented",
+          "evidence": [],
+          "tests": []
         },
         {
           "repo": "wasla-market",
@@ -186,7 +196,9 @@
         {
           "repo": "wasla-core",
           "role": "producer",
-          "status": "implemented"
+          "status": "implemented",
+          "evidence": [],
+          "tests": []
         },
         {
           "repo": "wasla-trust",
@@ -211,7 +223,9 @@
         {
           "repo": "wasla-core",
           "role": "producer",
-          "status": "implemented"
+          "status": "implemented",
+          "evidence": [],
+          "tests": []
         },
         {
           "repo": "wasla-trust",
@@ -256,7 +270,9 @@
         {
           "repo": "wasla-core",
           "role": "producer",
-          "status": "implemented"
+          "status": "implemented",
+          "evidence": [],
+          "tests": []
         }
       ],
       "ignoreReferences": [
@@ -278,7 +294,9 @@
         {
           "repo": "wasla-core",
           "role": "producer",
-          "status": "implemented"
+          "status": "implemented",
+          "evidence": [],
+          "tests": []
         }
       ]
     },
@@ -293,7 +311,9 @@
         {
           "repo": "wasla-core",
           "role": "producer",
-          "status": "implemented"
+          "status": "implemented",
+          "evidence": [],
+          "tests": []
         }
       ]
     },
@@ -308,7 +328,9 @@
         {
           "repo": "wasla-core",
           "role": "producer",
-          "status": "implemented"
+          "status": "implemented",
+          "evidence": [],
+          "tests": []
         },
         {
           "repo": "wasla-market",
@@ -342,7 +364,9 @@
         {
           "repo": "wasla-core",
           "role": "producer",
-          "status": "implemented"
+          "status": "implemented",
+          "evidence": [],
+          "tests": []
         }
       ]
     },
@@ -357,7 +381,9 @@
         {
           "repo": "wasla-core",
           "role": "producer",
-          "status": "implemented"
+          "status": "implemented",
+          "evidence": [],
+          "tests": []
         }
       ]
     },
@@ -372,7 +398,9 @@
         {
           "repo": "wasla-core",
           "role": "producer",
-          "status": "implemented"
+          "status": "implemented",
+          "evidence": [],
+          "tests": []
         }
       ]
     },
@@ -387,7 +415,9 @@
         {
           "repo": "wasla-core",
           "role": "producer",
-          "status": "implemented"
+          "status": "implemented",
+          "evidence": [],
+          "tests": []
         }
       ]
     },
@@ -402,7 +432,9 @@
         {
           "repo": "wasla-core",
           "role": "producer",
-          "status": "implemented"
+          "status": "implemented",
+          "evidence": [],
+          "tests": []
         }
       ]
     },
@@ -417,7 +449,9 @@
         {
           "repo": "wasla-core",
           "role": "producer",
-          "status": "implemented"
+          "status": "implemented",
+          "evidence": [],
+          "tests": []
         }
       ]
     },
@@ -432,7 +466,9 @@
         {
           "repo": "wasla-core",
           "role": "producer",
-          "status": "implemented"
+          "status": "implemented",
+          "evidence": [],
+          "tests": []
         }
       ]
     },
@@ -447,7 +483,9 @@
         {
           "repo": "wasla-core",
           "role": "producer",
-          "status": "implemented"
+          "status": "implemented",
+          "evidence": [],
+          "tests": []
         }
       ]
     },
@@ -462,7 +500,9 @@
         {
           "repo": "wasla-core",
           "role": "producer",
-          "status": "implemented"
+          "status": "implemented",
+          "evidence": [],
+          "tests": []
         }
       ]
     },
@@ -477,7 +517,9 @@
         {
           "repo": "wasla-core",
           "role": "producer",
-          "status": "implemented"
+          "status": "implemented",
+          "evidence": [],
+          "tests": []
         }
       ]
     },
@@ -492,7 +534,9 @@
         {
           "repo": "wasla-core",
           "role": "consumer",
-          "status": "implemented"
+          "status": "implemented",
+          "evidence": [],
+          "tests": []
         },
         {
           "repo": "wasla-market",
@@ -523,7 +567,9 @@
         {
           "repo": "wasla-core",
           "role": "consumer",
-          "status": "implemented"
+          "status": "implemented",
+          "evidence": [],
+          "tests": []
         },
         {
           "repo": "wasla-market",
@@ -567,7 +613,9 @@
         {
           "repo": "wasla-core",
           "role": "consumer",
-          "status": "implemented"
+          "status": "implemented",
+          "evidence": [],
+          "tests": []
         },
         {
           "repo": "wasla-market",
@@ -602,7 +650,9 @@
         {
           "repo": "wasla-core",
           "role": "consumer",
-          "status": "implemented"
+          "status": "implemented",
+          "evidence": [],
+          "tests": []
         },
         {
           "repo": "wasla-market",
@@ -636,7 +686,9 @@
         {
           "repo": "wasla-core",
           "role": "consumer",
-          "status": "implemented"
+          "status": "implemented",
+          "evidence": [],
+          "tests": []
         },
         {
           "repo": "wasla-market",
@@ -681,7 +733,9 @@
         {
           "repo": "wasla-core",
           "role": "consumer",
-          "status": "implemented"
+          "status": "implemented",
+          "evidence": [],
+          "tests": []
         },
         {
           "repo": "wasla-market",
@@ -722,7 +776,9 @@
         {
           "repo": "wasla-core",
           "role": "consumer",
-          "status": "implemented"
+          "status": "implemented",
+          "evidence": [],
+          "tests": []
         },
         {
           "repo": "wasla-market",
@@ -762,13 +818,17 @@
         {
           "repo": "wasla-core",
           "role": "consumer",
-          "status": "implemented"
+          "status": "implemented",
+          "evidence": [],
+          "tests": []
         },
         {
           "repo": "wasla-move-pro",
           "role": "producer",
           "status": "planned",
-          "note": "W-7 / DEP-CORE-002: Move Pro's payment adapters (Tap, Moyasar) will relay provider confirmations to POST /v1/events as producer wasla-move; the producer PR is owned by the Move Pro engineer and not merged yet."
+          "note": "W-7 / DEP-CORE-002: Move Pro's payment adapters (Tap, Moyasar) will relay provider confirmations to POST /v1/events as producer wasla-move; the producer PR is owned by the Move Pro engineer and not merged yet.",
+          "evidence": [],
+          "tests": []
         }
       ]
     },
@@ -783,13 +843,17 @@
         {
           "repo": "wasla-core",
           "role": "consumer",
-          "status": "implemented"
+          "status": "implemented",
+          "evidence": [],
+          "tests": []
         },
         {
           "repo": "wasla-move-pro",
           "role": "producer",
           "status": "planned",
-          "note": "W-7 / DEP-CORE-002: Move Pro's payment adapters (Tap, Moyasar) will relay provider confirmations to POST /v1/events as producer wasla-move; the producer PR is owned by the Move Pro engineer and not merged yet."
+          "note": "W-7 / DEP-CORE-002: Move Pro's payment adapters (Tap, Moyasar) will relay provider confirmations to POST /v1/events as producer wasla-move; the producer PR is owned by the Move Pro engineer and not merged yet.",
+          "evidence": [],
+          "tests": []
         }
       ],
       "ignoreReferences": [
@@ -892,7 +956,8 @@
           ],
           "tests": [
             "services/delivery/src/__tests__/core-cross-system.integration.test.ts",
-            "packages/core-client/src/__tests__/core.integration.test.ts"
+            "packages/core-client/src/__tests__/core.integration.test.ts",
+            "packages/core-client/src/__tests__/client.test.ts"
           ],
           "note": "Used only by services/delivery core-cross-system.integration.test.ts to seed Core identities. No Market production path provisions Core identities (Market users have no Core identity link)."
         },
@@ -989,7 +1054,9 @@
           "repo": "wasla-core",
           "role": "producer",
           "status": "implemented",
-          "note": "The reviewer queue for account-link review cases (ADR 0031). Read by the authorized reviewer surface, not by products."
+          "note": "The reviewer queue for account-link review cases (ADR 0031). Read by the authorized reviewer surface, not by products.",
+          "evidence": [],
+          "tests": []
         }
       ],
       "ignoreReferences": [
@@ -1017,7 +1084,9 @@
           "repo": "wasla-core",
           "role": "producer",
           "status": "implemented",
-          "note": "One review case, read by its owning product or a reviewer (ADR 0031)."
+          "note": "One review case, read by its owning product or a reviewer (ADR 0031).",
+          "evidence": [],
+          "tests": []
         },
         {
           "repo": "wasla-trust",
@@ -1057,7 +1126,9 @@
           "repo": "wasla-core",
           "role": "producer",
           "status": "implemented",
-          "note": "Assign a review case to a reviewer (ADR 0031)."
+          "note": "Assign a review case to a reviewer (ADR 0031).",
+          "evidence": [],
+          "tests": []
         }
       ],
       "ignoreReferences": [
@@ -1085,7 +1156,9 @@
           "repo": "wasla-core",
           "role": "producer",
           "status": "implemented",
-          "note": "Ask the product for information on a review case (ADR 0031)."
+          "note": "Ask the product for information on a review case (ADR 0031).",
+          "evidence": [],
+          "tests": []
         }
       ]
     },
@@ -1101,7 +1174,9 @@
           "repo": "wasla-core",
           "role": "producer",
           "status": "implemented",
-          "note": "Record that requested information arrived (ADR 0031)."
+          "note": "Record that requested information arrived (ADR 0031).",
+          "evidence": [],
+          "tests": []
         }
       ]
     },
@@ -1117,7 +1192,9 @@
           "repo": "wasla-core",
           "role": "producer",
           "status": "implemented",
-          "note": "Decide a review case; never links, unlinks or merges (ADR 0031)."
+          "note": "Decide a review case; never links, unlinks or merges (ADR 0031).",
+          "evidence": [],
+          "tests": []
         }
       ],
       "ignoreReferences": [
@@ -1145,7 +1222,9 @@
           "repo": "wasla-core",
           "role": "producer",
           "status": "implemented",
-          "note": "Appeal a resolved review case within 72 hours (ADR 0031)."
+          "note": "Appeal a resolved review case within 72 hours (ADR 0031).",
+          "evidence": [],
+          "tests": []
         }
       ]
     },
@@ -1959,8 +2038,6 @@
           ],
           "tests": [
             "deferred/core-integration/tests/wasla-core-transport.test.ts",
-            "scripts/live/core-identity-link-live.ts",
-            "scripts/live/core-identity-roundtrip-live.ts",
             "scripts/live/core-interop-live.ts",
             "tests/unit/core-event-shipper.test.ts"
           ]
@@ -2007,7 +2084,6 @@
           "status": "test-only",
           "evidence": [],
           "tests": [
-            "scripts/live/core-identity-roundtrip-live.ts",
             "scripts/live/core-interop-live.ts"
           ]
         },
@@ -2046,7 +2122,6 @@
           "status": "test-only",
           "evidence": [],
           "tests": [
-            "scripts/live/core-identity-roundtrip-live.ts",
             "scripts/live/core-interop-live.ts"
           ]
         },
@@ -2334,7 +2409,9 @@
           "repo": "wasla-core",
           "role": "consumer",
           "status": "deferred",
-          "note": "CORE admits it at POST /v1/events for the wasla-trust credential only (INGRESS_PRODUCERS wasla-trust -> trust.*; normalize.ts refuses any payload outside this schema and grants_permissions other than false) and holds it durably in inbound_event, where the dispatcher marks it processed; no CORE subscriber acts on it: a verification level grants nothing (owner decision), and what CORE should do with it is not decided. CORE does not fan trust.* out to other products (its subscriptions deliver CORE's own outbox). The generic envelope.schema.json still lists core/move/market only: this schema is a complete, self-contained envelope for Trust's event, and tests/trust-envelope-admission.test.ts keeps the two consistent with the ingress map (docs/governance/CONTRACT_REGISTRY.md §2.1)."
+          "note": "CORE admits it at POST /v1/events for the wasla-trust credential only (INGRESS_PRODUCERS wasla-trust -> trust.*; normalize.ts refuses any payload outside this schema and grants_permissions other than false) and holds it durably in inbound_event, where the dispatcher marks it processed; no CORE subscriber acts on it: a verification level grants nothing (owner decision), and what CORE should do with it is not decided. CORE does not fan trust.* out to other products (its subscriptions deliver CORE's own outbox). The generic envelope.schema.json still lists core/move/market only: this schema is a complete, self-contained envelope for Trust's event, and tests/trust-envelope-admission.test.ts keeps the two consistent with the ingress map (docs/governance/CONTRACT_REGISTRY.md §2.1).",
+          "evidence": [],
+          "tests": []
         }
       ]
     }
