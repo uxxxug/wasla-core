@@ -95,6 +95,18 @@ one `core.identity.verified` event is written.
 No code, contract, schema or migration change.
 **Measured (Node 26.15.0, PostgreSQL 17.12, local):** the file fails 2 of 4 (burst test, memory and
 PostgreSQL) with `src/modules/identity-access/service.ts` from `de51944^1`, and passes 4 of 4 on `de51944`.
+## 2026-12-16 — Merge Queue, step 2: doc-gate runs on `merge_group`; doc-gate-integrity 1.3.0
+
+**Why:** step 1 pre-approved these exact bytes; without them the three doc-gate checks never appear on a
+merge-group commit and the queue would block every merge.
+**Change:** `.github/workflows/doc-gate.yml` adds `merge_group`: the queued PR number comes from the
+`gh-readonly-queue/<base>/pr-<n>-<sha>` ref, its current body and labels are read through the API, and the
+change judged is `merge_group.base_sha..head_sha`; every inconsistency fails closed.
+`tools/doc-gate/integrity.mjs` 1.3.0: each verdict accepts exactly one event — `pull_request` for a PR
+head (unchanged), `merge_group` only for a merge-queue head; any other event or ref is a configuration
+error with no verdict. `integrity.test.mjs` adds 7 tests (2 end-to-end `main()` probes).
+`INTEGRITY.sha256` updated. Merge-queue rule still NOT enabled in any ruleset.
+
 ## 2026-12-16 — Merge Queue, step 1: required checks run on `merge_group`; gate v1.3.0 hashes pre-approved
 
 **Why:** owner directive §9 — support GitHub Merge Queue without weakening protection. On a merge group the
