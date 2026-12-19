@@ -76,6 +76,13 @@ production throughput. A load test on business routes is step D-6 below.
 
 ## 4. Independent server specification
 
+> **Hosting target (owner directive 2026-12-16 §5.7):** the approved end state is project-owned infrastructure
+> and a project-owned local server. **Render is excluded from the target plan** (no connection, deployment,
+> fix or migration on Render), and CORE and Tools are separate services in hosting and operation. The VM
+> sizing in §4 still describes what CORE needs; the Hetzner Cloud price table in §5 is a dated
+> 2026-12-02 estimate kept as a record, **not** an approved provider. Choosing and buying the server is an
+> owner step (D-1); nothing has been ordered.
+
 - **One VM, 2 vCPU / 4 GB RAM / ≥ 40 GB NVMe**, Ubuntu LTS, in the EU: CORE
   (~110 MB peak) and PostgreSQL with `shared_buffers` ≈ 1 GB fit with wide margin.
 - PostgreSQL 16 or 17 on the same VM at first; a separate database host only
@@ -90,6 +97,9 @@ production throughput. A load test on business routes is step D-6 below.
   own service credentials issued with `bootstrap:credential`.
 
 ## 5. Cost estimate (excluding VAT, checked 2026-12-02)
+
+> Historical estimate for a rented cloud VM, kept as a record. Superseded as a target by §5.7 of the
+> 2026-12-16 owner directive (project-owned local server); not a purchase recommendation.
 
 Hetzner Cloud list prices as published by a price tracker reading hetzner.com
 (<https://infrarabbit.com/prices/vps/hetzner>):
