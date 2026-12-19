@@ -5,6 +5,15 @@
 > `docs/governance/DOCUMENTATION_RULE.md`. This file is the Core ledger the gate requires for every
 > implementation change.
 
+## 2026-12-19 — Tests: erasure-response redaction check no longer trips on random UUIDs
+
+- Measured: `Verify against PostgreSQL` failed on core#162 (run 50455327107) in
+  `tests/account-link-erasure.test.ts`: `expected '{"account_id":"trust-acc-1",…' not to contain '4321'`.
+  The body holds random UUIDs; a 4-digit tail matches one by chance. #162 does not touch the file.
+- Fix: assert the subscriber digits `"500004321"` instead (any national/international form of
+  `+966500004321`); nine digits fit only a UUID's last group, p < 1e-10 per id. No runtime code changed.
+- Policy note: `docs/test-partition.md` § "A 'value is absent' assertion must use digits no random id can hold".
+
 ## 2026-12-17 — Host bundle: every image pinned by digest, and a gate that keeps it so
 
 **Why:** `deploy/compose.yaml` and `Dockerfile` on main `aa69118` named five images by tag only
