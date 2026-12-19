@@ -5,6 +5,16 @@
 > `docs/governance/DOCUMENTATION_RULE.md`. This file is the Core ledger the gate requires for every
 > implementation change.
 
+## 2026-12-19 — Governance: four code owners on every path (owner directive §6.1)
+
+- Measured before: `.github/CODEOWNERS` was absent (no code owner existed, so the code-owner rule was inert); ruleset already has `require_code_owner_review`,
+  1 approval, `require_last_push_approval`, `dismiss_stale_reviews_on_push`, thread resolution, strict checks,
+  no bypass actors. All four accounts are collaborators with `admin` (measured 2026-12-19).
+- Change: `.github/CODEOWNERS` = `* @skyosv10-art @reeveero-tech @uxxxug @xuuux-voox`; policy in
+  `docs/governance/REVIEW_POLICY.md` (replaces the 2026-12-15 sole-reviewer policy). Rulesets unchanged.
+- Verify after merge: `GET /repos/waslah-app/core/codeowners/errors` empty; a PR stays REVIEW_REQUIRED until
+  a code owner other than the author approves its current head.
+
 ## 2026-12-19 — Identity: every decision reads the current session and membership (B-42, owner decision)
 
 **Why (owner decision 2026-12-19):** every authorization must check the *current* session and the

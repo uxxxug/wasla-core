@@ -1,0 +1,4 @@
+# Code owners (owner directive 2026-12-19 §6.1, final): any of the four may open a PR; one approval
+# from a code owner other than the author / last pusher is required (see the main ruleset).
+# Policy and verification: docs/governance/REVIEW_POLICY.md. Do not add or remove owners.
+* @skyosv10-art @reeveero-tech @uxxxug @xuuux-voox
