@@ -31,6 +31,8 @@
  *      copy, so editing the checker or deleting its call cannot pass.
  *   3. Genuine result: the latest `doc-gate` and `doc-gate-selftest` check runs on the head SHA come from
  *      the GitHub Actions app, from a `pull_request` run of the pinned workflow path, and succeeded;
+ *      (1.3.0) for a Merge Queue head (`gh-readonly-queue/<base>/pr-<n>-<sha>`) the runs must instead
+ *      come from a `merge_group` run of the same pinned path — each verdict accepts exactly one event;
  *      no check run with a protected name comes from any other workflow or app, and no commit status
  *      uses a protected name.
  *
@@ -47,7 +49,7 @@ import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { readFileSync, existsSync, appendFileSync } from "node:fs";
 
-export const INTEGRITY_VERSION = "1.2.2";
+export const INTEGRITY_VERSION = "1.3.0";
 export const PINS_PATH = "tools/doc-gate/WORKFLOW_PINS.json";
 const GITHUB_ACTIONS_APP = "github-actions";
 
@@ -67,6 +69,36 @@ export const VERIFIER_PATHS = [
 ];
 
 // ───────────────────────────── pure helpers (unit-tested) ─────────────────────────────
+
+/**
+ * 1.3.0 — Merge Queue. A `doc-gate` run started by `merge_group` judges the merge-group commit
+ * (`gh-readonly-queue/<base>/pr-<n>-<base sha>`), not a PR head. Pure: the queued PR and base branch
+ * named by such a branch, or null when the branch is not a merge-queue ref (fail-closed upstream).
+ */
+const MERGE_QUEUE_REF = /^(?:refs\/heads\/)?gh-readonly-queue\/(.+)\/pr-([1-9][0-9]*)-([0-9a-f]{40})$/;
+export function mergeGroupRef(headBranch) {
+	const m = MERGE_QUEUE_REF.exec(String(headBranch ?? ""));
+	return m ? { baseRef: m[1], prNumber: Number(m[2]), baseSha: m[3] } : null;
+}
+
+/**
+ * 1.3.0 — the one workflow event whose `doc-gate` results a verdict accepts (pure).
+ * `pull_request` for a PR head (unchanged); `merge_group` only when the triggering run is a
+ * `merge_group` run on a merge-queue ref. Anything else is a configuration error: never a pass.
+ */
+export function expectedGateEvent({ event, headBranch }) {
+	if (!event || event === "pull_request") return { event: "pull_request" };
+	if (event === "merge_group") {
+		const mg = mergeGroupRef(headBranch);
+		if (mg) return { event: "merge_group", mergeGroup: mg };
+		return {
+			error: `a merge_group doc-gate run on \`${headBranch}\`, which is not a merge-queue ref (gh-readonly-queue/<base>/pr-<n>-<sha>) — fail-closed.`,
+		};
+	}
+	return {
+		error: `doc-gate ran on event \`${event}\`; only pull_request and merge_group runs are judged — fail-closed.`,
+	};
+}
 
 // ─────────────────────── action pinning (verification 4) ───────────────────────
 // Every remote `uses:` must carry a full 40-hex commit SHA; every container image (docker://,
@@ -381,6 +413,7 @@ export function evaluateDynamic({
 	checkRuns,
 	suiteRuns,
 	statuses,
+	gateEvent = "pull_request",
 }) {
 	const errors = [],
 		notes = [];
@@ -402,11 +435,11 @@ export function evaluateDynamic({
 		if (
 			!run ||
 			path !== wf ||
-			run.event !== "pull_request" ||
+			run.event !== gateEvent ||
 			(run.head_sha && run.head_sha !== headSha)
 		) {
 			errors.push(
-				`check run \`${cr.name}\` (id ${cr.id}) does not come from a pull_request run of ${wf} (came from ${path || "an unknown workflow"}, event ${run?.event || "?"}) — impersonation of a protected check.`,
+				`check run \`${cr.name}\` (id ${cr.id}) does not come from a ${gateEvent} run of ${wf} (came from ${path || "an unknown workflow"}, event ${run?.event || "?"}) — impersonation of a protected check.`,
 			);
 			continue;
 		}
@@ -582,12 +615,28 @@ export async function main(argv = process.argv.slice(2)) {
 		console.error("integrity: --repo or GITHUB_REPOSITORY is required");
 		return 2;
 	}
+	// 1.3.0: which event's doc-gate results this verdict may accept (exactly one).
+	const gate = expectedGateEvent({
+		event: args.event || wr?.event,
+		headBranch: args["head-branch"] || wr?.head_branch,
+	});
+	if (gate.error) {
+		console.error(`integrity: ${gate.error}`);
+		return 2;
+	}
+	const queued = gate.mergeGroup || null;
+	if (queued) {
+		// A merge-group commit is not a PR head: judge it by SHA (refs/pull/N/head is the PR's own
+		// head, a different commit) against the base branch the queue names.
+		prNumber = undefined;
+		baseRef ||= queued.baseRef;
+	}
 	if (prNumber && (!headSha || !baseRef)) {
 		const { body: pr } = await api(token, `/repos/${repo}/pulls/${prNumber}`);
 		headSha ||= pr.head.sha;
 		baseRef ||= pr.base.ref;
 	}
-	if (!prNumber && headSha) {
+	if (!prNumber && headSha && !queued) {
 		// fork PRs: workflow_run.pull_requests is empty — find the open PR whose head is this SHA
 		const prs = await paged(
 			token,
@@ -633,7 +682,7 @@ export async function main(argv = process.argv.slice(2)) {
 	const publish = async (conclusion, title, lines) => {
 		const summary = lines.join("\n");
 		out.push(
-			`doc-gate-integrity ${INTEGRITY_VERSION} · ${repo}${prNumber ? ` #${prNumber}` : ""} · head ${headSha.slice(0, 12)} · base ${baseRef}`,
+			`doc-gate-integrity ${INTEGRITY_VERSION} · ${repo}${prNumber ? ` #${prNumber}` : ""}${queued ? ` · merge queue (PR #${queued.prNumber})` : ""} · head ${headSha.slice(0, 12)} · base ${baseRef}`,
 			title,
 			summary,
 		);
@@ -797,6 +846,7 @@ export async function main(argv = process.argv.slice(2)) {
 		checkRuns,
 		suiteRuns,
 		statuses,
+		gateEvent: gate.event,
 	});
 	const v = verdict(stat, dyn);
 	const lines = [
