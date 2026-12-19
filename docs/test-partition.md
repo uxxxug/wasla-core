@@ -248,3 +248,14 @@ code on both backends, so a PostgreSQL pass would measure nothing more. The
 "writes none" assertions read back through the operator route, not through a
 backend-specific query.
 
+## A "value is absent" assertion must use digits no random id can hold
+
+`tests/account-link-erasure.test.ts` checks that the erasure response does not
+carry the phone number. It used to check the 4-digit tail `"4321"`, and the
+response carries random UUIDs, so roughly one run in a few hundred failed by
+chance (core#162, run 50455327107, Verify against PostgreSQL). It now checks
+the subscriber digits `"500004321"`, which still catch the number in national
+or international form, but nine digits in a row fit only a UUID's last group
+(p < 1e-10 per id). Same cause and fix as Trust #95. The test is unchanged
+otherwise and runs on both backends.
+
