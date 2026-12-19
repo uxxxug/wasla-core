@@ -5,6 +5,16 @@
 > `docs/governance/DOCUMENTATION_RULE.md`. This file is the Core ledger the gate requires for every
 > implementation change.
 
+## 2026-12-19 — Governance: four code owners on every path (owner directive §6.1)
+
+- Measured before: `.github/CODEOWNERS` was absent (no code owner existed, so the code-owner rule was inert); ruleset already has `require_code_owner_review`,
+  1 approval, `require_last_push_approval`, `dismiss_stale_reviews_on_push`, thread resolution, strict checks,
+  no bypass actors. All four accounts are collaborators with `admin` (measured 2026-12-19).
+- Change: `.github/CODEOWNERS` = `* @skyosv10-art @reeveero-tech @uxxxug @xuuux-voox`; policy in
+  `docs/governance/REVIEW_POLICY.md` (replaces the 2026-12-15 sole-reviewer policy). Rulesets unchanged.
+- Verify after merge: `GET /repos/waslah-app/core/codeowners/errors` empty; a PR stays REVIEW_REQUIRED until
+  a code owner other than the author approves its current head.
+
 ## 2026-12-19 — Identity: the legacy-identity bridge is removed (owner decision §6.2, ADR 0037)
 
 **Why (owner decision §6.2, 2026-12-19):** WASLA starts with a new independent identity — no legacy
