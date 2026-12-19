@@ -20,16 +20,17 @@ what is fixed in the Domain Ownership Matrix, [ADR 0028](docs/adr/0028-domain-ow
 
 | Product | Repository | Owns |
 |---|---|---|
-| WASLA Move Pro (formerly Ceezr) | `uxxxug/wasla-move-pro` | its own accounts; drivers, vehicles, transport/delivery providers, jobs, rides, bookings, dispatch, tracking, POD, Explore (services & vehicles marketplace) |
-| WASLA Market (formerly SkyOSV10) | `uxxxug/wasla-market` | its own accounts; merchants, stores, catalog, inventory, commercial orders, review content |
-| WASLA Trust | `uxxxug/wasla-trust` | its own accounts; identity proofing, verification, trust levels, trust network, compliance |
-| WASLA Tools | `uxxxug/wasla-tools` | tool registry service, execution, isolation, evidence |
+| WASLA Move Pro | [`waslah-app/move-pro`](https://github.com/waslah-app/move-pro) | its own accounts; drivers, vehicles, transport/delivery providers, jobs, rides, bookings, dispatch, tracking, POD, Explore (services & vehicles marketplace) |
+| WASLA Market | [`waslah-app/market`](https://github.com/waslah-app/market) | its own accounts; merchants, stores, catalog, inventory, commercial orders, review content |
+| WASLA Trust | [`waslah-app/trust`](https://github.com/waslah-app/trust) | its own accounts; identity proofing, verification, trust levels, trust network, compliance |
+| WASLA Tools | [`waslah-app/tools`](https://github.com/waslah-app/tools) | tool registry service, execution, isolation, evidence |
 | — (archive) | `uxxxug/waslah-move` | the old Move project: history only, read-only, not the product |
 
 The repositories are permanently separate. No monorepo, no shared runtime
 package, no cross-database access. Integration happens through CORE, its
-contracts and its events (ADR 0022, ADR 0028). Legacy technical identifiers that
-still carry former names are listed in
+contracts and its events (ADR 0022, ADR 0028). Former product names, former repository
+paths (`uxxxug/wasla-*`, which GitHub redirects to `waslah-app/*`) and legacy
+technical identifiers that still carry them are listed in
 [`docs/governance/LEGACY_IDENTIFIERS.md`](docs/governance/LEGACY_IDENTIFIERS.md).
 Current execution state: [`docs/EXECUTION_STATE_2026-12.md`](docs/EXECUTION_STATE_2026-12.md).
 

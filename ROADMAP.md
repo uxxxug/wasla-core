@@ -119,6 +119,17 @@ product today, and listed four products: WASLA Tools, one of the five repositori
 §2 and §5.1), had no row. **Change:** §1 names `waslah-app/{trust,market,move-pro,core}`; a WASLA Tools row cites §5.1,
 ADR 0025 and §5.7 (Core and Tools are separate services); §2 gains a location note and keeps the Stage 0 table as a
 dated measurement. Documentation only.
+## 2026-12-16 — Docs: current names and `waslah-app` paths in current-facing text
+
+**Why:** directive §4 (file-tree notes): the README still said "formerly Ceezr/SkyOSV10" in the product
+column and linked the product repositories under `uxxxug/` although they now live under `waslah-app`
+(`gh repo list waslah-app`: core, market, move-pro, trust, tools).
+**Change:** README "Related repositories", ADR 0028's repository table and `docs/data-ownership.md`
+headings use the current names and `waslah-app/<repo>`; two code comments and two test comments/fixtures
+name `waslah-app/tools` and `waslah-app/core` (the fixture now matches Tools' real `schemas/PIN.json`).
+`docs/governance/LEGACY_IDENTIFIERS.md` registers what stays on purpose: dated evidence links, the
+hash-pinned doc-gate policy (two-step change), the CI clone URLs (#144) and the archive
+`uxxxug/waslah-move`, which was not transferred. No behaviour, contract, schema or migration change.
 
 ## 2026-12-18 — ADR 0036 (proposed): RLS contexts are database roles
 
