@@ -62,6 +62,19 @@ and its headers are never read; the address is also read before the body. Measur
 run refuses 18 of 20 (limit 2). Mutations: reverting either the fail-closed branch or the whole fix
 fails `tests/rate-limit.test.ts` (2 cases); reading the address before the body is not by itself
 sufficient (the address is already `undefined` at listener entry under a reset).
+## 2026-12-16 — Identity: service-level first-contact race test carried over from #141 (superseded by #151)
+
+**Why:** Core #141 and the merged Core #151 fix the same defect (concurrent `POST /v1/identities` for one
+new channel account answered 5xx to the losers of `UNIQUE (channel_type, external_id)`). #151 is merged
+(`de51944`) and its fix (advisory key + re-read) is kept; #141's catch-and-re-read service change is not
+carried over (a second mechanism for one race). #141 had one proven asset #151 lacks: a service-boundary
+test that asserts, on the reference store as well as PostgreSQL, that the losers stage nothing and exactly
+one `core.identity.verified` event is written.
+**Change:** `tests/identity-register-race.test.ts` (from #141, header rewritten to cite #151); TH-20 in
+`docs/architecture/stage-0/THREAT_MODEL.md`; §3.1 in `docs/governance/IDENTITY-LINK-CONCURRENCY.md`.
+No code, contract, schema or migration change.
+**Measured (Node 26.15.0, PostgreSQL 17.12, local):** the file fails 2 of 4 (burst test, memory and
+PostgreSQL) with `src/modules/identity-access/service.ts` from `de51944^1`, and passes 4 of 4 on `de51944`.
 ## 2026-12-16 — Ownership: live repository locations under `waslah-app`, and the missing Tools row
 
 **Why:** `ECOSYSTEM_OWNERSHIP.md` §1 named the transferred slugs (`uxxxug/wasla-*`) as the repositories that implement each
