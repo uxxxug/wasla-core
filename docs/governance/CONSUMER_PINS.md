@@ -89,6 +89,11 @@ the consumer PR in its description. Before the CORE PR merges, the consumer PR m
 pin moves to the consumer's merge commit, so main never points at an unmerged commit. First use:
 CORE #178 pins Move Pro to move-pro#94 (`core-v1.yaml` at B-42), 2026-12-19.
 
+After the temporary pin, move it to the consumer's merge commit in the next CORE pin PR. That PR
+must be the one right after the consumer merges. CORE #178 merged while Move Pro was pinned to `6f327d77`, the
+pre-merge head of move-pro#94 and now an ancestor of its main. The round-23 pin PR (2026-12-19) moved it to the
+merge commit `71183839`.
+
 ## Not covered
 
 - A consumer merge that breaks the registry first fails in the PR that moves the pin. Before that,

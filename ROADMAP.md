@@ -5,6 +5,22 @@
 > `docs/governance/DOCUMENTATION_RULE.md`. This file is the Core ledger the gate requires for every
 > implementation change.
 
+## 2026-12-19 — Consumer pins to the round-23 mains (F-07)
+
+- `node scripts/consumer-pins.mjs --set` moves all four pins to each consumer's main merge commit:
+  market `8e8a3bf7` → `79e71326` (market#97, Core pin a1cedb65), move-pro `6f327d77` → `71183839`
+  (move-pro#94 merge; `6f327d77` was its pre-merge head, pinned temporarily by #178), trust `36112f5a` →
+  `ef37e0ab` (trust#111), tools `62f61f42` → `fb15fbee` (tools#45). Core main now points at no
+  pre-merge head.
+- Moving the pins surfaced 17 registry findings that the old pins hid. All of them are now declared:
+  Trust's erasure party on `POST /v1/account-links/erase` is now `implemented`, because trust#100 merged
+  and Trust pins Core `38d42751`. Its prefix matches on `GET /v1/account-links/{account_id}` and
+  `POST /v1/account-links` are now ignored with reasons. The expired Trust pin waiver is removed
+  because it matched nothing. Market `client.test.ts` is listed as a test of `POST /v1/identities`.
+  Tools `tests/orchestrator-limits.test.ts` is ignored for `/v1/plans`, because it tests Tools' own route.
+- Locally (bun 1.5.0): `check-contract-registry.mjs --repos <the four pinned checkouts>` reports
+  106 entries and the cross-repository checks pass. `consumer-pins.mjs --check` passes.
+
 ## 2026-12-19 — Governance: four code owners on every path (owner directive §6.1)
 
 - Measured before: `.github/CODEOWNERS` was absent (no code owner existed, so the code-owner rule was inert); ruleset already has `require_code_owner_review`,
@@ -62,6 +78,14 @@ to their merge commits before this PR merges (`docs/governance/CONSUMER_PINS.md`
 drops the deleted Move Pro live scripts (`scripts/live/core-identity-*-live.ts`) and declares Market's
 `client.test.ts` as a test of `POST /v1/identities`. The six C1 findings and Market's X4 that this left are resolved by the
 retired surfaces above, not by a waiver or a `/v2`.
+
+**Round 24 (2026-12-19, merge of main after CORE #180):** pins stay temporary until the consumers merge —
+Market `a5fed2aa` (market#91), Move Pro `54635f52` (move-pro#93), Trust `266d4e67` (trust#113, which drops the
+retired retained reason so R2 passes), Tools `fb15fbee` (main) — and move to the merge commits before this PR
+merges. Move Pro now vendors Core main's `core-v1.yaml`, so X3 accepts it through one `vendored` waiver; X3's
+waiver path now subtracts changes a `retired` entry matches exactly, the rule C1 and X4 already apply (test:
+"X3: …" in `tests/contract-registry-retired.test.ts`, which fails without the change). The expired Trust pin waiver is
+gone (CORE #180). Local cross-repo registry at these pins: 103 entries, 0 findings.
 
 ## 2026-12-19 — Identity: every decision reads the current session and membership (B-42, owner decision)
 

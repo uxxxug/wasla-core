@@ -34,7 +34,7 @@ Repositories: `wasla-core` (central services), `wasla-market`, `wasla-move-pro`,
 
 | Domain | Contracts | Market | Move Pro | Trust | Tools |
 |---|---|---|---|---|---|
-| Account links & review (ADR 0027/0031/0035) | 12 | 0 / 0 / 3 | 1 / 4 / 0 | 2 / 0 / 4 | — |
+| Account links & review (ADR 0027/0031/0035) | 12 | 0 / 0 / 3 | 1 / 4 / 0 | 3 / 0 / 3 | — |
 | Identity, sessions, access (per-product IdPs; CORE link layer) | 10 | 1 / 2 / 4 | — | 2 / 4 / 0 | 1 / 0 / 0 |
 | Outbox / inbox / event delivery | 6 | 1 / 2 / 0 | 1 / 2 / 0 | 1 / 3 / 0 | — |
 | Finance: wallets, payments, plans, subscriptions (ADR 0029) | 29 | 0 / 1 / 0 | 0 / 1 / 4 | — | — |
@@ -66,7 +66,7 @@ P = producer, C = consumer, S = simulator; the status is the registry's, verifie
 | `POST /v1/account-link-review-cases/{review_case_id}/information-request` | http | wasla-core | — | — | — | — |
 | `POST /v1/account-link-review-cases/{review_case_id}/information-response` | http | wasla-core | — | — | — | — |
 | `POST /v1/account-links` | http | wasla-core | C:planned | C:test-only | C:implemented | — |
-| `POST /v1/account-links/erase` | http | wasla-core | — | C:implemented | C:planned | — |
+| `POST /v1/account-links/erase` | http | wasla-core | — | C:implemented | C:implemented | — |
 | `POST /v1/account-links/unlink` | http | wasla-core | C:planned | C:test-only | C:planned | — |
 
 #### Identity, sessions, access (per-product IdPs; CORE link layer)

@@ -512,16 +512,21 @@ if (reposDir) {
         const before = await contractContent(e, (f) => gitShow(root, sha, f), cache);
         const after = await contractContent(e, readHead, headCache);
         if (before === undefined) continue;
-        if (after === undefined) out.push(`${e.id} removed`);
-        else out.push(...classify(before, after).breaking.map((b) => `${e.id} ${b}`));
+        // A change a retired entry matches exactly is declared, not breaking
+        // (R-7) — the same rule C1 and X4 apply; R2 separately proves no
+        // consumer still references the retired surface.
+        if (after === undefined) out.push(...uncoveredBreaking(retired, e.id, ["contract removed"], before, after).map(() => `${e.id} removed`));
+        else out.push(...uncoveredBreaking(retired, e.id, classify(before, after).breaking, before, after).map((b) => `${e.id} ${b}`));
       }
       return out;
     }
     const before = gitShow(root, sha, coreFile);
     const after = readHead(coreFile);
     if (before === null) return [];
-    if (after === null) return [`${coreFile} removed`];
-    return classify(JSON.parse(before), JSON.parse(after)).breaking;
+    const entry = registry.contracts.find((e) => e.file === coreFile);
+    if (after === null) return entry && uncoveredBreaking(retired, entry.id, ["contract removed"], JSON.parse(before), undefined).length === 0 ? [] : [`${coreFile} removed`];
+    const breaking = classify(JSON.parse(before), JSON.parse(after)).breaking;
+    return entry ? uncoveredBreaking(retired, entry.id, breaking, JSON.parse(before), JSON.parse(after)) : breaking;
   }
   const waiverFor = (kind, repo, test) =>
     waivers.findIndex((w) => w.kind === kind && w.repo === repo && test(w));

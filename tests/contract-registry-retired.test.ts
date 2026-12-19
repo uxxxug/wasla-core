@@ -215,6 +215,35 @@ describe("retired contract surfaces", () => {
     expect(r.out).not.toContain("wasla-trust:src/unrelated.ts");
   });
 
+  it("X3: a vendored copy one retirement behind passes with a waiver only when the retirement is listed", () => {
+    const VPATH = "vendor/core.retire.probe.v1.schema.json";
+    const copy = `${JSON.stringify(PROBE_SCHEMA, null, 2)}\n`; // the base revision, byte for byte
+    const run = (retired: Record<string, unknown>[]) => {
+      const t = tree();
+      narrowProbe(t, retired);
+      const r = t.registry();
+      r.vendored = [{ repo: "wasla-trust", path: VPATH, core: PROBE_FILE }];
+      r.waivers = [
+        {
+          kind: "vendored",
+          repo: "wasla-trust",
+          path: VPATH,
+          coreSha: t.base,
+          reason: "the consumer re-vendors from the merge commit of this retirement right after it lands",
+          expires: new Date(Date.now() + 7 * 86400_000).toISOString().slice(0, 10),
+        },
+      ];
+      t.write(r);
+      return gate(t.dir, ["--base", t.base, "--repos", consumers({ [`wasla-trust/${VPATH}`]: copy })]).out;
+    };
+    const listed = run([{ kind: "property", pointer: PB }, { kind: "enum-value", pointer: ENUM, value: "y" }]);
+    expect(listed).not.toContain(`X3 wasla-trust:${VPATH}`);
+    expect(listed).not.toContain("waiver[0]");
+    const unlisted = run([{ kind: "property", pointer: PB }]);
+    expect(unlisted).toContain(`X3 wasla-trust:${VPATH} is behind a BREAKING Core change`);
+    expect(unlisted).toContain(`${ENUM} changed`);
+  });
+
   it("an entry that records no removal fails: still published, never existed, or not removed", () => {
     const t = tree();
     const r0 = t.registry();
