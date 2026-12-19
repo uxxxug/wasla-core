@@ -385,6 +385,22 @@ export class InMemoryIdentityRepository implements IdentityRepository {
       (m) => m.principal_id === principalId && m.organization_id === organizationId,
     );
   }
+  async getMembership(membershipId: string): Promise<Membership | undefined> {
+    return this.memberships.get(membershipId);
+  }
+  async updateMembership(
+    membership: Membership,
+    expectedVersion: number,
+    _scope?: TransactionScope,
+  ): Promise<boolean> {
+    const previous = this.memberships.get(membership.membership_id);
+    // The version is the concurrency answer (B-42): a false return tells the
+    // service another change landed between its read and this write.
+    if (!previous || previous.version !== expectedVersion) return false;
+    journalMapWrite(_scope, this.memberships, membership.membership_id);
+    putRow("membership", this.memberships, membership.membership_id, membership);
+    return true;
+  }
 
   async insertPublicHandle(handle: IdentityPublicHandle, _scope?: TransactionScope): Promise<void> {
     // Both directions are unique, and the primary key is checked first because

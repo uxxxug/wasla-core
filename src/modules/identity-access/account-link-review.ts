@@ -12,8 +12,9 @@ import {
   type AccountLinkBasis,
   type AccountSystem,
 } from "./domain.js";
+import type { Role } from "./domain.js";
 import type { IdentityRepository } from "./ports.js";
-import { violates, type AuthenticatedPrincipal } from "./service.js";
+import { violates, type AuthenticatedPrincipal, type AuthorityReader } from "./service.js";
 
 const PRODUCER = "wasla-core";
 
@@ -133,18 +134,26 @@ export class AccountLinkReviewService {
     private readonly boundary: TransactionBoundary,
     private readonly audit: AuditLog,
     private readonly clock: Clock,
+    /** Where the caller's CURRENT roles come from (B-42); never `actor.roles`. */
+    private readonly authority: AuthorityReader,
   ) {}
 
   private get tx() {
     return { boundary: this.boundary, outbox: this.outbox, audit: this.audit };
   }
 
-  private isReviewer(actor: AuthenticatedPrincipal): boolean {
-    return REVIEWER_ROLES.some((role) => actor.roles.includes(role));
+  /** The caller's roles as the store holds them now (B-42). */
+  private async rolesOf(actor: AuthenticatedPrincipal): Promise<readonly Role[]> {
+    return (await this.authority.currentAuthority(actor)).roles;
   }
 
-  private requireReviewer(actor: AuthenticatedPrincipal): void {
-    if (!this.isReviewer(actor)) {
+  private async isReviewer(actor: AuthenticatedPrincipal): Promise<boolean> {
+    const roles = await this.rolesOf(actor);
+    return REVIEWER_ROLES.some((role) => roles.includes(role));
+  }
+
+  private async requireReviewer(actor: AuthenticatedPrincipal): Promise<void> {
+    if (!(await this.isReviewer(actor))) {
       throw forbidden("account-link review is an authorized reviewer's act", {
         roles: [...REVIEWER_ROLES],
       });
@@ -152,8 +161,8 @@ export class AccountLinkReviewService {
   }
 
   /** The product a credential speaks for, or a refusal (same rule as links). */
-  private systemOf(actor: AuthenticatedPrincipal): AccountSystem {
-    if (!actor.roles.includes("service")) {
+  private async systemOf(actor: AuthenticatedPrincipal): Promise<AccountSystem> {
+    if (!(await this.rolesOf(actor)).includes("service")) {
       throw forbidden("account links are read by a product's service credential");
     }
     const name = actor.service_name;
@@ -257,8 +266,8 @@ export class AccountLinkReviewService {
   async getCase(actor: AuthenticatedPrincipal, reviewCaseId: string): Promise<AccountLinkReviewCase> {
     const reviewCase = await this.repo.getReviewCase(this.caseId(reviewCaseId));
     if (!reviewCase) throw notFound("no such review case");
-    if (this.isReviewer(actor)) return reviewCase;
-    const system = this.systemOf(actor);
+    if (await this.isReviewer(actor)) return reviewCase;
+    const system = await this.systemOf(actor);
     // A product learns nothing about another product's conflict: same 404 as a
     // case that does not exist, never a 403 that confirms one.
     if (reviewCase.system !== system) throw notFound("no such review case");
@@ -271,7 +280,7 @@ export class AccountLinkReviewService {
     status: ReviewStatus | undefined,
     limit = 50,
   ): Promise<AccountLinkReviewCase[]> {
-    this.requireReviewer(actor);
+    await this.requireReviewer(actor);
     if (status !== undefined && !(REVIEW_STATUSES as readonly string[]).includes(status)) {
       throw invalid("unknown review status", { allowed: [...REVIEW_STATUSES] });
     }
@@ -293,14 +302,16 @@ export class AccountLinkReviewService {
     reviewerPrincipalId: string,
     correlationId: string,
   ): Promise<AccountLinkReviewCase> {
-    this.requireReviewer(actor);
+    await this.requireReviewer(actor);
     const reviewCase = await this.requireCase(reviewCaseId);
     const reviewer = await this.repo.getPrincipal(reviewerPrincipalId);
     if (!reviewer) throw notFound("no such reviewer principal");
     if (reviewer.service_name !== null) {
       throw invalid("a case is assigned to a person, not a service principal");
     }
-    if (!this.isReviewer(actor) || (actor.principal_id !== reviewerPrincipalId && !actor.roles.includes("platform_admin"))) {
+    const roles = await this.rolesOf(actor);
+    const reviewing = REVIEWER_ROLES.some((role) => roles.includes(role));
+    if (!reviewing || (actor.principal_id !== reviewerPrincipalId && !roles.includes("platform_admin"))) {
       throw forbidden("a reviewer assigns themselves; only a platform admin assigns someone else");
     }
 
@@ -352,7 +363,7 @@ export class AccountLinkReviewService {
     reason: string,
     correlationId: string,
   ): Promise<AccountLinkReviewCase> {
-    this.requireReviewer(actor);
+    await this.requireReviewer(actor);
     if (decision !== "upheld" && decision !== "dismissed") {
       throw invalid("a decision is `upheld` or `dismissed`", { allowed: ["upheld", "dismissed"] });
     }
@@ -397,8 +408,8 @@ export class AccountLinkReviewService {
     const reviewCase = await this.requireCase(reviewCaseId);
     // Ownership is decided before state: a product appealing another product's
     // open case must learn nothing, and a 409 about its status would confirm it.
-    if (!this.isReviewer(actor)) {
-      const system = this.systemOf(actor);
+    if (!(await this.isReviewer(actor))) {
+      const system = await this.systemOf(actor);
       if (reviewCase.system !== system) throw notFound("no such review case");
     }
     if (reviewCase.status !== "resolved_upheld" && reviewCase.status !== "resolved_dismissed") {
@@ -447,7 +458,7 @@ export class AccountLinkReviewService {
     correlationId: string,
     action: string,
   ): Promise<AccountLinkReviewCase> {
-    this.requireReviewer(actor);
+    await this.requireReviewer(actor);
     const stated = this.reason(reason, "transition");
     const reviewCase = await this.requireCase(reviewCaseId);
     if (reviewCase.assigned_reviewer_principal_id !== actor.principal_id) {
@@ -493,6 +504,7 @@ export class AccountLinkReviewService {
     action: string,
     metadata: Record<string, unknown>,
   ): Promise<void> {
+    const reviewer = await this.isReviewer(actor);
     await withTransaction(this.tx, async (uow) => {
       uow.stage(async (scope) => {
         const applied = await this.repo.updateReviewCase(after, before.status, scope);
@@ -506,7 +518,7 @@ export class AccountLinkReviewService {
         }
       });
       uow.audit({
-        actor_type: this.isReviewer(actor) ? "principal" : "service",
+        actor_type: reviewer ? "principal" : "service",
         actor_id: actor.principal_id,
         action,
         entity_type: "account_link_review_case",

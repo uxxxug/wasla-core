@@ -19,7 +19,7 @@ import {
 } from "./domain.js";
 import type { IdentityRepository } from "./ports.js";
 import { AccountLinkReviewService, type AccountLinkReviewCase, type OpenReviewCaseResult } from "./account-link-review.js";
-import { violates, type AuthenticatedPrincipal } from "./service.js";
+import { violates, type AuthenticatedPrincipal, type AuthorityReader } from "./service.js";
 
 const PRODUCER = "wasla-core";
 
@@ -81,6 +81,8 @@ export class AccountLinkService {
     private readonly audit: AuditLog,
     private readonly clock: Clock,
     private readonly reviews: AccountLinkReviewService,
+    /** Where the caller's CURRENT roles come from (B-42); never `actor.roles`. */
+    private readonly authority: AuthorityReader,
   ) {}
 
   private get tx() {
@@ -88,12 +90,14 @@ export class AccountLinkService {
   }
 
   /** The product a credential speaks for, or a refusal. */
-  systemOf(actor: AuthenticatedPrincipal): AccountSystem {
+  async systemOf(actor: AuthenticatedPrincipal): Promise<AccountSystem> {
     // Gated on the `service` role and the credential's own name rather than on
     // a new permission: a new value in the published Permission enum would be a
     // breaking change for every consumer that validates `permissions` strictly,
     // and the role plus the name is the exact statement "this is that product".
-    if (!actor.roles.includes("service")) {
+    // The role is read from the store at this call (B-42), not from the claims.
+    const { roles } = await this.authority.currentAuthority(actor);
+    if (!roles.includes("service")) {
       throw forbidden("account links are managed by a product's service credential");
     }
     const name = actor.service_name;
@@ -156,7 +160,7 @@ export class AccountLinkService {
   }
 
   async linkAccount(actor: AuthenticatedPrincipal, input: LinkAccountInput): Promise<LinkAccountResult> {
-    const system = this.systemOf(actor);
+    const system = await this.systemOf(actor);
     const valid = this.validate(input);
     for (let attempt = 1; ; attempt += 1) {
       try {
@@ -418,7 +422,7 @@ export class AccountLinkService {
 
   /** The caller's own product's active link for one of its accounts. */
   async getAccountLink(actor: AuthenticatedPrincipal, accountId: string): Promise<AccountLink> {
-    const system = this.systemOf(actor);
+    const system = await this.systemOf(actor);
     const link = await this.repo.findActiveAccountLink(system, this.accountId(accountId));
     if (!link) throw notFound("no active link for this account");
     return link;
@@ -434,7 +438,7 @@ export class AccountLinkService {
     reason: string,
     correlationId: string,
   ): Promise<AccountLink> {
-    const system = this.systemOf(actor);
+    const system = await this.systemOf(actor);
     const trimmedReason = reason.trim();
     if (trimmedReason === "" || trimmedReason.length > 500) {
       throw invalid("an unlink needs a stated reason of at most 500 characters");
@@ -604,7 +608,7 @@ export class AccountLinkService {
     reason: string,
     correlationId: string,
   ): Promise<EraseAccountBasisResult> {
-    const system = this.systemOf(actor);
+    const system = await this.systemOf(actor);
     const account = this.accountId(accountId);
     const trimmedReason = reason.trim();
     if (trimmedReason === "" || trimmedReason.length > 500) {
@@ -740,7 +744,7 @@ export class AccountLinkService {
     reason: string,
     correlationId: string,
   ): Promise<EraseLegacyIdentityResult> {
-    const system = this.systemOf(actor);
+    const system = await this.systemOf(actor);
     if (system !== "wasla-move") {
       throw forbidden("only MOVE's own service credential may release a MOVE legacy key");
     }

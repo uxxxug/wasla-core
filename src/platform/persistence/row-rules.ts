@@ -442,6 +442,13 @@ export const ROW_RULES = {
       ["roles"],
       (row) => Array.isArray(at(row, "roles")) && (at(row, "roles") as unknown[]).length >= 1,
     ),
+    // Migration 0036 (B-42): a version starts at 1, and an expiry is after the grant.
+    numeric("version", "membership_version_check", (v) => v >= 1),
+    rule("membership_expires_after_created_check", ["expires_at", "created_at"], (row) => {
+      const expires = at(row, "expires_at");
+      if (isNull(expires)) return true;
+      return Date.parse(String(expires)) > Date.parse(String(at(row, "created_at")));
+    }),
   ],
   organization: [
     vocabulary("status", VOCABULARIES.organization_status, "organization_status_check"),

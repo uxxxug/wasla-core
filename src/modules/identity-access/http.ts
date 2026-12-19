@@ -5,7 +5,7 @@ import { natural, newEachTime } from "../../platform/http/retry.js";
 import type { RequestContext, Router } from "../../platform/http/router.js";
 import { CHANNEL_TYPES, TOOL_PERMISSIONS } from "./domain.js";
 import type { ChannelType, Permission, Role, ToolPermission } from "./domain.js";
-import type { AuthenticatedPrincipal, IdentityService } from "./service.js";
+import type { AuthenticatedPrincipal, CurrentAuthority, IdentityService } from "./service.js";
 
 const CHANNELS: readonly ChannelType[] = CHANNEL_TYPES;
 const ROLES: readonly Role[] = [
@@ -45,9 +45,23 @@ export async function requirePrincipal(
   permission: Permission,
   organizationId?: string,
 ): Promise<AuthenticatedPrincipal> {
+  return (await requireAuthority(ctx, identity, permission, organizationId)).actor;
+}
+
+/**
+ * `requirePrincipal`, answering also the authority the decision was taken
+ * from: the session and memberships as the store holds them now (B-42). A
+ * handler that needs a role for a second check asks this, never the claims.
+ */
+export async function requireAuthority(
+  ctx: RequestContext<AuthenticatedPrincipal>,
+  identity: IdentityService,
+  permission: Permission,
+  organizationId?: string,
+): Promise<{ actor: AuthenticatedPrincipal; authority: CurrentAuthority }> {
   const actor = currentPrincipal(ctx);
-  await identity.authorize(actor, permission, organizationId);
-  return actor;
+  const authority = await identity.authorize(actor, permission, organizationId);
+  return { actor, authority };
 }
 
 /**
@@ -70,8 +84,8 @@ export async function requirePlatformOperator(
   identity: IdentityService,
   permission: Permission,
 ): Promise<AuthenticatedPrincipal> {
-  const actor = await requirePrincipal(ctx, identity, permission);
-  if (!actor.roles.includes("platform_admin")) {
+  const { actor, authority } = await requireAuthority(ctx, identity, permission);
+  if (!authority.roles.includes("platform_admin")) {
     throw forbidden("platform operator surface: requires platform_admin", { permission });
   }
   return actor;
@@ -154,12 +168,12 @@ export function registerIdentityRoutes(
     // credential can mint a session for any principal rather than only for the
     // people its own channel speaks for, is recorded as B-42 and is not
     // half-answered here.
-    const issuer = await requirePrincipal(ctx, identity, "session.issue");
+    const { actor: issuer, authority } = await requireAuthority(ctx, identity, "session.issue");
     const { session, token } = await identity.issueSession({
       principal_id: ctx.input.requiredText("principal_id"),
       channel_type: ctx.input.requiredText("channel_type") as ChannelType,
       correlation_id: ctx.correlation_id,
-      issued_by: { actor_type: "principal", actor_id: issuer.principal_id, roles: issuer.roles },
+      issued_by: { actor_type: "principal", actor_id: issuer.principal_id, roles: authority.roles },
     });
     return {
       status: 201,
@@ -257,7 +271,7 @@ export function registerIdentityRoutes(
       const actor = currentPrincipal(ctx);
       const permission = ctx.input.requiredText("permission") as ToolPermission;
       const organizationId = ctx.input.text("organization_id") ?? undefined;
-      const allowed = identity.hasToolPermission(actor, permission, organizationId);
+      const allowed = await identity.hasToolPermission(actor, permission, organizationId);
       return { status: 200, body: { allowed, principal_id: actor.principal_id, permission } };
     },
   );
@@ -293,7 +307,7 @@ export function registerIdentityRoutes(
     // And a role ceiling (audit finding F-AUTHZ-1): `platform_admin` and
     // `service` reach every tenant, so only a `platform_admin` may grant them.
     const actor = currentPrincipal(ctx);
-    identity.authorizeMembershipGrant(actor, ctx.input.requiredText("organization_id"), roles);
+    await identity.authorizeMembershipGrant(actor, ctx.input.requiredText("organization_id"), roles);
     const membership = await identity.grantMembership({
       principal_id: ctx.input.requiredText("principal_id"),
       organization_id: ctx.input.requiredText("organization_id"),

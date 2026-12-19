@@ -1060,6 +1060,55 @@ const CASES: readonly CheckCase[] = [
             organization_id: organizationId,
             roles: [],
             created_at: NOW,
+            version: 1,
+            expires_at: null,
+            revoked_at: null,
+          },
+          NO_SCOPE,
+        ),
+      );
+    },
+  },
+  {
+    constraint: "membership_version_check",
+    what: "a membership at version 0, which no session minted against it could tell from a fresh one (B-42)",
+    async probe(store) {
+      const organizationId = await seedOrganization(store);
+      const { principalId } = await seedPrincipal(store);
+      return refuse(() =>
+        store.identity.insertMembership(
+          {
+            membership_id: randomUUID(),
+            principal_id: principalId,
+            organization_id: organizationId,
+            roles: ["org_admin"],
+            created_at: NOW,
+            version: 0,
+            expires_at: null,
+            revoked_at: null,
+          },
+          NO_SCOPE,
+        ),
+      );
+    },
+  },
+  {
+    constraint: "membership_expires_after_created_check",
+    what: "a membership that expired before it was granted (B-42)",
+    async probe(store) {
+      const organizationId = await seedOrganization(store);
+      const { principalId } = await seedPrincipal(store);
+      return refuse(() =>
+        store.identity.insertMembership(
+          {
+            membership_id: randomUUID(),
+            principal_id: principalId,
+            organization_id: organizationId,
+            roles: ["org_admin"],
+            created_at: NOW,
+            version: 1,
+            expires_at: "2000-01-01T00:00:00.000Z",
+            revoked_at: null,
           },
           NO_SCOPE,
         ),

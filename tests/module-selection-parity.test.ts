@@ -260,6 +260,9 @@ async function populate(store: Persistence): Promise<Population> {
         organization_id: organizations[index] as string,
         roles: ["org_member"],
         created_at: membershipCreated[index] as string,
+        version: 1,
+        expires_at: null,
+        revoked_at: null,
       },
       NO_SCOPE,
     );

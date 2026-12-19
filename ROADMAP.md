@@ -5,6 +5,47 @@
 > `docs/governance/DOCUMENTATION_RULE.md`. This file is the Core ledger the gate requires for every
 > implementation change.
 
+## 2026-12-19 — Identity: every decision reads the current session and membership (B-42, owner decision)
+
+**Why (owner decision 2026-12-19):** every authorization must check the *current* session and the
+principal's membership from the authoritative store, never claims held from an earlier read or a cache;
+a revocation, role change or expiry must take effect for sessions that already exist; stale or tampered
+claims must be refused. Measured on `main` `b86b53e` with the new
+`tests/session-membership-currency.test.ts` (20 cases × memory and real PostgreSQL): **38 of 40 failed**
+— a copied or edited `AuthenticatedPrincipal` (e.g. `roles: ["platform_admin"]`) was authorized,
+claims kept working after the session was revoked or expired, after the identity was suspended, and
+after the membership changed; there was no way to revoke or change a membership at all.
+**Change:**
+- Migration `0036_membership_lifecycle` (forward, with a down that refuses to run once any row carries
+  lifecycle state): `membership.version` (`NOT NULL DEFAULT 1`, `>= 1`), `expires_at` (after
+  `created_at`), `revoked_at`. No row is deleted; a revoked membership stays as history.
+- `IdentityService.currentAuthority(actor)` is the single gate: claims CORE did not mint (copies, edits)
+  → `401`; inactive session → `401`; inactive identity → `403`; any membership changed since the claims
+  were minted (version, revocation, expiry, new grant) → `401 stale`. It re-reads session, principal,
+  identity and memberships on **every** decision — no cache. `authorize`, `hasToolPermission`,
+  `authorizeMembershipGrant`, session issuance/revocation, the B-42a ceiling, the account-link and
+  review gates and finance's book derivation all decide from it. Claims are deep-frozen.
+- `revokeMembership` (idempotent) and `changeMembershipRoles` (`expected_version`, `409` on mismatch);
+  both write conditionally on the version (`where version = $n`), so concurrent changes cannot both win.
+  `grantMembership` takes an optional future `expires_at` and re-grants a revoked/expired membership in
+  place under a new version. Every change is audited with its version.
+- Contract: `Membership` gains `version`, `expires_at`, `revoked_at` (additive).
+
+**Not in scope, flagged:** the old B-42 question — whether a `service` credential may issue a session for
+a principal of another product — is not what the owner decision answers; it stays open. No HTTP route
+for revoking or changing a membership was added (service level only). ADR 0036's SQL
+`issue_session`/`revoke_session` (not implemented yet) must filter active memberships the same way —
+recorded in the ADR. **Tests:** the new file (40/40 after), plus the existing suites updated where they
+built claims by hand; full suite with and without `DATABASE_URL`. Record: `docs/session-entitlement.md`
+§"Current session and membership (B-42)".
+
+**Consumer pin (registry X3):** `Membership` is vendored by Move Pro byte for byte, so the registry job
+failed with `X3 wasla-move-pro:docs/contracts/core/transport/core-v1.yaml differs`. Move Pro
+waslah-app/move-pro#94 re-vendors this PR's `core-v1.yaml`, and `contract-registry.yml` pins Move
+Pro to its head `6f327d77` (temporary: move-pro#94 merges first, then the pin moves to its merge
+commit; `docs/governance/CONSUMER_PINS.md`). Locally the registry check passes against the four
+pins: 106 entries, cross-repository checks passed.
+
 ## 2026-12-19 — Tests: erasure-response redaction check no longer trips on random UUIDs
 
 - Measured: `Verify against PostgreSQL` failed on core#162 (run 50455327107) in
