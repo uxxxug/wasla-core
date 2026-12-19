@@ -149,7 +149,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: waslah-app/market
-          ref: 8e8a3bf7feea7356b6ab38cba133e36f42bf97fd # consumer-pin: market
+          ref: 79e7132630caf2448c681eca986aa876b8fe187e # consumer-pin: market
           path: .wasla-market
           fetch-depth: 1
           persist-credentials: false
@@ -534,7 +534,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: waslah-app/trust
-          ref: 36112f5a9dcc0d04186c9bd50708f9e603173a31 # consumer-pin: trust
+          ref: ef37e0ab7e38e75b81c88c74b7bd7c5c894b2ec9 # consumer-pin: trust
           path: .stack-src/wasla-trust
           fetch-depth: 1
           persist-credentials: false
@@ -542,7 +542,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: waslah-app/tools
-          ref: 62f61f42f78ce070d423a9729c27b122a751b87b # consumer-pin: tools
+          ref: fb15fbee6b4adee98e181d077135e6bbc0093330 # consumer-pin: tools
           path: .stack-src/wasla-tools
           fetch-depth: 1
           persist-credentials: false

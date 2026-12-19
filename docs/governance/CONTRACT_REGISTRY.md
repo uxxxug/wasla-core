@@ -119,7 +119,7 @@
 | `POST /v1/account-link-review-cases/{review_case_id}/information-request` | http | core | v1 | core (implemented) | لا مستهلك خارجي | — | — |
 | `POST /v1/account-link-review-cases/{review_case_id}/information-response` | http | core | v1 | core (implemented) | لا مستهلك خارجي | — | — |
 | `POST /v1/account-links` | http | core | v1 | core | market (planned)، trust (implemented) | move-pro (test-only) | move-pro:`tests/unit/core-account-link-client.test.ts`<br>trust:`tests/conformance/core-links.test.ts` |
-| `POST /v1/account-links/erase` | http | core | v1 | core | trust (planned)، move-pro (implemented) | — | move-pro:`tests/unit/core-erasure-client.test.ts` |
+| `POST /v1/account-links/erase` | http | core | v1 | core | trust (implemented)، move-pro (implemented) | — | trust:`tests/core-erasure.test.ts`<br>trust:`tests/core-live/core-erasure.test.ts`<br>move-pro:`tests/unit/core-erasure-client.test.ts` |
 | `POST /v1/account-links/unlink` | http | core | v1 | core | market (planned)، trust (planned) | move-pro (test-only) | move-pro:`tests/unit/core-account-link-client.test.ts` |
 | `POST /v1/event-subscriptions` | http | core | v1 | core | لا مستهلك خارجي | market (test-only)، move-pro (test-only)، trust (test-only) | market:`services/delivery/src/__tests__/core-cross-system.integration.test.ts`<br>move-pro:`scripts/live/core-identity-roundtrip-live.ts`<br>move-pro:`scripts/live/core-interop-live.ts` |
 | `POST /v1/event-subscriptions/{subscription_id}/activate` | http | core | v1 | core | لا مستهلك خارجي | — | — |
@@ -130,7 +130,7 @@
 | `POST /v1/geography/countries` | http | core | v1 | core | لا مستهلك خارجي | — | — |
 | `POST /v1/geography/regions` | http | core | v1 | core | لا مستهلك خارجي | — | — |
 | `POST /v1/geography/service-areas` | http | core | v1 | core | لا مستهلك خارجي | — | — |
-| `POST /v1/identities` | http | core | v1 | core | لا مستهلك خارجي | market (test-only)، trust (test-only)، move-pro (test-only) | market:`services/delivery/src/__tests__/core-cross-system.integration.test.ts`<br>market:`packages/core-client/src/__tests__/core.integration.test.ts`<br>trust:`tests/core-live/real-core.test.ts` |
+| `POST /v1/identities` | http | core | v1 | core | لا مستهلك خارجي | market (test-only)، trust (test-only)، move-pro (test-only) | market:`services/delivery/src/__tests__/core-cross-system.integration.test.ts`<br>market:`packages/core-client/src/__tests__/core.integration.test.ts`<br>market:`packages/core-client/src/__tests__/client.test.ts` |
 | `POST /v1/legacy-identities/erase` | http | core | v1 | core | move-pro (implemented) | — | move-pro:`tests/unit/core-erasure-client.test.ts` |
 | `POST /v1/memberships` | http | core | v1 | core | لا مستهلك خارجي | market (test-only)، trust (test-only) | market:`packages/core-client/src/__tests__/core.integration.test.ts`<br>trust:`tests/core-live/account-links.test.ts` |
 | `POST /v1/notification-recipients` | http | core | v1 | core | لا مستهلك خارجي | market (test-only) | market:`services/delivery/src/__tests__/core-cross-system.integration.test.ts` |

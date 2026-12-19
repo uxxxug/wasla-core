@@ -960,7 +960,8 @@
           ],
           "tests": [
             "services/delivery/src/__tests__/core-cross-system.integration.test.ts",
-            "packages/core-client/src/__tests__/core.integration.test.ts"
+            "packages/core-client/src/__tests__/core.integration.test.ts",
+            "packages/core-client/src/__tests__/client.test.ts"
           ],
           "note": "Used only by services/delivery core-cross-system.integration.test.ts to seed Core identities. No Market production path provisions Core identities (Market users have no Core identity link)."
         },
@@ -1279,6 +1280,11 @@
           "repo": "wasla-move-pro",
           "path": "packages/infrastructure/wasla/core-erasure-client.ts",
           "reason": "matches the /v1/account-links/erase path (POST /v1/account-links/erase is declared separately); not a call to this operation"
+        },
+        {
+          "repo": "wasla-trust",
+          "path": "src/verification/core-erasure.ts",
+          "reason": "matches the /v1/account-links/erase path and names the shared credential in prose; the erase operation is declared separately"
         }
       ]
     },
@@ -1338,6 +1344,36 @@
           "repo": "wasla-move-pro",
           "path": "tests/unit/core-erasure-client.test.ts",
           "reason": "matches the /v1/account-links/erase path (the erase operation is declared separately); not a call to this operation"
+        },
+        {
+          "repo": "wasla-trust",
+          "path": "src/verification/core-erasure.ts",
+          "reason": "matches the /v1/account-links/erase path (the erase operation is declared separately); not a call to this operation"
+        },
+        {
+          "repo": "wasla-trust",
+          "path": "src/ops/core-erasure-retry.ts",
+          "reason": "matches the /v1/account-links/erase path (the erase operation is declared separately); not a call to this operation"
+        },
+        {
+          "repo": "wasla-trust",
+          "path": "src/http/verification-routes.ts",
+          "reason": "matches the /v1/account-links/erase path (the erase operation is declared separately); not a call to this operation"
+        },
+        {
+          "repo": "wasla-trust",
+          "path": "migrations/0013_core_erasure_ledger.sql",
+          "reason": "matches the /v1/account-links/erase path (the erase operation is declared separately); not a call to this operation"
+        },
+        {
+          "repo": "wasla-trust",
+          "path": "tests/core-erasure.test.ts",
+          "reason": "matches the /v1/account-links/erase path (the erase operation is declared separately); not a call to this operation"
+        },
+        {
+          "repo": "wasla-trust",
+          "path": "tests/core-live/core-erasure.test.ts",
+          "reason": "matches the /v1/account-links/erase path (the erase operation is declared separately); not a call to this operation"
         }
       ]
     },
@@ -1388,10 +1424,18 @@
         {
           "repo": "wasla-trust",
           "role": "consumer",
-          "status": "planned",
-          "evidence": [],
-          "tests": [],
-          "note": "ADR 0035 §12: Trust calls this when it erases a verified account. waslah-app/trust PR #100 (branch feat/core-erasure-party, not merged): src/verification/core-erasure.ts, src/verification/core-erasure-pg.ts, src/ops/core-erasure-retry.ts, ledger migrations/0013_core_erasure_ledger.sql (pending|retained|complete|failed_contract); tests tests/core-erasure.test.ts, tests/pg/core-erasure.test.ts. Re-mark implemented with evidence once on Trust main with a Core pin that includes this route."
+          "status": "implemented",
+          "evidence": [
+            "src/verification/core-erasure.ts",
+            "src/ops/core-erasure-retry.ts",
+            "src/http/verification-routes.ts",
+            "migrations/0013_core_erasure_ledger.sql"
+          ],
+          "tests": [
+            "tests/core-erasure.test.ts",
+            "tests/core-live/core-erasure.test.ts"
+          ],
+          "note": "ADR 0035 §12: Trust calls this when it erases a verified account. waslah-app/trust#100 merged; Trust main pins Core 38d42751 (Core #153 merge), which has the route. Code: src/verification/core-erasure.ts (CORE_ERASE_PATH), retried by src/ops/core-erasure-retry.ts, exposed by src/http/verification-routes.ts, ledger migrations/0013_core_erasure_ledger.sql; tests tests/core-erasure.test.ts and, against a real Core, tests/core-live/core-erasure.test.ts."
         },
         {
           "repo": "wasla-move-pro",
@@ -1739,6 +1783,11 @@
           "repo": "wasla-tools",
           "path": "tests/http-malformed-target.test.ts",
           "reason": "exercises the Tool Plane's own /v1/plans route (malformed-body 400s, Tools PR #29), not Core"
+        },
+        {
+          "repo": "wasla-tools",
+          "path": "tests/orchestrator-limits.test.ts",
+          "reason": "exercises the Tool Plane's own /v1/plans route (bounded in-memory plans and runs), not Core"
         }
       ]
     },
@@ -1795,6 +1844,11 @@
           "repo": "wasla-tools",
           "path": "tests/http-malformed-target.test.ts",
           "reason": "exercises the Tool Plane's own /v1/plans route (malformed-body 400s, Tools PR #29), not Core"
+        },
+        {
+          "repo": "wasla-tools",
+          "path": "tests/orchestrator-limits.test.ts",
+          "reason": "exercises the Tool Plane's own /v1/plans route (bounded in-memory plans and runs), not Core"
         }
       ]
     },
@@ -2526,16 +2580,5 @@
       "pattern": "\"commit\":\\s*\"([0-9a-f]{40})\""
     }
   ],
-  "waivers": [
-    {
-      "kind": "pin",
-      "repo": "wasla-trust",
-      "coreSha": "0453cb3384730d8b45a03293c62b9810d384e7f1",
-      "contracts": [
-        "POST /v1/account-links/erase"
-      ],
-      "reason": "Trust is registered as a planned consumer of POST /v1/account-links/erase (ADR 0035), which this PR adds. Trust can pin a Core commit that has the route only after this PR merges, and Trust PR #100 will not bump the pin before then. This waiver covers that window and is removed once the pin includes the merge.",
-      "expires": "2026-12-30"
-    }
-  ]
+  "waivers": []
 }
