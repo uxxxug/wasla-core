@@ -75,6 +75,18 @@ one `core.identity.verified` event is written.
 No code, contract, schema or migration change.
 **Measured (Node 26.15.0, PostgreSQL 17.12, local):** the file fails 2 of 4 (burst test, memory and
 PostgreSQL) with `src/modules/identity-access/service.ts` from `de51944^1`, and passes 4 of 4 on `de51944`.
+## 2026-12-16 — Merge Queue, step 1: required checks run on `merge_group`; gate v1.3.0 hashes pre-approved
+
+**Why:** owner directive §9 — support GitHub Merge Queue without weakening protection. On a merge group the
+ruleset requires every check on the `gh-readonly-queue/main/pr-<n>-<sha>` commit, delivered by the
+`merge_group` event. No Core workflow listened to it, and doc-gate-integrity 1.2.2 accepts only
+`pull_request` runs, so enabling the queue today would block every merge.
+**Change:** `ci.yml` and `contract-registry.yml` run on `merge_group` (push now skips
+`gh-readonly-queue/**`, which `merge_group` covers with the same job names); the roadmap step judges
+`merge_group.base_sha..head_sha`. `tools/doc-gate/WORKFLOW_PINS.json` pre-approves the step-2 bytes of
+`doc-gate.yml` (`1241bd5e…`), `integrity.mjs` 1.3.0 (`f788cbdd…`), `integrity.test.mjs` (`ffc5a43f…`) and
+`INTEGRITY.sha256` (`d8efaeeb…`) — the two-step gate change. Design: `tools/doc-gate/README.md`
+(الفاحص 1.3.0). The merge-queue rule is NOT enabled in any ruleset by this change.
 ## 2026-12-16 — Docs: hosting target is a project-owned server; Render is history only (directive §5.7)
 
 **Why:** owner directive 2026-12-16 §5.7 excludes Render from the target plan and sets a project-owned local
