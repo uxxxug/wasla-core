@@ -10,7 +10,7 @@ name: Contract registry (cross-repository)
 # breaks a consumed contract against the base it would merge into (C1, `--base
 # auto`: the merge-base with origin/main, or the first parent on main itself).
 #
-# It runs on every push and PR (a Core contract change is judged against the
+# It runs on every push, PR and Merge Queue group (a Core contract change is judged against the
 # consumers as they are now) and daily (a consumer that starts using a Core
 # contract without registering it is caught within a day even if Core is
 # quiet). All five repositories are public, so no token beyond the default
@@ -18,8 +18,11 @@ name: Contract registry (cross-repository)
 
 on:
   push:
-    branches: ["**"]
+    # Merge-queue refs are judged by `merge_group` below (C1 `--base auto`: merge-base with origin/main).
+    branches: ["**", "!gh-readonly-queue/**"]
   pull_request:
+  merge_group:
+    types: [checks_requested]
   schedule:
     - cron: "17 4 * * *"
   workflow_dispatch:
