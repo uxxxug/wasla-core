@@ -21,13 +21,18 @@ documents point here.
 
 ## Repositories
 
+Repository paths updated 2026-12-16: the five repositories now live under the
+`waslah-app` organization (the former `uxxxug/wasla-*` paths redirect). The
+archive stays at `uxxxug/waslah-move`. Former names and paths:
+[`docs/governance/LEGACY_IDENTIFIERS.md`](../governance/LEGACY_IDENTIFIERS.md).
+
 | Repository | Product | Role |
 |---|---|---|
-| `uxxxug/wasla-core` | WASLA Core | Shared contracts, event backbone, link layer, central engines (ledger, payments, notifications, geography registry, reputation signals, fulfillment coordination). Not an identity source and not the owner of any product's money. |
-| `uxxxug/wasla-market` | WASLA Market (formerly SkyOSV10) | Marketplace: merchants, stores, catalog, inventory, commercial orders, customers, reviews content. |
-| `uxxxug/wasla-move-pro` | WASLA Move Pro (formerly Ceezr) | Mobility: drivers, vehicles, transport/delivery providers, jobs, rides, bookings, and Explore (open services & vehicles marketplace). |
-| `uxxxug/wasla-trust` | WASLA Trust | Identity proofing, verification, trust levels, trust network, compliance, access risk. |
-| `uxxxug/wasla-tools` | WASLA Tools | Tool registry service, execution, isolation (VM runner), evidence, audit, risk control. |
+| `waslah-app/core` | WASLA Core | Shared contracts, event backbone, link layer, central engines (ledger, payments, notifications, geography registry, reputation signals, fulfillment coordination). Not an identity source and not the owner of any product's money. |
+| `waslah-app/market` | WASLA Market | Marketplace: merchants, stores, catalog, inventory, commercial orders, customers, reviews content. |
+| `waslah-app/move-pro` | WASLA Move Pro | Mobility: drivers, vehicles, transport/delivery providers, jobs, rides, bookings, and Explore (open services & vehicles marketplace). |
+| `waslah-app/trust` | WASLA Trust | Identity proofing, verification, trust levels, trust network, compliance, access risk. |
+| `waslah-app/tools` | WASLA Tools | Tool registry service, execution, isolation (VM runner), evidence, audit, risk control. |
 | `uxxxug/waslah-move` | — (archive) | The old Move project. History only, read-only, not a product. |
 
 ## The matrix
