@@ -5,11 +5,6 @@ import { CoreError, conflict, forbidden, invalid, notFound, unauthenticated } fr
 import { assertId, hashToken, isId, newId, newToken } from "../../platform/ids.js";
 import type { AuditLog } from "../../platform/audit/audit.js";
 import { makeEvent } from "../../platform/eventing/envelope.js";
-import type { EventEnvelope } from "../../platform/eventing/envelope.js";
-import {
-  canonicalPayload,
-  type MoveIdentityLinkedPayload,
-} from "../../platform/eventing/normalize.js";
 import type { OutboxStore } from "../../platform/eventing/outbox.js";
 import { withTransaction } from "../../platform/eventing/unit-of-work.js";
 import {
@@ -32,7 +27,6 @@ import {
   type IdentityPublicHandle,
   PUBLIC_HANDLE_MAX_ATTEMPTS,
   PUBLIC_HANDLE_RANDOM_BYTES,
-  isCanonicalPublicHandle,
   publicHandleFromBytes,
 } from "./public-handle.js";
 
@@ -122,61 +116,6 @@ export function violates(error: unknown, constraint: string): boolean {
   const message = (error as { message?: unknown }).message;
   return typeof message === "string" && message.includes(`"${constraint}"`);
 }
-/**
- * A refusal one delivery observed that a competing delivery made true.
- *
- * Not every race is settled by the database. This one is decided by two reads
- * on two connections: a delivery that saw no channel link looked up the code and
- * found it owned by the person a twin had just committed. The refusal is real
- * against the stale read and false against the world, so it is retried like a
- * lost unique key rather than reported as a merge conflict (policy B-2).
- */
-class LinkRacedError extends Error {
-  constructor() {
-    super("the link was applied by a concurrent delivery while this one read");
-    this.name = "LinkRacedError";
-  }
-}
-
-/** Unique keys a concurrent delivery of the same link can win first. */
-const RACE_KEYS = [
-  "identity_link_channel_type_external_id_key",
-  "identity_legacy_idx",
-  "principal_identity_id_key",
-  "identity_public_handle_pkey",
-  "identity_public_handle_wasla_code_key",
-] as const;
-/**
- * Attempts of one link before the losing delivery stops competing and reads.
- *
- * A bounded count alone is not enough: three deliveries of one new link can
- * each lose a unique key to one another, retry instantly, and collide again
- * while the winner is still uncommitted. The waits below give the winner the
- * window it needs to commit, and `settleIdentityLink` makes the outcome a read
- * rather than a lucky attempt.
- */
-const IDENTITY_LINK_MAX_ATTEMPTS = 6;
-/** Waits between attempts, in order; the last value repeats. */
-const IDENTITY_LINK_BACKOFF_MS = [2, 5, 10, 20, 40] as const;
-/** Reads of the committed link before a delivery that lost every race gives up. */
-const IDENTITY_LINK_SETTLE_READS = 4;
-
-/** Whether `error` is a lost race, by unique key or by a stale read. */
-function isRace(error: unknown): boolean {
-  return error instanceof LinkRacedError || RACE_KEYS.some((key) => violates(error, key));
-}
-
-/** Waits `ms` without holding a connection, so the winner's transaction can commit. */
-function pause(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}
-
-/** The wait before attempt `n` (1-based), capped at the last configured step. */
-function backoffFor(attempt: number): number {
-  return IDENTITY_LINK_BACKOFF_MS[
-    Math.min(Math.max(attempt, 1), IDENTITY_LINK_BACKOFF_MS.length) - 1
-  ]!;
-}
 const SESSION_TTL_MS = 12 * 60 * 60 * 1000;
 
 /**
@@ -207,8 +146,6 @@ export interface RegisterIdentityInput {
   external_id: string;
   display_name?: string | null;
   correlation_id: string;
-  source_system?: string;
-  legacy_id?: string | null;
 }
 
 export interface RegisterIdentityResult {
@@ -254,8 +191,6 @@ export class IdentityService implements AuthorityReader {
       display_name: input.display_name ?? null,
       created_at: now.toISOString(),
       updated_at: now.toISOString(),
-      source_system: input.source_system ?? PRODUCER,
-      legacy_id: input.legacy_id ?? null,
     };
     const principal: Principal = {
       principal_id: newId(),
@@ -398,318 +333,6 @@ export class IdentityService implements AuthorityReader {
       }
     }
     throw conflict("public handle exhausted: every attempt collided with an issued code");
-  }
-
-  /**
-   * The CORE side of `move.identity.linked` (ADR 0339, stage I1).
-   *
-   * Two facts arrive together and must not be separated: a person MOVE already
-   * knows, and the Wasla ID MOVE issued to them. The identity is resolved or
-   * created by the channel link — the same rule `registerIdentity` already
-   * obeys — so a re-delivery cannot produce a second person. `legacy_id` is
-   * recorded on the identity only when CORE has none, which is what lets a
-   * person CORE met first through another channel adopt MOVE's key without
-   * overwriting an earlier link.
-   *
-   * The code is validated, never generated and never replaced: a live `WSL-`
-   * code is printed on cards and scanned from screens, so reissuing it during a
-   * link would break the one thing the trust network promises. A code already
-   * attached to a different identity is refused (`409`), not merged: merging
-   * two people is an explicit, audited operation (policy B-2), and doing it
-   * silently on an event would be the defect the whole link exists to prevent.
-   * For the same reason a channel that already answers to a different MOVE
-   * `legacy_id` is refused: the answer below would otherwise tell MOVE that two
-   * of its users are one CORE person.
-   *
-   * ADR 0024 (owner decision D-2 = A): every successful application publishes
-   * `core.identity.linked` through the outbox, in the same transaction as the
-   * person, MOVE's key and the code — all of it commits or none of it does.
-   * A refusal publishes nothing. The same inbound event_id is absorbed by the
-   * inbox and never reaches this method twice; a new event_id for an existing
-   * link (MOVE's reconciliation) changes nothing and publishes the answer again.
-   */
-  async consumeIdentityLinked(event: EventEnvelope): Promise<{
-    identity_id: string;
-    principal_id: string;
-    created: boolean;
-    wasla_code: string | null;
-  }> {
-    const payload = canonicalPayload<MoveIdentityLinkedPayload>(event, "move.identity.linked");
-    if (payload.wasla_code !== null && !isCanonicalPublicHandle(payload.wasla_code)) {
-      // Shape and check character are the domain's rules (ADR 0021). A code
-      // that fails them is not a code CORE may store, and it is not corrected
-      // here either: a corrected code would name nobody.
-      throw invalid("wasla_code is not a canonical Wasla ID", { field: "wasla_code" });
-    }
-
-    // One transaction per attempt (ADR 0024). A concurrent delivery of the same
-    // link can win a unique key between our reads and our commit; the loser's
-    // transaction rolls back whole — no person, no handle, no event — and the
-    // next attempt reads the winner's rows and resolves to the same identity.
-    for (let attempt = 1; ; attempt += 1) {
-      try {
-        return await this.applyIdentityLink(event, payload);
-      } catch (error) {
-        // Every unique key the link writes can be lost to a concurrent delivery
-        // (on PostgreSQL the identity row is inserted first, so two deliveries
-        // of one new person collide on identity_legacy_idx before the channel
-        // key). A retry re-reads the winner's committed rows, and the checks in
-        // applyIdentityLink then either resolve to it or refuse with a 409.
-        const raced = isRace(error);
-        if (!raced) throw error;
-        if (attempt < IDENTITY_LINK_MAX_ATTEMPTS) {
-          await pause(backoffFor(attempt));
-          continue;
-        }
-        // Out of attempts. The key that was lost names a row, but not *whose*
-        // row it is: three deliveries of one new link can each lose a key to one
-        // another and never see the winner commit. Reporting that as "the code
-        // belongs to another identity" invents a merge conflict out of a
-        // scheduling accident — the answer is to read the committed link, not to
-        // name a culprit. Only a row that actually disagrees with this payload
-        // may still be refused, and that refusal comes from applyIdentityLink.
-        return await this.settleIdentityLink(event, payload, error);
-      }
-    }
-  }
-
-  /**
-   * Decides a link whose delivery ran out of retries, by reading instead of
-   * guessing.
-   *
-   * A committed link for this channel is the winner's work, so applying the same
-   * payload over it resolves to that person, answers once more (MOVE's
-   * reconciliation path is the same read), and writes nothing new. No row means
-   * the races were never decided, and the last database error is the honest
-   * outcome — never a fabricated conflict.
-   */
-  private async settleIdentityLink(
-    event: EventEnvelope,
-    payload: MoveIdentityLinkedPayload,
-    lastError: unknown,
-  ): Promise<{ identity_id: string; principal_id: string; created: boolean; wasla_code: string | null }> {
-    for (let attempt = 1; attempt <= IDENTITY_LINK_SETTLE_READS; attempt += 1) {
-      const link = await this.repo.findLink(payload.channel_type, payload.external_id);
-      if (link) {
-        try {
-          return await this.applyIdentityLink(event, payload);
-        } catch (error) {
-          // The winner can commit between this read and the next write, or a
-          // third delivery can still be settling; read again rather than fail.
-          if (!isRace(error)) throw error;
-        }
-      }
-      await pause(backoffFor(attempt));
-    }
-    throw lastError;
-  }
-
-  /**
-   * One attempt of the link: every check first, then a single transaction that
-   * writes the person (if new), MOVE's key (if not yet recorded), the Wasla ID
-   * (if not yet recorded) and the `core.identity.linked` answer — or nothing.
-   */
-  private async applyIdentityLink(
-    event: EventEnvelope,
-    payload: MoveIdentityLinkedPayload,
-  ): Promise<{ identity_id: string; principal_id: string; created: boolean; wasla_code: string | null }> {
-    const code = payload.wasla_code;
-    const now = this.clock.now();
-    const nowIso = now.toISOString();
-
-    const existingLink = await this.repo.findLink(payload.channel_type, payload.external_id);
-    let identity: Identity;
-    let principal: Principal;
-    let link: IdentityLink | null = null;
-    if (existingLink) {
-      const found = await this.repo.getIdentity(existingLink.identity_id);
-      if (!found) throw notFound("identity referenced by link does not exist");
-      const foundPrincipal = await this.repo.findPrincipalByIdentity(found.identity_id);
-      if (!foundPrincipal) throw notFound("principal for identity does not exist");
-      identity = found;
-      principal = foundPrincipal;
-    } else {
-      identity = {
-        identity_id: newId(),
-        status: "active",
-        canonical_identity_id: null,
-        display_name: payload.display_name ?? null,
-        created_at: nowIso,
-        updated_at: nowIso,
-        source_system: "wasla-move",
-        legacy_id: payload.legacy_id,
-      };
-      principal = {
-        principal_id: newId(),
-        identity_id: identity.identity_id,
-        created_at: nowIso,
-        service_name: null,
-      };
-      link = {
-        identity_link_id: newId(),
-        identity_id: identity.identity_id,
-        channel_type: payload.channel_type,
-        external_id: payload.external_id,
-        verified_at: nowIso,
-        created_at: nowIso,
-        erasure_requested_at: null,
-      };
-    }
-    const created = link !== null;
-
-    // Every refusal is decided before the transaction opens, so a refused link
-    // commits nothing and publishes nothing: no person, no key, no answer.
-    if (
-      !created &&
-      identity.source_system === "wasla-move" &&
-      identity.legacy_id !== null &&
-      !identity.legacy_id.startsWith("erased:") &&
-      identity.legacy_id !== payload.legacy_id
-    ) {
-      // This channel already answers to a different MOVE user. Answering the
-      // second one with the same identity_id would merge two MOVE people into
-      // one CORE person on MOVE's side — the silent merge B-2 forbids.
-      throw conflict("identity is already linked to a different MOVE legacy_id", {
-        identity_id: identity.identity_id,
-      });
-    }
-    let needsHandle = false;
-    let recordedCode: string | null = null;
-    if (code !== null) {
-      const owner = await this.repo.findPublicHandleByCode(code);
-      if (owner && owner.identity_id !== identity.identity_id) {
-        // A delivery that saw no channel link looked the code up on a different
-        // connection and found it owned by the person a twin just committed.
-        // That is its own link arriving late, not another identity: re-read the
-        // channel and retry instead of refusing the delivery that would agree.
-        if (created) {
-          const twin = await this.repo.findLink(payload.channel_type, payload.external_id);
-          if (twin && twin.identity_id === owner.identity_id) throw new LinkRacedError();
-        }
-        // The code names someone else. Merging two people is an explicit,
-        // audited operation (policy B-2) and is never done from an event.
-        throw conflict("wasla_code already belongs to another identity", { wasla_code: code });
-      }
-      const current = created ? undefined : await this.repo.getPublicHandle(identity.identity_id);
-      if (current && current.wasla_code !== code) {
-        throw conflict("identity already carries a different wasla_code", {
-          wasla_code: current.wasla_code,
-        });
-      }
-      needsHandle = current === undefined;
-      recordedCode = code;
-    } else if (!created) {
-      recordedCode = (await this.repo.getPublicHandle(identity.identity_id))?.wasla_code ?? null;
-    }
-
-    // Adopt MOVE's key when CORE met this person first without one.
-    // A key MOVE released (`erased:<identity_id>`, ADR 0035) counts as none: the
-    // person MOVE erased is gone from MOVE, and a new MOVE user verified on a
-    // channel another product still holds may carry its own key.
-    const adopt = !created && (identity.legacy_id === null || identity.legacy_id.startsWith("erased:"));
-    const linkedIdentity: Identity = adopt
-      ? { ...identity, source_system: "wasla-move", legacy_id: payload.legacy_id, updated_at: nowIso }
-      : identity;
-
-    await withTransaction(this.tx, (uow) => {
-      if (link !== null) {
-        const newLink = link;
-        uow.stage(async (scope) => {
-          await this.repo.insertIdentity(identity, scope);
-          await this.repo.insertPrincipal(principal, scope);
-          await this.repo.insertLink(newLink, scope);
-        });
-        uow.emit(
-          makeEvent({
-            event_type: "core.identity.verified",
-            version: 1,
-            producer: PRODUCER,
-            occurred_at: now,
-            correlation_id: event.correlation_id,
-            causation_id: event.event_id,
-            entity_type: "identity",
-            entity_id: identity.identity_id,
-            payload: {
-              identity_id: identity.identity_id,
-              principal_id: principal.principal_id,
-              channel_type: payload.channel_type,
-              verified_at: nowIso,
-            },
-          }),
-        );
-        uow.audit({
-          actor_type: "system",
-          actor_id: null,
-          action: "identity.registered",
-          entity_type: "identity",
-          entity_id: identity.identity_id,
-          correlation_id: event.correlation_id,
-          metadata: { channel_type: payload.channel_type },
-        });
-      }
-      if (adopt) {
-        uow.stage((scope) => this.repo.updateIdentity(linkedIdentity, scope));
-        uow.audit({
-          actor_type: "system",
-          actor_id: null,
-          action: "identity.legacy_link_recorded",
-          entity_type: "identity",
-          entity_id: identity.identity_id,
-          correlation_id: event.correlation_id,
-          metadata: { source_system: "wasla-move" },
-        });
-      }
-      if (needsHandle && code !== null) {
-        const handle: IdentityPublicHandle = {
-          identity_id: identity.identity_id,
-          wasla_code: code,
-          qr_token_version: 1,
-          qr_rotated_at: null,
-          created_at: nowIso,
-        };
-        uow.stage((scope) => this.repo.insertPublicHandle(handle, scope));
-        uow.audit({
-          actor_type: "system",
-          actor_id: null,
-          action: "identity.public_handle_linked",
-          entity_type: "identity",
-          entity_id: identity.identity_id,
-          correlation_id: event.correlation_id,
-          // The origin, not the code: the handle table is where the code lives.
-          metadata: { source_system: "wasla-move" },
-        });
-      }
-      // The answer MOVE waits for (D-2 = A). Last in the unit of work, so the
-      // outbox row exists only if every write above committed with it.
-      uow.emit(
-        makeEvent({
-          event_type: "core.identity.linked",
-          version: 1,
-          producer: PRODUCER,
-          occurred_at: now,
-          correlation_id: event.correlation_id,
-          causation_id: event.event_id,
-          entity_type: "identity",
-          entity_id: identity.identity_id,
-          payload: {
-            identity_id: identity.identity_id,
-            legacy_id: payload.legacy_id,
-            channel_type: payload.channel_type,
-            external_id: payload.external_id,
-            wasla_code: recordedCode,
-            identity_created: created,
-            linked_at: nowIso,
-          },
-        }),
-      );
-    });
-
-    return {
-      identity_id: identity.identity_id,
-      principal_id: principal.principal_id,
-      created,
-      wasla_code: recordedCode,
-    };
   }
 
   /** Boundary, outbox and audit log — the three things a commit needs. */

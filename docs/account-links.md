@@ -59,12 +59,12 @@ POST /v1/account-links/erase { "account_id": "WS-1042", "reason": "..." }
 - Every link row and review case of that account has its raw channel identifier
   replaced with `erased:<row id>`. The rows stay as history.
 - The identity's channel link is erased too, unless another product still has an
-  active link on it or the identity has a `legacy_id`. One product never erases
-  what another still relies on.
+  active link on it. One product never erases what another still relies on. (A
+  `legacy_id` no longer retains a channel: the legacy-identity bridge was removed
+  on 2026-12-19, owner decision §6.2, ADR 0037.)
 - A repeat, or an account CORE never saw, answers `200` with zero counts.
 - A channel link that something else still holds is listed in
-  `retained_identity_links` with `reason` (`active_link:<system>` or
-  `legacy_id`) and no value, and `erasure_complete` is `false`. Call the erasure
+  `retained_identity_links` with `reason` (`active_link:<system>`) and no value, and `erasure_complete` is `false`. Call the erasure
   again later (for example after the other product unlinks): Core re-checks the
   link and erases it once nothing holds it.
 - `503 unavailable` (retryable): a review case of the account kept moving while

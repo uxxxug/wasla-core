@@ -16,10 +16,11 @@ The live schema declares 24 uniqueness rules of three kinds:
 - 21 `UNIQUE` constraints,
 - one `EXCLUDE USING gist` — `subscription_period_no_overlap`, which is a
   uniqueness rule over ranges rather than values,
-- three partial unique indexes — `identity_legacy_idx`,
-  `organization_legacy_idx`, `subscription_period_authorization_unique` — which
-  are constraints in effect but not `pg_constraint` rows, so any inventory that
-  reads only `pg_constraint` misses them.
+- partial unique indexes such as `organization_legacy_idx` and
+  `subscription_period_authorization_unique` — which are constraints in effect
+  but not `pg_constraint` rows, so any inventory that reads only `pg_constraint`
+  misses them. (`identity_legacy_idx` was one until migration 0037 dropped it
+  with the legacy-identity bridge, ADR 0037; its probe was removed with it.)
 
 ## The gate
 
@@ -70,7 +71,7 @@ collision, matching the adapter.
 
 | Rule | Restated in |
 | --- | --- |
-| `identity_legacy_idx`, `identity_link_channel_type_external_id_key`, `principal_identity_id_key`, `principal_service_name_key`, `session_token_hash_key`, `membership_principal_id_organization_id_key`, `identity_public_handle_wasla_code_key` | `src/modules/identity-access/memory-repository.ts` |
+| `identity_link_channel_type_external_id_key`, `principal_identity_id_key`, `principal_service_name_key`, `session_token_hash_key`, `membership_principal_id_organization_id_key`, `identity_public_handle_wasla_code_key` | `src/modules/identity-access/memory-repository.ts` |
 | `organization_legacy_idx` | `src/modules/organization/service.ts` |
 | `region_country_code_code_key` | `src/modules/geography/repository.ts` |
 | `wallet_owner_type_owner_id_currency_key`, `payment_authorization_business_reference_key`, `ledger_transaction_business_reference_key` | `src/modules/money/repository.ts` |

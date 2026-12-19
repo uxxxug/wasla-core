@@ -102,8 +102,6 @@ export function registerIdentityRoutes(
       { name: "channel_type", kind: "enum", values: CHANNELS, required: true },
       { name: "external_id", kind: "text", required: true },
       { name: "display_name", kind: "nullable_text" },
-      { name: "source_system", kind: "text" },
-      { name: "legacy_id", kind: "nullable_text" },
     ),
     // An unknown caller has to be able to appear: this is where a person who
     // has never spoken to CORE becomes a principal, so requiring a credential
@@ -113,14 +111,11 @@ export function registerIdentityRoutes(
       "registerIdentity resolves an existing identity by its (channel_type, external_id) link: measured on main at bd92b69 the second call answered 200 rather than 201 with the same identity_id and principal_id, and no identity, principal or identity_link row was added",
     ),
     async (ctx) => {
-    const sourceSystem = ctx.input.text("source_system");
     const result = await identity.registerIdentity({
       channel_type: ctx.input.requiredText("channel_type") as ChannelType,
       external_id: ctx.input.requiredText("external_id"),
       display_name: ctx.input.text("display_name") ?? null,
       correlation_id: ctx.correlation_id,
-      ...(typeof sourceSystem === "string" ? { source_system: sourceSystem } : {}),
-      legacy_id: ctx.input.text("legacy_id") ?? null,
     });
     return {
       status: result.created ? 201 : 200,

@@ -213,8 +213,6 @@ async function populate(store: Persistence): Promise<Population> {
         display_name: `Parity ${index}`,
         created_at: identityCreated[index] as string,
         updated_at: identityCreated[index] as string,
-        source_system: "parity",
-        legacy_id: null,
       },
       NO_SCOPE,
     );
@@ -987,8 +985,6 @@ async function staggeredNotifications(store: Persistence): Promise<{ ids: string
       display_name: "Staggered",
       created_at: at(0),
       updated_at: at(0),
-      source_system: "parity",
-      legacy_id: null,
     },
     NO_SCOPE,
   );

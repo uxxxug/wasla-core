@@ -25,7 +25,7 @@ const SHORT = { "wasla-market": "Market", "wasla-move-pro": "Move Pro", "wasla-t
 
 /** First matching rule wins. Order matters: specific before general. */
 export const DOMAINS = [
-  ["account-links", "Account links & review (ADR 0027/0031/0035)", (id) => /account-link|account_link|legacy-identities/.test(id)],
+  ["account-links", "Account links & review (ADR 0027/0031/0035)", (id) => /account-link|account_link/.test(id)],
   ["identity-sessions", "Identity, sessions, access (per-product IdPs; CORE link layer)", (id) => /\/v1\/(identities|sessions|access|memberships|organizations)|identity\.(linked|verified)/.test(id)],
   ["eventing", "Outbox / inbox / event delivery", (id) => /\/v1\/event|envelope/.test(id)],
   ["finance", "Finance: wallets, payments, plans, subscriptions (ADR 0029)", (id) => /wallets|payment|money|plans|subscription/.test(id)],

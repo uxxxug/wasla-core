@@ -176,38 +176,6 @@
       ]
     },
     {
-      "id": "core.identity.linked.v1",
-      "kind": "event",
-      "file": "contracts/events/core.identity.linked.v1.schema.json",
-      "owner": "wasla-core",
-      "version": "v1",
-      "compatibility": "Additive optional fields only within v1; removing/renaming a field or changing a type requires a new .vN schema file and both versions published during migration (R-2/R-3).",
-      "parties": [
-        {
-          "repo": "wasla-core",
-          "role": "producer",
-          "status": "implemented"
-        },
-        {
-          "repo": "wasla-move-pro",
-          "role": "consumer",
-          "status": "implemented",
-          "evidence": [
-            "packages/application/wasla/fulfillment-lifecycle.ts",
-            "packages/domain/wasla/event-envelope.ts",
-            "packages/domain/wasla/operational-job.ts"
-          ],
-          "tests": [
-            "deferred/core-integration/migrations/20261213120000_i1_move_identity_linked.sql",
-            "deferred/core-integration/migrations/20261214120000_p17_core_identity_linked.sql",
-            "deferred/core-integration/tests/core-identity-linked.test.ts",
-            "scripts/lib/skip-registry.ts",
-            "scripts/live/core-identity-roundtrip-live.ts"
-          ]
-        }
-      ]
-    },
-    {
       "id": "core.identity.account_link_review.opened.v1",
       "kind": "event",
       "file": "contracts/events/core.identity.account_link_review.opened.v1.schema.json",
@@ -658,42 +626,6 @@
       ]
     },
     {
-      "id": "move.identity.linked.v1",
-      "kind": "event",
-      "file": "contracts/events/move.identity.linked.v1.schema.json",
-      "owner": "wasla-move-pro",
-      "version": "v1",
-      "compatibility": "Additive optional fields only within v1; removing/renaming a field or changing a type requires a new .vN schema file and both versions published during migration (R-2/R-3).",
-      "parties": [
-        {
-          "repo": "wasla-core",
-          "role": "consumer",
-          "status": "implemented"
-        },
-        {
-          "repo": "wasla-move-pro",
-          "role": "producer",
-          "status": "implemented",
-          "evidence": [
-            "packages/domain/identity/core-link.ts",
-            "packages/domain/wasla/event-envelope.ts",
-            "packages/infrastructure/identity/core-identity-link.ts"
-          ],
-          "tests": [
-            "deferred/core-integration/migrations/20261213120000_i1_move_identity_linked.sql",
-            "deferred/core-integration/migrations/20261214120000_p17_core_identity_linked.sql",
-            "deferred/core-integration/tests/core-identity-linked.test.ts",
-            "deferred/core-integration/tests/move-identity-linked.test.ts",
-            "scripts/lib/skip-registry.ts",
-            "scripts/live/core-identity-link-live.ts",
-            "scripts/live/core-identity-roundtrip-live.ts",
-            "tests/unit/move-identity-linked.test.ts",
-            "tests/unit/skip-audit.test.ts"
-          ]
-        }
-      ]
-    },
-    {
       "id": "move.job.accepted.v1",
       "kind": "event",
       "file": "contracts/events/move.job.accepted.v1.schema.json",
@@ -974,16 +906,6 @@
             "tests/core-live/identity-events.test.ts",
             "tests/core-live/account-links.test.ts"
           ]
-        },
-        {
-          "repo": "wasla-move-pro",
-          "role": "consumer",
-          "status": "test-only",
-          "evidence": [],
-          "tests": [
-            "tests/core-live/core-erasure-live.test.ts"
-          ],
-          "note": "waslah-app/move-pro#81: the core-live erasure test seeds a Core identity keyed by Move's legacy_id (as the migration path registers it) before exercising POST /v1/legacy-identities/erase. Move Pro production code does not call this operation."
         }
       ],
       "ignoreReferences": [
@@ -1405,36 +1327,6 @@
             "tests/unit/core-erasure-client.test.ts"
           ],
           "note": "ADR 0035 §12: Move Pro calls this for accounts it linked through POST /v1/account-links, as part of its own erasure. waslah-app/move-pro#81 (merged a3a7c575, 2026-12-17): packages/infrastructure/wasla/core-erasure-client.ts, dispatched by the worker job dispatch-core-erasures (packages/application/privacy/core-erasure-dispatch.ts) only when MOVE_CORE_ERASURE=enabled (off by default; enabling it and the production wasla-move service token are owner decisions). Durable requests in supabase/migrations/20261227100000_wr_87_core_erasure_requests.sql. Live test tests/core-live/core-erasure-live.test.ts runs against a real Core."
-        }
-      ],
-      "ignoreReferences": [
-        {
-          "repo": "wasla-move-pro",
-          "path": "scripts/lib/wasla-boundary-registry.ts",
-          "reason": "Move Pro's boundary register documents the push direction to Core in prose; the call is core-erasure-client.ts"
-        }
-      ]
-    },
-    {
-      "id": "POST /v1/legacy-identities/erase",
-      "kind": "http",
-      "file": "contracts/openapi/core-v1.yaml",
-      "owner": "wasla-core",
-      "version": "v1",
-      "compatibility": "OpenAPI v1: additive changes only (new optional request fields, new response fields, new operations); breaking changes require /v2 (R-2).",
-      "parties": [
-        {
-          "repo": "wasla-move-pro",
-          "role": "consumer",
-          "status": "implemented",
-          "evidence": [
-            "packages/infrastructure/wasla/core-erasure-client.ts",
-            "supabase/migrations/20261227100000_wr_87_core_erasure_requests.sql"
-          ],
-          "tests": [
-            "tests/unit/core-erasure-client.test.ts"
-          ],
-          "note": "ADR 0035 MOVE path: Move Pro's independent erase path for a person Core knows only by MOVE's legacy_id. Only a wasla-move credential may call it. waslah-app/move-pro#81 (merged a3a7c575, 2026-12-17): packages/infrastructure/wasla/core-erasure-client.ts, dispatched by the worker job dispatch-core-erasures (packages/application/privacy/core-erasure-dispatch.ts) only when MOVE_CORE_ERASURE=enabled (off by default; enabling it and the production wasla-move service token are owner decisions). Durable requests in supabase/migrations/20261227100000_wr_87_core_erasure_requests.sql. Live test tests/core-live/core-erasure-live.test.ts runs against a real Core."
         }
       ],
       "ignoreReferences": [
@@ -2460,18 +2352,8 @@
     },
     {
       "repo": "wasla-move-pro",
-      "path": "docs/contracts/core/core.identity.linked.v1.schema.json",
-      "core": "contracts/events/core.identity.linked.v1.schema.json"
-    },
-    {
-      "repo": "wasla-move-pro",
       "path": "docs/contracts/core/envelope.schema.json",
       "core": "contracts/events/envelope.schema.json"
-    },
-    {
-      "repo": "wasla-move-pro",
-      "path": "docs/contracts/core/move.identity.linked.v1.schema.json",
-      "core": "contracts/events/move.identity.linked.v1.schema.json"
     },
     {
       "repo": "wasla-move-pro",

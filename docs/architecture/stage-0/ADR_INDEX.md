@@ -46,7 +46,7 @@
 | 0021 | المعرّفُ العامُّ (Wasla ID) | schema/domain only | هجرة `0022`, `public-handle.ts` | `PRODUCT_CAPABILITY_MAP §1-ب` |
 | 0022 | التكاملُ عبرَ Core؛ الشبكةُ ملكُ Core ووصايةُ Move | accepted, documentation only | `docs/data-ownership.md` | `SYSTEM_CONTEXT §5`، `DATA_OWNERSHIP_MAP`؛ واستقلالُ Trust كمنتجٍ حكمٌ منفصلٌ (`PRODUCT_CAPABILITY_MAP §1-ب`) |
 | 0023 | التوثيقُ في الدفعةِ نفسِها شرطُ دمج | enforced | `tools/doc-gate/` + `.github/workflows/doc-gate.yml` (حالةٌ مطلوبةٌ `doc-gate`) في Core وMarket وMove Pro | `docs/governance/DOCUMENTATION_RULE.md` — أوّلُ ADR بعدَ Stage 0، قرارُ مالكٍ صريحٌ (2026-12-06) |
-| 0024 | حدثُ عودةِ الهويّة `core.identity.linked` v1 (D-2 = أ) | implemented in Core | `contracts/events/core.identity.linked.v1.schema.json`، `consumeIdentityLinked` | `CONTRACT_OWNERSHIP §٢-ب`؛ O-8 |
+| 0024 | حدثُ عودةِ الهويّة `core.identity.linked` v1 (D-2 = أ) | **superseded بـADR 0037 (2026-12-19)** — أُزيلَ من Core | `contracts/events/core.identity.linked.v1.schema.json`، `consumeIdentityLinked` | `CONTRACT_OWNERSHIP §٢-ب`؛ O-8 |
 
 **النصوصُ المتاحةُ للقراءةِ:** `0021` و`0022` و`0023` و`0024` فقط. العشرونَ الأخرى مُلخَّصةٌ في `docs/adr/README.md`
 بلا نصٍّ في المستودع — الفجوةُ G-14.
@@ -93,6 +93,8 @@ ADR يُثبِّتُ تفاصيلَ لم تُدرَسْ بعد.
 | ADR | القرارُ في سطر | الحالة | يَنسخ/يُعدِّل |
 | --- | --- | --- | --- |
 | 0027 | لكلِّ منتجٍ مصدرُ هويّةٍ مستقلّ؛ Core طبقةُ ربطٍ على معرّفٍ موثَّقٍ مطابقٍ فقط | implemented في Core | يُعدِّلُ 0003 |
+| 0036 | سياقاتُ قاعدةِ البياناتِ وRLS؛ الجلسةُ والعضويّةُ الحاليّتان لكلِّ قرار (B-42) | راجِعْ `docs/adr/0036-rls-database-contexts.md` | — |
+| 0037 | إزالةُ جسرِ الهويّةِ القديمة (`legacy_id`، `move.identity.linked`، `core.identity.linked`، `POST /v1/legacy-identities/erase`)؛ الأعمدةُ تبقى سجلّاً تاريخيّاً (الهجرة 0037) | accepted (قرارُ المالك §6.2، 2026-12-19) | يَنسخُ 0024 ومسارَ MOVE في 0035 |
 | 0028 | مصفوفةُ ملكيّةِ المجالاتِ للمستودعاتِ الخمسة وحدُّ Market/Move Pro | accepted | يَنسخُ 0022 §2 (شبكةُ الثقةِ لـTrust) ويُعدِّلُ 0001/0002؛ ويُسجِّلُ أنّ تأجيلَ تكاملِ Core في Move Pro ADR 0094/0095 (تعليمةُ `O-7` هناك) منسوخٌ بـMove Pro ADR 0341 |
 | 0029 | محرّكُ دفترٍ واحدٌ بدفاترَ منفصلةٍ لكلِّ منتج + طبقةُ دفعٍ Tap وMoyasar | accepted؛ قيدُ التنفيذ | يَنسخُ قراءةَ 0005 |
 | 0030 | سياسةُ إصدارِ العقودِ واختباراتُ التوافق | accepted | — |

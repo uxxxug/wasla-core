@@ -234,9 +234,9 @@ REPEATABLE READ or SERIALIZABLE the snapshot would date from the lock statement 
 read "no link" and fail on the unique key again. The comment at the lock in `service.ts` says this, and the
 herd tests are what would catch it.
 
-**Not covered.** `identity_legacy_idx` (`source_system, legacy_id`) can still be raced by two different
-channel accounts that carry the same `legacy_id` at the same moment. That is a data conflict, not a
-duplicate delivery, and it is out of scope here.
+**No longer applicable (2026-12-19, ADR 0037).** `identity_legacy_idx` (`source_system, legacy_id`)
+was dropped by migration 0037 and no path writes a `legacy_id`, so the race it allowed between two
+channel accounts carrying the same `legacy_id` cannot happen any more.
 
 | What | Code | Runs | Result |
 |---|---|---|---|

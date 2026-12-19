@@ -289,7 +289,7 @@ function firstContact(core: CoreApp) {
       core.router.handle({
         method: "POST",
         url: "/v1/identities",
-        body: { channel_type: "telegram", external_id: externalId, source_system: "wasla-market" },
+        body: { channel_type: "telegram", external_id: externalId },
         headers: {},
       }),
     );

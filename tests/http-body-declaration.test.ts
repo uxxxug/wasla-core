@@ -159,7 +159,8 @@ describe("every write route accepts only the body it declares", () => {
     // 37 since ADR 0031: five review-case POST routes;
     // 38 since POST /v1/tools/access/check;
     // 40 since ADR 0035: POST /v1/account-links/erase and POST /v1/legacy-identities/erase.
-    expect(writes.length).toBe(40);
+    // 39 since owner decision §6.2 removed POST /v1/legacy-identities/erase.
+    expect(writes.length).toBe(39);
     for (const route of writes) {
       expect(route.body, `${route.method} ${route.template}`).toBeDefined();
       expect(["none", "object", "opaque"]).toContain(route.body.kind);

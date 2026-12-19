@@ -12,6 +12,7 @@ import type {
   Role,
   Session,
 } from "./domain.js";
+import { RETIRED_IDENTITY_COLUMNS } from "./domain.js";
 import type { IdentityRepository } from "./ports.js";
 import type { AccountLinkReviewCase, ReviewStatus } from "./account-link-review.js";
 import type { IdentityPublicHandle } from "./public-handle.js";
@@ -23,8 +24,6 @@ interface IdentityRow {
   display_name: string | null;
   created_at: Date;
   updated_at: Date;
-  source_system: string;
-  legacy_id: string | null;
 }
 
 interface LinkRow {
@@ -88,8 +87,6 @@ const toIdentity = (row: IdentityRow): Identity => ({
   display_name: row.display_name,
   created_at: isoRequired(row.created_at),
   updated_at: isoRequired(row.updated_at),
-  source_system: row.source_system,
-  legacy_id: row.legacy_id,
 });
 
 const toLink = (row: LinkRow): IdentityLink => ({
@@ -130,8 +127,10 @@ const toMembership = (row: MembershipRow): Membership => ({
   revoked_at: iso(row.revoked_at),
 });
 
+// `source_system` and `legacy_id` are retired (owner decision §6.2, migration
+// 0037): written once with `RETIRED_IDENTITY_COLUMNS`, never updated, never read.
 const IDENTITY_COLUMNS = `identity_id, status, canonical_identity_id, display_name,
-  created_at, updated_at, source_system, legacy_id`;
+  created_at, updated_at`;
 const ACCOUNT_LINK_COLUMNS = `account_link_id, identity_id, system, account_id, basis_channel_type,
   basis_external_id, basis_verified_at, status, linked_at, unlinked_at`;
 
@@ -237,7 +236,7 @@ export class PgIdentityRepository implements IdentityRepository {
 
   async insertIdentity(identity: Identity, scope: TransactionScope = NO_SCOPE): Promise<void> {
     await runner(this.pool, scope).query(
-      `insert into identity (${IDENTITY_COLUMNS}) values ($1,$2,$3,$4,$5,$6,$7,$8)`,
+      `insert into identity (${IDENTITY_COLUMNS}, source_system, legacy_id) values ($1,$2,$3,$4,$5,$6,$7,$8)`,
       [
         identity.identity_id,
         identity.status,
@@ -245,8 +244,8 @@ export class PgIdentityRepository implements IdentityRepository {
         identity.display_name,
         identity.created_at,
         identity.updated_at,
-        identity.source_system,
-        identity.legacy_id,
+        RETIRED_IDENTITY_COLUMNS.source_system,
+        RETIRED_IDENTITY_COLUMNS.legacy_id,
       ],
     );
   }
@@ -264,7 +263,7 @@ export class PgIdentityRepository implements IdentityRepository {
     await runner(this.pool, scope).query(
       `update identity
        set status = $2, canonical_identity_id = $3, display_name = $4,
-           updated_at = $5, source_system = $6, legacy_id = $7
+           updated_at = $5
        where identity_id = $1`,
       [
         identity.identity_id,
@@ -272,8 +271,6 @@ export class PgIdentityRepository implements IdentityRepository {
         identity.canonical_identity_id,
         identity.display_name,
         identity.updated_at,
-        identity.source_system,
-        identity.legacy_id,
       ],
     );
   }
@@ -311,19 +308,6 @@ export class PgIdentityRepository implements IdentityRepository {
     );
     const row = result.rows[0];
     return row ? toLink(row) : undefined;
-  }
-
-  async findIdentityByLegacyId(
-    sourceSystem: string,
-    legacyId: string,
-    scope: TransactionScope = NO_SCOPE,
-  ): Promise<Identity | undefined> {
-    const result = await runner(this.pool, scope).query<IdentityRow>(
-      `select ${IDENTITY_COLUMNS} from identity where source_system = $1 and legacy_id = $2`,
-      [sourceSystem, legacyId],
-    );
-    const row = result.rows[0];
-    return row ? toIdentity(row) : undefined;
   }
 
   async listLinksForIdentity(identityId: string, scope: TransactionScope = NO_SCOPE): Promise<IdentityLink[]> {

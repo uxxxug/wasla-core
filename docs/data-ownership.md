@@ -29,6 +29,13 @@ membership grants anything *now*. A revoked or expired membership is kept as
 history, never deleted, and every session minted against an older version is
 refused at its next decision. Products read memberships only through CORE.
 
+Legacy identity (migration 0037, ADR 0037, owner decision §6.2, 2026-12-19):
+CORE holds **no** legacy-identity key. `identity.legacy_id` and
+`identity.source_system` remain only as historical columns — never read, `NULL`
+and `'wasla-core'` on every identity written since — and `identity_legacy_idx`
+is dropped. No product's own user key is a cross-reference CORE keeps for an
+identity; a product links its account only through `account_link`.
+
 Former CORE claims now owned elsewhere: KYC record, Document, Network
 relationship, Endorsement, Circle, Circle membership, Circle consent log, Trust
 signal semantics → **WASLA Trust**. Plan/Subscription *decisions* for Move Pro

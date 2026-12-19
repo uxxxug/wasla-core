@@ -1,6 +1,8 @@
 # الربط بين MOVE وCORE: عقدُ التزامنِ في `POST /identity/link`
 
-> **الحالة:** نافذة · **السريان:** 2026-12-06 · **المرجع:** [ADR 0024](../adr/0024-identity-link-return-event.md) (التعديل 1)، والطلب `#71`.
+> **الحالة:** مُلغاةٌ منذُ 2026-12-19 — أُزيلَ `move.identity.linked` و`core.identity.linked` بقرارِ المالك §6.2 ([ADR 0037](../adr/0037-remove-legacy-identity-bridge.md)). النصُّ سجلٌّ تاريخيّ.
+>
+> **الحالة السابقة:** نافذة · **السريان:** 2026-12-06 · **المرجع:** [ADR 0024](../adr/0024-identity-link-return-event.md) (التعديل 1)، والطلب `#71`.
 
 ## ١. الحكم
 

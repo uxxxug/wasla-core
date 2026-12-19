@@ -62,6 +62,9 @@ users). The owner's decision of 2026-12-12 settles the question:
 8. **The identity a link creates** is an ordinary CORE identity with
    `source_system` = the product, one channel link (the verified basis) and
    `core.identity.verified`, in the same transaction as the link.
+   *(2026-12-19, ADR 0037: `identity.source_system` is retired; the identity
+   stores `'wasla-core'` and the product is recorded on the `account_link` row
+   (`system`), where it always was.)*
 
 ## What changes for ADR 0003
 
@@ -101,3 +104,42 @@ one transaction that first takes a transaction-scoped advisory lock on
 the review case is opened afterwards, as before. No route, status, event or
 schema changes. Evidence, traces and the stability record:
 [`docs/governance/ACCOUNT-LINK-CONCURRENCY.md`](../governance/ACCOUNT-LINK-CONCURRENCY.md).
+
+## Note (2026-12-19) — same-channel resolution and §6.2 "no automatic linking between products" (open owner decision)
+
+**Status of this note:** proposed — names a conflict for the owner; changes no behaviour.
+
+Owner decision §6.2 (2026-12-19, ADR 0037) says there is no automatic linking
+between products. The legacy bridge (`legacy_id`, `move.identity.linked`) is
+removed. Two mechanisms remain that resolve one person across products by the
+same channel identifier, and they were deliberately left unchanged when the
+bridge was removed:
+
+1. **`registerIdentity` resolve-or-create on `(channel_type, external_id)`** —
+   `IdentityService.registerIdentity` in
+   `src/modules/identity-access/service.ts` (`POST /v1/identities`): if an
+   `identity_link` already exists for the exact pair, the existing identity is
+   returned (`200`), whoever calls; otherwise a new one is created (`201`).
+2. **Account links on a verified basis** — `AccountLinkService.linkAccount` in
+   `src/modules/identity-access/account-links.ts` (`POST /v1/account-links`): a
+   product's account is linked to the identity that already holds the
+   product-verified channel (`telegram`, `phone`, `email`, matched exactly), so
+   two products that verified the same phone number get the same `identity_id`
+   (Decision 5 above).
+
+Neither resolves by name, by a look-alike number or by any other data; both are
+exact-identifier matches. Whether that counts as "automatic linking between
+products" is the owner's call. Options:
+
+- **Per-product identity scoping** — the resolution key becomes
+  `(system, channel_type, external_id)`, so each product gets its own identity
+  for a channel and nothing is shared without a link step.
+- **Explicit-consent linking** — the same verified channel creates a candidate,
+  and the link is made only after the person confirms it (in either product),
+  recorded as its own audited event.
+- **Keep as is** — exact verified-channel resolution is accepted as the link
+  layer ADR 0027 decided, and §6.2 is read as forbidding only inferred linking.
+
+`tests/legacy-identity-removed.test.ts` ("same-channel resolution as it is
+today") pins the current behaviour on memory and PostgreSQL, so any change has
+to edit that test on purpose.

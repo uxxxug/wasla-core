@@ -92,25 +92,4 @@ export function registerAccountLinkRoutes(
       return { status: 200, body: result };
     },
   );
-
-  router.post(
-    "/v1/legacy-identities/erase",
-    objectBody(
-      { name: "legacy_id", kind: "text", required: true },
-      { name: "reason", kind: "text", required: true },
-    ),
-    AUTHENTICATED,
-    natural(
-      "eraseLegacyIdentity replaces MOVE's key with a marker in the same transaction that settles the channels: a repeat no longer finds the key and answers 200 with legacy_released false and nothing written",
-    ),
-    async (ctx) => {
-      const result = await links.eraseLegacyIdentity(
-        currentPrincipal(ctx),
-        ctx.input.requiredText("legacy_id"),
-        ctx.input.requiredText("reason"),
-        ctx.correlation_id,
-      );
-      return { status: 200, body: result };
-    },
-  );
 }

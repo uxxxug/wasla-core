@@ -319,8 +319,6 @@ describe.each(backends)("worker claims on $name", (backend) => {
           display_name: "claim test",
           created_at: clock.now().toISOString(),
           updated_at: clock.now().toISOString(),
-          source_system: "test",
-          legacy_id: null,
         },
         NO_SCOPE,
       );

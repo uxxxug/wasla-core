@@ -19,7 +19,7 @@
 
 | الوحدة | مسارات | جداولُ تملكُها | تُصدِر | تستهلك |
 | --- | --- | --- | --- | --- |
-| `identity-access` | هويّةٌ، جلساتٌ، `access/check` | `identity`, `identity_link`, `session`, `principal`, `role_grant`… | `core.identity.verified` | `move.identity.linked` (بلا مُنتِج) |
+| `identity-access` | هويّةٌ، جلساتٌ، `access/check` | `identity`, `identity_link`, `session`, `principal`, `role_grant`… | `core.identity.verified` | — (`move.identity.linked` أُزيلَ 2026-12-19، ADR 0037) |
 | `organization` | تنظيمٌ وأعضاء | `organization*` | — | — |
 | `money` | رصيدٌ، دفترٌ، تسوية | `account`, `ledger_entry`, `payout`… | `core.money.credited` + 4 دفع | — |
 | `fulfillment` | تنسيقُ تنفيذ | `fulfillment*` | 5 أحداثِ fulfillment | `market.order.created`، `move.job.*` |

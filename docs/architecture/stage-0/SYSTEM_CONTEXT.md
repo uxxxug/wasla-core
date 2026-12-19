@@ -75,6 +75,7 @@ Market. هذا مبدأٌ معماريٌّ لا شعار: كلُّ ما في Tru
 - **المعرّفُ `WSL-` اليومَ يُصدَرُ في Move** بوصفِه وصيّاً؛ عمودُ `core_identity_id` موجودٌ في
   `wasla_identities` وفارغٌ بلا ربطٍ تشغيليّ (دليلٌ: `waslah-move@0b0bc807`،
   `supabase/migrations/20261129120000_wr_60_wasla_identities.sql:56,73`).
+- *(2026-12-19، ADR 0037: أُزيلَ عقدُ `move.identity.linked` من Core؛ السطرُ التالي تاريخيّ.)*
 - **Move Pro** يملكُ اليومَ عقدَ الربطِ `move.identity.linked` ومُنتِجَه ودالّةَ الملءِ —
   **بلا مُنادٍ من مسارِ التطبيق**، وبلا حدثِ عودةٍ يعيدُ `core_identity_id`.
 

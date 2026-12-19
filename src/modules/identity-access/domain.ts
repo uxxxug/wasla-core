@@ -20,9 +20,17 @@ export interface Identity {
   display_name: string | null;
   created_at: string;
   updated_at: string;
-  source_system: string;
-  legacy_id: string | null;
 }
+
+/**
+ * What the retired legacy-identity columns hold for every identity CORE writes
+ * (owner decision §6.2, migration 0037). `identity.source_system` and
+ * `identity.legacy_id` were the bridge to a legacy identity (MOVE's key); WASLA
+ * starts with a new independent identity, so nothing reads them and a new row
+ * names CORE and no legacy key. Rows written before the decision keep what they
+ * hold, as history; no code path changes or reads it.
+ */
+export const RETIRED_IDENTITY_COLUMNS = { source_system: "wasla-core", legacy_id: null } as const;
 
 /**
  * The channels an identity can be linked on, as a runtime list.

@@ -73,7 +73,6 @@ export async function provisionServiceCredential(
     external_id: input.service_name,
     service_name: input.service_name,
     display_name: input.service_name,
-    source_system: "bootstrap",
     correlation_id: input.correlation_id,
   });
 

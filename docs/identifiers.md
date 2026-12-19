@@ -57,7 +57,7 @@ CORE inventing rules for data it does not issue.
 | `correlation_id`, `causation_id` | Trace identifiers that frequently originate outside CORE |
 | `outbox.entity_id`, `audit_entry.entity_id` | Polymorphic. The same column holds a fulfillment UUID, a two-letter `country_code` and an external order reference |
 | `country_code` | A natural key (ISO 3166-1 alpha-2), not a surrogate |
-| `legacy_id` | A key from the system being migrated from, whose format is not ours to choose |
+| `organization.legacy_id` | The `bootstrap:organization` idempotency key (`source_system = 'bootstrap'`), chosen by the operator. `identity.legacy_id` is retired (ADR 0037, migration 0037): kept as history, never read, `NULL` on every identity written since 2026-12-19 |
 | `identity_public_handle.wasla_code` | A **handle**, not an identifier (ADR 0021). The identity it names is still `identity_id`, a UUID; the code is what a person reads aloud or prints on a card. Unlike the rows above its format *is* CORE's to choose, so it is constrained: `WSL-` then two groups of four and one check character, all Crockford Base32 (`identity_public_handle_wasla_code_check`). The check character is verified by the domain, not the schema |
 
 `assertId` is therefore never applied to any of these, and
