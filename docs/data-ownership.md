@@ -29,7 +29,7 @@ signal semantics → **WASLA Trust**. Plan/Subscription *decisions* for Move Pro
 providers → **WASLA Move Pro** (CORE records billing in the `move_pro` book).
 Message, Support case → open owner decision D-4.
 
-## WASLA Move Pro owns (`uxxxug/wasla-move-pro`, formerly Ceezr)
+## WASLA Move Pro owns (`waslah-app/move-pro`)
 
 Driver, driver profile/capability/eligibility/availability, Vehicle, Fleet,
 Operational Job, Ride, Delivery execution, Dispatch, Matching, Offer,
@@ -38,14 +38,14 @@ driver and rider operational surfaces, its own accounts and sessions, transport
 and delivery providers, Explore listings (vehicles, equipment, mobility
 services, data-driven categories), Explore bookings and availability.
 
-## WASLA Market owns (`uxxxug/wasla-market`, formerly SkyOSV10)
+## WASLA Market owns (`waslah-app/market`)
 
 Merchant, Store, store staff, Product, Category, Catalog, Inventory,
 Reservation, Commercial Order, Order Item, Search, commercial review content,
 marketplace and B2B/partner commerce surfaces, store pricing, its own accounts
 and sessions, review moderation and the independent rating-review admin role.
 
-## WASLA Trust owns (`uxxxug/wasla-trust`)
+## WASLA Trust owns (`waslah-app/trust`)
 
 Its own accounts and sessions, identity proofing, verification states, trust
 levels, the trust network (relationships, endorsements, circles, consent log),
